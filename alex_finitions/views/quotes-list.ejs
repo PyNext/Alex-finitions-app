@@ -1,0 +1,42 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Devis</h1>
+  <a class="btn" href="<%= base %>/devis/nouveau">Nouveau devis</a>
+</div>
+<nav class="filters">
+  <a href="<%= base %>/devis" class="<%= filter ? '' : 'on' %>">Tous</a>
+  <% STATUSES.forEach(function (entry) { %>
+    <a href="<%= base %>/devis?statut=<%= entry[0] %>" class="<%= filter === entry[0] ? 'on' : '' %>"><%= entry[1] %></a>
+  <% }) %>
+</nav>
+<% if (!quotes.length) { %>
+  <p class="empty">Aucun devis<%= filter ? ' pour ce statut' : '' %>.</p>
+<% } else { %>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Numéro</th>
+        <th>Date</th>
+        <th>Client</th>
+        <th class="num">Montant TVAC</th>
+        <th>Statut</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% quotes.forEach(function (quote) { %>
+        <tr>
+          <td class="nowrap"><a href="<%= base %>/devis/<%= quote.id %>"><%= quote.number %></a></td>
+          <td class="nowrap"><%= formatDate(quote.date) %></td>
+          <td><%= quote.client_name %></td>
+          <td class="num"><%= formatMoney(quote.totals.tvac) %></td>
+          <td><span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span></td>
+          <td><a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

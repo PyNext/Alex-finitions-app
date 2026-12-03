@@ -1,0 +1,45 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1><%= article.id ? 'Article' : 'Nouvel article' %></h1>
+  <a class="btn secondary" href="<%= base %>/articles">Liste</a>
+</div>
+<%- include('partials/alerts') %>
+<form method="post" action="<%= base %><%= article.id ? '/articles/' + article.id : '/articles' %>" class="card stack" id="article-form">
+  <input type="hidden" name="price_driver" id="price-driver" value="<%= article.price_driver || 'margin' %>">
+  <label>Description
+    <input name="description" required value="<%= article.description %>">
+  </label>
+  <div class="grid-2">
+    <label>Unité
+      <input name="unit" list="unites" required value="<%= article.unit %>">
+    </label>
+    <label>TVA par défaut
+      <select name="vat_rate">
+        <option value="6" <%= String(article.vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
+        <option value="21" <%= String(article.vat_rate) === '21' ? 'selected' : '' %>>21 %</option>
+      </select>
+    </label>
+  </div>
+  <div class="grid-3">
+    <label>Prix d’achat
+      <input name="purchase_price" id="purchase" inputmode="decimal" value="<%= article.purchase_input %>">
+    </label>
+    <label>Marge %
+      <input name="margin" id="margin" inputmode="decimal" value="<%= article.margin_input %>">
+    </label>
+    <label>Prix de vente HTVA
+      <input name="sale_price" id="sale" inputmode="decimal" value="<%= article.sale_input %>">
+    </label>
+  </div>
+  <p class="hint">Prix de vente = prix d’achat × (1 + marge). Modifier le prix de vente recalcule la marge.</p>
+  <button type="submit">Enregistrer</button>
+</form>
+<% if (article.id) { %>
+<form method="post" action="<%= base %>/articles/<%= article.id %>/supprimer" onsubmit="return confirm('Supprimer cet article ?');">
+  <button type="submit" class="danger">Supprimer</button>
+</form>
+<% } %>
+<%- include('partials/units') %>
+<script src="<%= base %>/calc.js"></script>
+<script src="<%= base %>/article.js"></script>
+<%- include('partials/foot') %>

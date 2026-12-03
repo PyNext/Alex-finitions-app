@@ -1,0 +1,43 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1><%= fiche.id ? fiche.name : 'Nouveau client' %></h1>
+  <a class="btn secondary" href="<%= base %>/clients">Liste</a>
+</div>
+<%- include('partials/alerts') %>
+<form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack">
+  <label>Nom / société
+    <input name="name" required value="<%= fiche.name %>" autocomplete="organization">
+  </label>
+  <div class="grid-2">
+    <label>Numéro de TVA <span class="hint">facultatif</span>
+      <input name="vat_number" value="<%= fiche.vat_number %>">
+    </label>
+    <label>Téléphone
+      <input name="phone" value="<%= fiche.phone %>" autocomplete="tel">
+    </label>
+  </div>
+  <label>E-mail
+    <input name="email" type="email" value="<%= fiche.email %>" autocomplete="email">
+  </label>
+  <label>Adresse de facturation
+    <textarea name="billing_address" rows="3" placeholder="Rue et numéro&#10;Code postal Localité"><%= fiche.billing_address %></textarea>
+  </label>
+  <label>Adresse du chantier
+    <textarea name="jobsite_address" id="jobsite" rows="3" placeholder="Si elle diffère de la facturation"><%= fiche.jobsite_address %></textarea>
+  </label>
+  <p><button type="button" class="secondary" id="copy-address">Copier l’adresse de facturation</button></p>
+  <button type="submit">Enregistrer</button>
+</form>
+<% if (fiche.id) { %>
+<form method="post" action="<%= base %>/clients/<%= fiche.id %>/supprimer" onsubmit="return confirm('Supprimer ce client ? Les devis déjà établis conservent ses coordonnées.');">
+  <button type="submit" class="danger">Supprimer</button>
+</form>
+<% } %>
+<script>
+  const copy = document.getElementById('copy-address');
+  copy.addEventListener('click', function () {
+    const billing = document.querySelector('[name=billing_address]');
+    document.getElementById('jobsite').value = billing.value;
+  });
+</script>
+<%- include('partials/foot') %>

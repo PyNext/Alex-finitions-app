@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> — Alex Finitions</title>
+  <link rel="stylesheet" href="<%= base %>/style.css">
+  <link rel="icon" href="<%= base %>/logo?v=<%= logoVersion %>">
+</head>
+<body class="<%= bodyClass || '' %>">
+<% if (authed) { %>
+<header class="top">
+  <a href="<%= base %>/devis" class="brand">
+    <img src="<%= base %>/logo?v=<%= logoVersion %>" alt="Alex Finitions">
+  </a>
+  <nav>
+    <a href="<%= base %>/devis" class="<%= section === 'devis' ? 'on' : '' %>">Devis</a>
+    <a href="<%= base %>/clients" class="<%= section === 'clients' ? 'on' : '' %>">Clients</a>
+    <a href="<%= base %>/articles" class="<%= section === 'articles' ? 'on' : '' %>">Articles</a>
+    <a href="<%= base %>/reglages" class="<%= section === 'reglages' ? 'on' : '' %>">Réglages</a>
+  </nav>
+  <% if (!ingress) { %>
+  <form method="post" action="<%= base %>/logout" class="logout">
+    <button type="submit" class="secondary">Déconnexion</button>
+  </form>
+  <% } %>
+</header>
+<% } %>
+<main>

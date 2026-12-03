@@ -1,0 +1,419 @@
+'use strict';
+
+const fs = require('fs');
+const PDFDocument = require('pdfkit');
+const {
+  addDays,
+  formatDate,
+  formatMoney,
+  formatQtyPdf,
+  lineTotalCents,
+  summarize,
+} = require('./format');
+
+const LEFT = 34;
+const BOTTOM_GAP = 52;
+
+function renderPdf({ quote, lines, settings, logoPath }) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      bufferPages: true,
+      autoFirstPage: true,
+      info: {
+        Title: `Devis ${quote.number}`,
+        Author: settings.company_name || 'Alex Finitions',
+      },
+    });
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    try {
+      draw(doc, { quote, lines, settings, logoPath });
+      const range = doc.bufferedPageRange();
+      for (let i = 0; i < range.count; i += 1) {
+        doc.switchToPage(range.start + i);
+        drawFooter(doc, settings, i + 1, range.count);
+      }
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+function draw(doc, { quote, lines, settings, logoPath }) {
+  const pageWidth = doc.page.width;
+  const contentWidth = pageWidth - LEFT * 2;
+  const rightColW = 250;
+  const rightX = LEFT + contentWidth - rightColW;
+  let y = 30;
+
+  let logoBottom = y;
+  if (logoPath && fs.existsSync(logoPath)) {
+    const img = doc.openImage(logoPath);
+    const maxW = 176;
+    const maxH = 64;
+    const scale = Math.min(maxW / img.width, maxH / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    doc.image(img, LEFT, y, { width: w, height: h });
+    logoBottom = y + h;
+  }
+
+  let metaY = y;
+  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(16);
+  doc.text(`DEVIS N° ${quote.number}`, rightX, metaY, { width: rightColW, lineBreak: false });
+  metaY += 22;
+  const meta = [];
+  if (quote.reference) meta.push(['Référence', quote.reference]);
+  meta.push(['Date', formatDate(quote.date)]);
+  meta.push(['Valable jusqu\'au', formatDate(addDays(quote.date, quote.validity_days))]);
+  meta.push(['Responsable', quote.responsable || '—']);
+  for (const [label, value] of meta) {
+    metaY = labelValue(doc, rightX, metaY, rightColW, label, value, 8.5);
+    metaY += 2;
+  }
+
+  y = Math.max(logoBottom, metaY) + 12;
+
+  const company = companyLines(settings);
+  const client = clientLines(quote);
+  const leftW = contentWidth - rightColW - 18;
+  const companyH = measureLines(doc, company, leftW);
+  const clientInnerW = rightColW - 16;
+  const clientH = measureLines(doc, client, clientInnerW) + 16;
+  const blockH = Math.max(companyH, clientH);
+
+  let cy = y;
+  for (const line of company) {
+    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
+    doc.text(line.text, LEFT, cy, { width: leftW });
+    cy = doc.y + 1;
+  }
+
+  doc.lineWidth(1).strokeColor('#222222').rect(rightX, y, rightColW, clientH).stroke();
+  let clientY = y + 8;
+  for (const line of client) {
+    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
+    doc.text(line.text, rightX + 8, clientY, { width: clientInnerW });
+    clientY = doc.y + 1;
+  }
+
+  y += blockH + 12;
+  const chantier = String(quote.jobsite_address || '').replace(/\s*\n\s*/g, ', ').trim();
+  y = labelValue(doc, LEFT, y, contentWidth, 'Adresse du chantier', chantier || '—', 9.5);
+  y += 3;
+  y = labelValue(doc, LEFT, y, contentWidth, 'Gestionnaire du chantier', quote.responsable || '—', 9.5);
+  y += 12;
+
+  const prepared = [];
+  let number = 0;
+  for (const line of lines) {
+    if (line.line_type === 'poste') {
+      number += 1;
+      prepared.push({
+        ...line,
+        number,
+        total: lineTotalCents(line.quantity_milli, line.unit_price_cents),
+      });
+    } else {
+      prepared.push(line);
+    }
+  }
+
+  const state = { y, contentWidth, quoteNumber: quote.number };
+  let index = 0;
+  while (index < prepared.length) {
+    const line = prepared[index];
+    if (line.line_type !== 'poste') {
+      drawHeading(doc, state, line);
+      index += 1;
+      continue;
+    }
+    const group = [];
+    while (index < prepared.length && prepared[index].line_type === 'poste') {
+      group.push(prepared[index]);
+      index += 1;
+    }
+    drawTable(doc, state, group);
+    state.y += 8;
+  }
+
+  drawTotals(doc, state, summarize(lines));
+  drawWrappedSection(doc, state, 'Conditions de paiement', quote.payment_conditions);
+  drawWrappedSection(doc, state, 'Remarques', quote.remarks);
+  drawSignature(doc, state);
+}
+
+function companyLines(settings) {
+  const city = [settings.postal_code, settings.city].filter(Boolean).join(' ');
+  const place = [city, settings.country].filter(Boolean).join(', ');
+  const lines = [];
+  if (settings.company_name) lines.push({ text: settings.company_name, bold: true, size: 11 });
+  if (settings.street) lines.push({ text: settings.street, bold: false, size: 9 });
+  if (place) lines.push({ text: place, bold: false, size: 9 });
+  if (settings.email) lines.push({ text: settings.email, bold: false, size: 9 });
+  if (settings.phone) lines.push({ text: settings.phone, bold: false, size: 9 });
+  if (settings.vat_number) lines.push({ text: `TVA ${settings.vat_number}`, bold: false, size: 9 });
+  if (settings.iban && settings.iban.trim()) {
+    lines.push({ text: `IBAN : ${settings.iban.trim()}`, bold: false, size: 9 });
+  }
+  return lines;
+}
+
+function clientLines(quote) {
+  const lines = [];
+  if (quote.client_name) lines.push({ text: quote.client_name, bold: true, size: 10 });
+  for (const part of String(quote.client_billing_address || '').split('\n')) {
+    const text = part.trim();
+    if (text) lines.push({ text, bold: false, size: 9 });
+  }
+  if (quote.client_vat) lines.push({ text: `TVA ${quote.client_vat}`, bold: false, size: 9 });
+  if (quote.client_email) lines.push({ text: quote.client_email, bold: false, size: 8.5 });
+  if (quote.client_phone) lines.push({ text: quote.client_phone, bold: false, size: 8.5 });
+  if (!lines.length) lines.push({ text: '—', bold: false, size: 9 });
+  return lines;
+}
+
+function measureLines(doc, lines, width) {
+  let height = 0;
+  for (const line of lines) {
+    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size);
+    height += doc.heightOfString(line.text || ' ', { width }) + 1;
+  }
+  return height;
+}
+
+function labelValue(doc, x, y, width, label, value, size) {
+  const labelText = `${label} : `;
+  doc.font('Helvetica-Bold').fontSize(size);
+  const labelW = doc.widthOfString(labelText);
+  doc.fillColor('#111111').text(labelText, x, y, { lineBreak: false });
+  doc.font('Helvetica').fontSize(size);
+  doc.text(value || '—', x + labelW, y, { width: Math.max(40, width - labelW) });
+  return doc.y;
+}
+
+function pageLimit(doc) {
+  return doc.page.height - BOTTOM_GAP;
+}
+
+function continuation(doc, quoteNumber) {
+  doc.addPage();
+  doc.font('Helvetica').fontSize(9).fillColor('#444444');
+  doc.text(`DEVIS N° ${quoteNumber} (suite)`, LEFT, 28, {
+    width: doc.page.width - LEFT * 2,
+    lineBreak: false,
+  });
+  return 48;
+}
+
+function drawHeading(doc, state, line) {
+  const text = line.description || '';
+  if (!text) return;
+  const isTitle = line.line_type === 'titre';
+  const isSub = line.line_type === 'sous_titre';
+  const font = line.line_type === 'texte' ? 'Helvetica' : 'Helvetica-Bold';
+  const size = isTitle ? 12 : isSub ? 10.5 : 9;
+  const gap = isTitle ? 8 : 3;
+  doc.font(font).fontSize(size);
+  const height = doc.heightOfString(text, { width: state.contentWidth, lineGap: 1 });
+  if (state.y + gap + height > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  state.y += gap;
+  doc.fillColor(line.line_type === 'texte' ? '#333333' : '#111111');
+  doc.text(text, LEFT, state.y, { width: state.contentWidth, lineGap: 1 });
+  state.y = doc.y + (isTitle ? 3 : 1);
+  if (isTitle) {
+    doc.strokeColor('#dddddd').lineWidth(0.6)
+      .moveTo(LEFT, state.y)
+      .lineTo(LEFT + state.contentWidth, state.y)
+      .stroke();
+    state.y += 4;
+  }
+}
+
+function columnWidths(contentWidth) {
+  const fixed = [28, 54, 48, 72, 36, 74];
+  const description = contentWidth - fixed.reduce((sum, value) => sum + value, 0);
+  return [fixed[0], description, fixed[1], fixed[2], fixed[3], fixed[4], fixed[5]];
+}
+
+const HEADERS = [
+  { text: 'N°', align: 'center' },
+  { text: 'Description', align: 'left' },
+  { text: 'Qté', align: 'right' },
+  { text: 'U', align: 'center' },
+  { text: 'Prix U.', align: 'right' },
+  { text: 'TVA', align: 'center' },
+  { text: 'Total', align: 'right' },
+];
+
+function drawTable(doc, state, rows) {
+  const widths = columnWidths(state.contentWidth);
+  const drawHeader = () => {
+    const height = 16;
+    if (state.y + height > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+    drawCells(doc, state.y, widths, HEADERS.map((cell) => ({
+      text: cell.text,
+      align: cell.align,
+      font: 'Helvetica-Bold',
+      fill: '#f2f2f2',
+    })), height);
+    state.y += height;
+  };
+  drawHeader();
+  for (const row of rows) {
+    const cells = rowCells(row);
+    const height = rowHeight(doc, widths, cells);
+    if (state.y + height > pageLimit(doc)) {
+      state.y = continuation(doc, state.quoteNumber);
+      drawHeader();
+    }
+    drawCells(doc, state.y, widths, cells, height);
+    state.y += height;
+  }
+}
+
+function rowCells(row) {
+  const rate = Number(row.vat_rate) === 6 ? '6 %' : '21 %';
+  return [
+    { text: String(row.number), align: 'center' },
+    { text: row.description || '', align: 'left' },
+    { text: formatQtyPdf(row.quantity_milli || 0), align: 'right' },
+    { text: row.unit || '', align: 'center' },
+    { text: formatMoney(row.unit_price_cents || 0), align: 'right' },
+    { text: rate, align: 'center' },
+    { text: formatMoney(row.total || 0), align: 'right' },
+  ];
+}
+
+function rowHeight(doc, widths, cells) {
+  let height = 14;
+  cells.forEach((cell, index) => {
+    doc.font('Helvetica').fontSize(8);
+    const textHeight = doc.heightOfString(cell.text || ' ', {
+      width: widths[index] - 6,
+      lineGap: 1,
+    });
+    height = Math.max(height, textHeight + 6);
+  });
+  return height;
+}
+
+function drawCells(doc, y, widths, cells, height) {
+  let x = LEFT;
+  cells.forEach((cell, index) => {
+    const w = widths[index];
+    if (cell.fill) doc.save().rect(x, y, w, height).fill(cell.fill).restore();
+    doc.save();
+    doc.lineWidth(0.4).strokeColor('#bdbdbd').rect(x, y, w, height).stroke();
+    doc.restore();
+    doc.font(cell.font || 'Helvetica').fontSize(8).fillColor('#111111');
+    doc.text(cell.text || '', x + 3, y + 3, {
+      width: w - 6,
+      height: height - 4,
+      align: cell.align || 'left',
+      lineGap: 1,
+    });
+    x += w;
+  });
+}
+
+function drawTotals(doc, state, totals) {
+  const rows = [
+    ['Total HTVA', formatMoney(totals.htva), false],
+    [`TVA 6 % sur ${formatMoney(totals.base6)}`, formatMoney(totals.vat6), false],
+    [`TVA 21 % sur ${formatMoney(totals.base21)}`, formatMoney(totals.vat21), false],
+    ['Total TVAC', formatMoney(totals.tvac), true],
+    ['Acompte 30 %', formatMoney(totals.acompte), true],
+  ];
+  const rowH = 16;
+  const boxH = rows.length * rowH + 4;
+  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  const boxW = 310;
+  const x = LEFT + state.contentWidth - boxW;
+  rows.forEach((row, index) => {
+    const yy = state.y + index * rowH;
+    if (row[2]) {
+      doc.strokeColor('#222222').lineWidth(0.7)
+        .moveTo(x, yy)
+        .lineTo(x + boxW, yy)
+        .stroke();
+    }
+    doc.font(row[2] ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(row[2] ? 10 : 9)
+      .fillColor('#111111');
+    doc.text(row[0], x, yy + 3, { width: boxW - 100, lineBreak: false });
+    doc.text(row[1], x + boxW - 100, yy + 3, { width: 100, align: 'right', lineBreak: false });
+  });
+  state.y += boxH + 8;
+}
+
+function drawWrappedSection(doc, state, title, text) {
+  const body = String(text || '').trim();
+  if (!body) return;
+  doc.font('Helvetica').fontSize(9);
+  const bodyH = doc.heightOfString(body, { width: state.contentWidth, lineGap: 1 });
+  if (state.y + 18 + bodyH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
+  doc.text(title, LEFT, state.y, { width: state.contentWidth });
+  state.y = doc.y + 2;
+  doc.font('Helvetica').fontSize(9).fillColor('#222222');
+  doc.text(body, LEFT, state.y, { width: state.contentWidth, lineGap: 1 });
+  state.y = doc.y + 10;
+}
+
+function drawSignature(doc, state) {
+  const boxH = 96;
+  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  doc.lineWidth(0.9).strokeColor('#222222').rect(LEFT, state.y, state.contentWidth, boxH).stroke();
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
+  doc.text('Lu et approuvé', LEFT + 12, state.y + 10, { lineBreak: false });
+  doc.font('Helvetica').fontSize(9);
+  doc.text('Date :', LEFT + 12, state.y + 44, { lineBreak: false });
+  doc.strokeColor('#222222').lineWidth(0.6)
+    .moveTo(LEFT + 50, state.y + 56)
+    .lineTo(LEFT + 210, state.y + 56)
+    .stroke();
+  const signX = LEFT + state.contentWidth / 2;
+  doc.text('Signature du client :', signX, state.y + 44, { lineBreak: false });
+  doc.moveTo(signX, state.y + 80)
+    .lineTo(LEFT + state.contentWidth - 16, state.y + 80)
+    .stroke();
+  state.y += boxH + 8;
+}
+
+function drawFooter(doc, settings, page, count) {
+  const width = doc.page.width;
+  const y = doc.page.height - 36;
+  const city = [settings.postal_code, settings.city].filter(Boolean).join(' ');
+  const place = [settings.street, city].filter(Boolean).join(', ');
+  doc.save();
+  doc.strokeColor('#cccccc').lineWidth(0.6)
+    .moveTo(LEFT, y - 8)
+    .lineTo(width - LEFT, y - 8)
+    .stroke();
+  doc.font('Helvetica').fontSize(8).fillColor('#333333');
+  doc.text(`${settings.company_name} — ${place}`, LEFT, y, {
+    width: width - LEFT * 2 - 80,
+    height: 12,
+    ellipsis: true,
+  });
+  doc.text(`TVA N° ${settings.vat_number}`, LEFT, y + 11, {
+    width: 280,
+    height: 12,
+    lineBreak: false,
+  });
+  doc.text(`Page ${page}/${count}`, width - LEFT - 70, y + 4, {
+    width: 70,
+    align: 'right',
+    height: 12,
+    lineBreak: false,
+  });
+  doc.restore();
+}
+
+module.exports = { renderPdf };

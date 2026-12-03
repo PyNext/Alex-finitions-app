@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Devis <%= quote.number %></h1>
+  <div class="actions">
+    <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>">← Retour au devis</a>
+    <a class="btn" href="<%= base %>/devis/<%= quote.id %>/pdf" download="devis-<%= quote.number %>.pdf">Télécharger le PDF</a>
+    <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
+  </div>
+</div>
+<iframe class="pdf-view" src="<%= base %>/devis/<%= quote.id %>/pdf" title="Aperçu du devis <%= quote.number %>"></iframe>
+<%- include('partials/foot') %>

@@ -1,0 +1,74 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Réglages</h1>
+</div>
+<%- include('partials/alerts') %>
+<% if (notice) { %><p class="saved" role="status"><%= notice %></p><% } %>
+<% if (typeof mailError !== 'undefined' && mailError === 'no-password') { %>
+  <p class="errors">Le mot de passe d’application Gmail n’est pas renseigné.</p>
+<% } %>
+<form method="post" action="<%= base %>/reglages" enctype="multipart/form-data" class="card stack">
+  <label>Raison sociale
+    <input name="company_name" required value="<%= settings.company_name %>">
+  </label>
+  <label>Rue et numéro
+    <input name="street" value="<%= settings.street %>">
+  </label>
+  <div class="grid-3">
+    <label>Code postal
+      <input name="postal_code" value="<%= settings.postal_code %>">
+    </label>
+    <label>Ville
+      <input name="city" value="<%= settings.city %>">
+    </label>
+    <label>Pays
+      <input name="country" value="<%= settings.country %>">
+    </label>
+  </div>
+  <div class="grid-2">
+    <label>Numéro de TVA
+      <input name="vat_number" value="<%= settings.vat_number %>">
+    </label>
+    <label>Téléphone
+      <input name="phone" value="<%= settings.phone %>">
+    </label>
+  </div>
+  <label>E-mail
+    <input name="email" value="<%= settings.email %>">
+  </label>
+  <label>IBAN
+    <input name="iban" value="<%= settings.iban %>" autocomplete="off">
+  </label>
+  <p class="hint">Si l’IBAN est vide, la ligne n’apparaît pas sur le PDF.</p>
+  <div class="logo-row">
+    <img src="<%= base %>/logo?v=<%= logoVersion %>" alt="Logo actuel">
+    <label>Logo (PNG ou JPEG, 2 Mo maximum)
+      <input type="file" name="logo" accept="image/png,image/jpeg">
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit">Enregistrer</button>
+    <% if (settings.logo_path) { %>
+      <button type="submit" name="remove_logo" value="1" class="secondary">Revenir au logo d’origine</button>
+    <% } %>
+  </div>
+</form>
+<form method="post" action="<%= base %>/reglages/email" class="card stack">
+  <h2>Email</h2>
+  <p class="hint">Envoi via Gmail (smtp.gmail.com). Utilisez un mot de passe d’application, pas le mot de passe du compte.</p>
+  <label>Adresse Gmail
+    <input name="smtp_user" type="email" required value="<%= settings.smtp_user %>" autocomplete="off">
+  </label>
+  <label>Nom de l’expéditeur
+    <input name="smtp_from_name" required value="<%= settings.smtp_from_name %>">
+  </label>
+  <label>Mot de passe d’application
+    <input name="smtp_password" type="password" value="" autocomplete="new-password" placeholder="<%= settings.smtpPasswordSet ? 'Laisser vide pour conserver' : 'Mot de passe d’application' %>">
+  </label>
+  <p class="hint"><%= settings.smtpPasswordSet ? 'Mot de passe d’application : défini.' : 'Mot de passe d’application : non défini.' %></p>
+  <div class="actions">
+    <button type="submit" name="action" value="save">Enregistrer</button>
+    <button type="submit" name="action" value="test" class="secondary">Tester l’envoi</button>
+  </div>
+</form>
+<%- include('partials/foot') %>

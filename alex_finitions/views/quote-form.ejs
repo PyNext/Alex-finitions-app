@@ -1,0 +1,159 @@
+<%- include('partials/head') %>
+<% const typeNames = { titre: 'Titre', sous_titre: 'Sous-titre', texte: 'Texte', poste: 'Poste' }; %>
+<% if (!clients.length) { %>
+  <h1>Nouveau devis</h1>
+  <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau">client</a>.</p>
+<% } else { %>
+<form id="quote-form" method="post" action="<%= base %><%= quote.id ? '/devis/' + quote.id : '/devis' %>">
+  <button type="submit" name="action" value="save" hidden>Enregistrer</button>
+  <div class="page-head">
+    <div>
+      <h1><%= quote.number ? 'Devis ' + quote.number : 'Nouveau devis' %></h1>
+      <% if (!quote.number) { %><p class="hint">Numéro à l’enregistrement : <%= nextNumber %></p><% } %>
+      <% if (quote.sent_at) { %><p class="hint">Envoyé le <%= formatBrusselsDate(quote.sent_at) %> à <%= quote.sent_to %></p><% } %>
+    </div>
+    <div class="actions">
+      <button type="submit" name="action" value="save">Enregistrer</button>
+      <button type="submit" name="action" value="pdf" class="secondary">PDF</button>
+      <% if (quote.id) { %>
+        <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
+        <button type="submit" name="action" value="duplicate" class="secondary">Dupliquer</button>
+      <% } %>
+    </div>
+  </div>
+  <%- include('partials/alerts') %>
+  <% if (sentNotice) { %><p class="saved" role="status"><%= sentNotice %></p><% } %>
+  <div class="quote-layout">
+    <section class="quote-lines">
+      <div class="card add-lines" id="lignes">
+        <button type="submit" name="action" value="add_titre" class="secondary">Titre</button>
+        <button type="submit" name="action" value="add_sous_titre" class="secondary">Sous-titre</button>
+        <button type="submit" name="action" value="add_texte" class="secondary">Texte</button>
+        <button type="submit" name="action" value="add_poste" class="secondary">Poste</button>
+        <% if (articles.length) { %>
+          <label class="grow">Bibliothèque
+            <select name="article_id">
+              <option value="">— Article —</option>
+              <% articles.forEach(function (article) { %>
+                <option value="<%= article.id %>"><%= article.description %> — <%= formatMoney(article.sale_cents) %></option>
+              <% }) %>
+            </select>
+          </label>
+          <button type="submit" name="action" value="add_article">Insérer</button>
+        <% } %>
+      </div>
+      <% if (!lines.length) { %>
+        <p class="empty">Aucune ligne. Ajoutez un titre, un texte ou un poste.</p>
+      <% } %>
+      <% lines.forEach(function (line, index) { %>
+        <article class="card line" id="line-<%= index %>" data-type="<%= line.type %>">
+          <div class="line-bar">
+            <strong><%= line.type === 'poste' ? 'N° ' + line.number + ' · Poste' : typeNames[line.type] %></strong>
+            <span class="spacer"></span>
+            <button type="submit" name="action" value="up:<%= index %>" class="secondary" <%= index === 0 ? 'disabled' : '' %>>Monter</button>
+            <button type="submit" name="action" value="down:<%= index %>" class="secondary" <%= index === lines.length - 1 ? 'disabled' : '' %>>Descendre</button>
+            <button type="submit" name="action" value="delete:<%= index %>" class="danger">Retirer</button>
+          </div>
+          <input type="hidden" name="line_type" value="<%= line.type %>">
+          <label><%= line.type === 'poste' ? 'Description' : 'Texte' %>
+            <textarea name="line_description" rows="<%= line.type === 'texte' ? 3 : 2 %>"><%= line.description %></textarea>
+          </label>
+          <% if (line.type === 'poste') { %>
+            <div class="poste-grid">
+              <label>Qté
+                <input name="line_qty" inputmode="decimal" value="<%= line.qty %>">
+              </label>
+              <label>Unité
+                <input name="line_unit" list="unites" value="<%= line.unit %>">
+              </label>
+              <label>Prix U. HTVA
+                <input name="line_price" class="price" inputmode="decimal" value="<%= line.price %>">
+              </label>
+              <label>TVA
+                <select name="line_vat">
+                  <option value="6" <%= line.vat === '6' ? 'selected' : '' %>>6 %</option>
+                  <option value="21" <%= line.vat === '21' ? 'selected' : '' %>>21 %</option>
+                </select>
+              </label>
+              <p class="line-sum">Total HTVA <strong class="line-total"><%= line.totalLabel %></strong></p>
+            </div>
+          <% } else { %>
+            <input type="hidden" name="line_qty" value="">
+            <input type="hidden" name="line_unit" value="">
+            <input type="hidden" name="line_price" value="">
+            <input type="hidden" name="line_vat" value="21">
+          <% } %>
+        </article>
+      <% }) %>
+    </section>
+    <aside class="quote-side">
+      <section class="card totals">
+        <h2>Totaux</h2>
+        <dl>
+          <div><dt>Total HTVA</dt><dd id="sum-htva"><%= formatMoney(totals.htva) %></dd></div>
+          <div><dt>TVA 6 % <span class="hint">sur <span id="sum-base6"><%= formatMoney(totals.base6) %></span></span></dt><dd id="sum-vat6"><%= formatMoney(totals.vat6) %></dd></div>
+          <div><dt>TVA 21 % <span class="hint">sur <span id="sum-base21"><%= formatMoney(totals.base21) %></span></span></dt><dd id="sum-vat21"><%= formatMoney(totals.vat21) %></dd></div>
+          <div class="strong"><dt>Total TVAC</dt><dd id="sum-tvac"><%= formatMoney(totals.tvac) %></dd></div>
+          <div class="strong"><dt>Acompte 30 %</dt><dd id="sum-acompte"><%= formatMoney(totals.acompte) %></dd></div>
+        </dl>
+      </section>
+      <section class="card stack">
+        <label>Statut
+          <select name="status">
+            <% STATUSES.forEach(function (entry) { %>
+              <option value="<%= entry[0] %>" <%= quote.status === entry[0] ? 'selected' : '' %>><%= entry[1] %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label>Client
+          <select name="client_id" id="client_id" required>
+            <option value="">— Choisir —</option>
+            <% clients.forEach(function (client) { %>
+              <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <div class="grid-2">
+          <label>Date
+            <input type="date" name="date" id="quote-date" required value="<%= quote.date %>">
+          </label>
+          <label>Validité (jours)
+            <input type="number" name="validity_days" id="validity-days" min="1" max="3650" required value="<%= quote.validity_days %>">
+          </label>
+        </div>
+        <p class="hint">Valable jusqu’au <strong id="valid-until"><%= validUntil %></strong>.</p>
+        <label>Référence <span class="hint">facultatif</span>
+          <input name="reference" value="<%= quote.reference %>" maxlength="200">
+        </label>
+        <label>Responsable
+          <input name="responsable" value="<%= quote.responsable %>" maxlength="120">
+        </label>
+        <label>Adresse du chantier
+          <textarea name="jobsite_address" id="jobsite" rows="3"><%= quote.jobsite_address %></textarea>
+        </label>
+        <label>TVA par défaut des nouveaux postes
+          <select name="default_vat_rate">
+            <option value="6" <%= String(quote.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
+            <option value="21" <%= String(quote.default_vat_rate) === '21' ? 'selected' : '' %>>21 %</option>
+          </select>
+        </label>
+        <label>Conditions de paiement
+          <textarea name="payment_conditions" rows="3"><%= quote.payment_conditions %></textarea>
+        </label>
+        <label>Remarques
+          <textarea name="remarks" rows="3"><%= quote.remarks %></textarea>
+        </label>
+      </section>
+    </aside>
+  </div>
+</form>
+<% if (quote.id) { %>
+<form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" class="danger-row" onsubmit="return confirm('Supprimer ce devis ?');">
+  <button type="submit" class="danger">Supprimer le devis</button>
+</form>
+<% } %>
+<%- include('partials/units') %>
+<script src="<%= base %>/calc.js"></script>
+<script src="<%= base %>/quote.js"></script>
+<% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,34 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Clients</h1>
+  <a class="btn" href="<%= base %>/clients/nouveau">Nouveau client</a>
+</div>
+<% if (!clients.length) { %>
+  <p class="empty">Aucun client pour l’instant.</p>
+<% } else { %>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Nom / société</th>
+        <th>TVA</th>
+        <th>E-mail</th>
+        <th>Téléphone</th>
+        <th>Facturation</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% clients.forEach(function (client) { %>
+        <tr>
+          <td><a href="<%= base %>/clients/<%= client.id %>"><%= client.name %></a></td>
+          <td><%= client.vat_number %></td>
+          <td><%= client.email %></td>
+          <td><%= client.phone %></td>
+          <td><%= client.billing_address.split('\n')[0] %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

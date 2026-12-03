@@ -1,0 +1,14 @@
+<%- include('partials/head', { bodyClass: 'login' }) %>
+<div class="login-card">
+  <img src="<%= base %>/logo?v=<%= logoVersion %>" alt="Alex Finitions">
+  <h1>Connexion</h1>
+  <p class="hint">Devis d’Alex Finitions SRL.</p>
+  <% if (error) { %><p class="errors"><%= error %></p><% } %>
+  <form method="post" action="<%= base %>/login">
+    <label>Mot de passe
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button type="submit">Entrer</button>
+  </form>
+</div>
+<%- include('partials/foot') %>

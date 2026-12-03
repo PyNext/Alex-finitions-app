@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Envoyer le devis <%= quote.number %></h1>
+  <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>">Annuler</a>
+</div>
+<%- include('partials/alerts') %>
+<% if (mailError === 'no-password') { %>
+  <p class="errors">Le mot de passe d’application Gmail n’est pas renseigné. <a href="<%= base %>/reglages">Ouvrir les réglages</a>.</p>
+<% } %>
+<form method="post" action="<%= base %>/devis/<%= quote.id %>/envoyer" class="card stack">
+  <label>À
+    <input name="to" type="email" required value="<%= mail.to %>" autocomplete="email">
+  </label>
+  <label>Cc <span class="hint">facultatif</span>
+    <input name="cc" value="<%= mail.cc %>" autocomplete="off">
+  </label>
+  <label>Objet
+    <input name="subject" required value="<%= mail.subject %>" maxlength="200">
+  </label>
+  <label>Message
+    <textarea name="message" rows="10" required><%= mail.message %></textarea>
+  </label>
+  <p class="hint">Pièce jointe : devis-<%= quote.number %>.pdf</p>
+  <div class="actions">
+    <button type="submit">Envoyer</button>
+    <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>">Annuler</a>
+  </div>
+</form>
+<%- include('partials/foot') %>

@@ -1,0 +1,36 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Articles</h1>
+  <a class="btn" href="<%= base %>/articles/nouveau">Nouvel article</a>
+</div>
+<% if (!articles.length) { %>
+  <p class="empty">La bibliothèque est vide.</p>
+<% } else { %>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th>Unité</th>
+        <th class="num">Achat</th>
+        <th class="num">Marge</th>
+        <th class="num">Vente HTVA</th>
+        <th class="num">TVA</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% articles.forEach(function (article) { %>
+        <tr>
+          <td><a href="<%= base %>/articles/<%= article.id %>"><%= article.description %></a></td>
+          <td><%= article.unit %></td>
+          <td class="num"><%= formatMoney(article.purchase_cents) %></td>
+          <td class="num"><%= formatMargin(article.margin_bps) %> %</td>
+          <td class="num"><%= formatMoney(article.sale_cents) %></td>
+          <td class="num"><%= article.vat_rate %> %</td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

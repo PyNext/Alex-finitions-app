@@ -1,0 +1,459 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { DatabaseSync } = require('node:sqlite');
+
+const DEFAULT_SETTINGS = {
+  company_name: 'Alex Finitions SRL',
+  street: 'Excelsiorlaan 10',
+  postal_code: '1930',
+  city: 'Zaventem',
+  country: 'Belgique',
+  vat_number: 'BE0800478939',
+  phone: '+32 491 88 84 24',
+  email: 'alexfinitions@gmail.com',
+  iban: 'BE10 0689 4825 0304',
+  logo_path: '',
+};
+
+let db;
+
+function plain(row) {
+  if (!row) return null;
+  return { ...row };
+}
+
+function openDatabase(dataDir) {
+  if (db) {
+    try {
+      db.close();
+    } catch {
+      /* déjà fermée */
+    }
+    db = null;
+  }
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
+  db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA busy_timeout = 5000');
+  migrate();
+  return db;
+}
+
+function closeDatabase() {
+  if (!db) return;
+  try {
+    db.close();
+  } catch {
+    /* ignore */
+  }
+  db = null;
+}
+
+function migrate() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      vat_number TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      billing_address TEXT NOT NULL DEFAULT '',
+      jobsite_address TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS articles (
+      id INTEGER PRIMARY KEY,
+      description TEXT NOT NULL,
+      unit TEXT NOT NULL,
+      purchase_cents INTEGER NOT NULL CHECK (purchase_cents >= 0),
+      margin_bps INTEGER NOT NULL,
+      sale_cents INTEGER NOT NULL CHECK (sale_cents >= 0),
+      vat_rate INTEGER NOT NULL CHECK (vat_rate IN (6, 21)),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quotes (
+      id INTEGER PRIMARY KEY,
+      number TEXT NOT NULL UNIQUE,
+      date TEXT NOT NULL,
+      validity_days INTEGER NOT NULL,
+      reference TEXT NOT NULL DEFAULT '',
+      responsable TEXT NOT NULL DEFAULT '',
+      client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+      client_name TEXT NOT NULL DEFAULT '',
+      client_vat TEXT NOT NULL DEFAULT '',
+      client_email TEXT NOT NULL DEFAULT '',
+      client_phone TEXT NOT NULL DEFAULT '',
+      client_billing_address TEXT NOT NULL DEFAULT '',
+      jobsite_address TEXT NOT NULL DEFAULT '',
+      default_vat_rate INTEGER NOT NULL CHECK (default_vat_rate IN (6, 21)),
+      payment_conditions TEXT NOT NULL DEFAULT '',
+      remarks TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('brouillon', 'a_envoyer', 'envoye', 'accepte', 'refuse')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quote_lines (
+      id INTEGER PRIMARY KEY,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      line_type TEXT NOT NULL CHECK (line_type IN ('titre', 'sous_titre', 'texte', 'poste')),
+      description TEXT NOT NULL DEFAULT '',
+      quantity_milli INTEGER NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT '',
+      unit_price_cents INTEGER NOT NULL DEFAULT 0,
+      vat_rate INTEGER NOT NULL DEFAULT 21 CHECK (vat_rate IN (6, 21))
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      company_name TEXT NOT NULL,
+      street TEXT NOT NULL,
+      postal_code TEXT NOT NULL,
+      city TEXT NOT NULL,
+      country TEXT NOT NULL,
+      vat_number TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      email TEXT NOT NULL,
+      iban TEXT NOT NULL,
+      logo_path TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);
+    CREATE INDEX IF NOT EXISTS idx_lines_quote ON quote_lines(quote_id, position);
+  `);
+
+  ensureColumn('settings', 'smtp_user', "smtp_user TEXT NOT NULL DEFAULT 'alexfinitions@gmail.com'");
+  ensureColumn('settings', 'smtp_password', "smtp_password TEXT NOT NULL DEFAULT ''");
+  ensureColumn('settings', 'smtp_from_name', "smtp_from_name TEXT NOT NULL DEFAULT 'Alex Finitions'");
+  ensureColumn('quotes', 'sent_at', "sent_at TEXT NOT NULL DEFAULT ''");
+  ensureColumn('quotes', 'sent_to', "sent_to TEXT NOT NULL DEFAULT ''");
+
+  const count = db.prepare('SELECT COUNT(*) AS c FROM settings').get().c;
+  if (Number(count) === 0) {
+    db.prepare(`
+      INSERT INTO settings (
+        id, company_name, street, postal_code, city, country,
+        vat_number, phone, email, iban, logo_path
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+    `).run(
+      DEFAULT_SETTINGS.company_name,
+      DEFAULT_SETTINGS.street,
+      DEFAULT_SETTINGS.postal_code,
+      DEFAULT_SETTINGS.city,
+      DEFAULT_SETTINGS.country,
+      DEFAULT_SETTINGS.vat_number,
+      DEFAULT_SETTINGS.phone,
+      DEFAULT_SETTINGS.email,
+      DEFAULT_SETTINGS.iban,
+    );
+  }
+}
+
+function ensureColumn(table, name, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((column) => column.name === name)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+  }
+}
+
+function withTransaction(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function listClients() {
+  return db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE, id').all().map(plain);
+}
+
+function getClient(id) {
+  return plain(db.prepare('SELECT * FROM clients WHERE id = ?').get(id));
+}
+
+function createClient(input) {
+  const now = nowIso();
+  const result = db.prepare(`
+    INSERT INTO clients (
+      name, vat_number, email, phone, billing_address, jobsite_address, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    input.name,
+    input.vat_number || '',
+    input.email || '',
+    input.phone || '',
+    input.billing_address || '',
+    input.jobsite_address || '',
+    now,
+    now,
+  );
+  return Number(result.lastInsertRowid);
+}
+
+function updateClient(id, input) {
+  db.prepare(`
+    UPDATE clients SET
+      name = ?, vat_number = ?, email = ?, phone = ?,
+      billing_address = ?, jobsite_address = ?, updated_at = ?
+    WHERE id = ?
+  `).run(
+    input.name,
+    input.vat_number || '',
+    input.email || '',
+    input.phone || '',
+    input.billing_address || '',
+    input.jobsite_address || '',
+    nowIso(),
+    id,
+  );
+}
+
+function deleteClient(id) {
+  db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+}
+
+function listArticles() {
+  return db.prepare('SELECT * FROM articles ORDER BY description COLLATE NOCASE, id').all().map(plain);
+}
+
+function getArticle(id) {
+  return plain(db.prepare('SELECT * FROM articles WHERE id = ?').get(id));
+}
+
+function createArticle(input) {
+  const now = nowIso();
+  const result = db.prepare(`
+    INSERT INTO articles (
+      description, unit, purchase_cents, margin_bps, sale_cents, vat_rate, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    input.description,
+    input.unit,
+    input.purchase_cents,
+    input.margin_bps,
+    input.sale_cents,
+    input.vat_rate,
+    now,
+    now,
+  );
+  return Number(result.lastInsertRowid);
+}
+
+function updateArticle(id, input) {
+  db.prepare(`
+    UPDATE articles SET
+      description = ?, unit = ?, purchase_cents = ?, margin_bps = ?,
+      sale_cents = ?, vat_rate = ?, updated_at = ?
+    WHERE id = ?
+  `).run(
+    input.description,
+    input.unit,
+    input.purchase_cents,
+    input.margin_bps,
+    input.sale_cents,
+    input.vat_rate,
+    nowIso(),
+    id,
+  );
+}
+
+function deleteArticle(id) {
+  db.prepare('DELETE FROM articles WHERE id = ?').run(id);
+}
+
+function listQuotes(status) {
+  const rows = status
+    ? db.prepare('SELECT * FROM quotes WHERE status = ? ORDER BY date DESC, number DESC').all(status)
+    : db.prepare('SELECT * FROM quotes ORDER BY date DESC, number DESC').all();
+  return rows.map((row) => plain(row));
+}
+
+function getQuote(id) {
+  return plain(db.prepare('SELECT * FROM quotes WHERE id = ?').get(id));
+}
+
+function getLines(quoteId) {
+  return db
+    .prepare('SELECT * FROM quote_lines WHERE quote_id = ? ORDER BY position, id')
+    .all(quoteId)
+    .map(plain);
+}
+
+function nextNumber(year) {
+  const rows = db.prepare('SELECT number FROM quotes WHERE number LIKE ?').all(`${year}-%`);
+  let max = 0;
+  for (const row of rows) {
+    const match = /^(\d{4})-(\d+)$/.exec(row.number);
+    if (match && Number(match[1]) === year) max = Math.max(max, Number(match[2]));
+  }
+  return `${year}-${String(max + 1).padStart(3, '0')}`;
+}
+
+function insertQuote(input) {
+  const result = db.prepare(`
+    INSERT INTO quotes (
+      number, date, validity_days, reference, responsable, client_id,
+      client_name, client_vat, client_email, client_phone, client_billing_address,
+      jobsite_address, default_vat_rate, payment_conditions, remarks, status,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    input.number,
+    input.date,
+    input.validity_days,
+    input.reference || '',
+    input.responsable || '',
+    input.client_id || null,
+    input.client_name || '',
+    input.client_vat || '',
+    input.client_email || '',
+    input.client_phone || '',
+    input.client_billing_address || '',
+    input.jobsite_address || '',
+    input.default_vat_rate,
+    input.payment_conditions || '',
+    input.remarks || '',
+    input.status,
+    input.created_at,
+    input.updated_at,
+  );
+  return Number(result.lastInsertRowid);
+}
+
+function updateQuote(id, input) {
+  db.prepare(`
+    UPDATE quotes SET
+      date = ?, validity_days = ?, reference = ?, responsable = ?, client_id = ?,
+      client_name = ?, client_vat = ?, client_email = ?, client_phone = ?,
+      client_billing_address = ?, jobsite_address = ?, default_vat_rate = ?,
+      payment_conditions = ?, remarks = ?, status = ?, updated_at = ?
+    WHERE id = ?
+  `).run(
+    input.date,
+    input.validity_days,
+    input.reference || '',
+    input.responsable || '',
+    input.client_id || null,
+    input.client_name || '',
+    input.client_vat || '',
+    input.client_email || '',
+    input.client_phone || '',
+    input.client_billing_address || '',
+    input.jobsite_address || '',
+    input.default_vat_rate,
+    input.payment_conditions || '',
+    input.remarks || '',
+    input.status,
+    input.updated_at,
+    id,
+  );
+}
+
+function replaceLines(quoteId, lines) {
+  db.prepare('DELETE FROM quote_lines WHERE quote_id = ?').run(quoteId);
+  const insert = db.prepare(`
+    INSERT INTO quote_lines (
+      quote_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  lines.forEach((line, index) => {
+    insert.run(
+      quoteId,
+      index,
+      line.line_type,
+      line.description || '',
+      line.quantity_milli || 0,
+      line.unit || '',
+      line.unit_price_cents || 0,
+      line.vat_rate === 6 ? 6 : 21,
+    );
+  });
+}
+
+function deleteQuote(id) {
+  db.prepare('DELETE FROM quotes WHERE id = ?').run(id);
+}
+
+function markQuoteSent(id, sentAt, sentTo) {
+  db.prepare(`
+    UPDATE quotes SET status = 'envoye', sent_at = ?, sent_to = ?, updated_at = ?
+    WHERE id = ?
+  `).run(sentAt, sentTo, sentAt, id);
+}
+
+function getSettings() {
+  return plain(db.prepare('SELECT * FROM settings WHERE id = 1').get());
+}
+
+function updateSettings(input) {
+  db.prepare(`
+    UPDATE settings SET
+      company_name = ?, street = ?, postal_code = ?, city = ?, country = ?,
+      vat_number = ?, phone = ?, email = ?, iban = ?, logo_path = ?,
+      smtp_user = ?, smtp_password = ?, smtp_from_name = ?
+    WHERE id = 1
+  `).run(
+    input.company_name,
+    input.street || '',
+    input.postal_code || '',
+    input.city || '',
+    input.country || '',
+    input.vat_number || '',
+    input.phone || '',
+    input.email || '',
+    input.iban || '',
+    input.logo_path || '',
+    input.smtp_user || 'alexfinitions@gmail.com',
+    input.smtp_password || '',
+    input.smtp_from_name || 'Alex Finitions',
+  );
+}
+
+module.exports = {
+  DEFAULT_SETTINGS,
+  openDatabase,
+  closeDatabase,
+  withTransaction,
+  listClients,
+  getClient,
+  createClient,
+  updateClient,
+  deleteClient,
+  listArticles,
+  getArticle,
+  createArticle,
+  updateArticle,
+  deleteArticle,
+  listQuotes,
+  getQuote,
+  getLines,
+  nextNumber,
+  insertQuote,
+  updateQuote,
+  replaceLines,
+  deleteQuote,
+  markQuoteSent,
+  getSettings,
+  updateSettings,
+};

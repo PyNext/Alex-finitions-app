@@ -1,0 +1,1014 @@
+'use strict';
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const multer = require('multer');
+const db = require('./db');
+const { renderPdf } = require('./pdf');
+const { describeMailError, sendMessage } = require('./mail');
+const {
+  DEFAULT_PAYMENT,
+  DEFAULT_RESPONSABLE,
+  STATUSES,
+  addDays,
+  cleanText,
+  formatBrusselsDate,
+  formatDate,
+  formatFixed,
+  formatMargin,
+  formatMoney,
+  formatQtyInput,
+  ingressBase,
+  isEmail,
+  isValidISODate,
+  lineTotalCents,
+  marginFromSale,
+  parseDecimal,
+  saleFromMargin,
+  statusLabel,
+  summarize,
+  todayISO,
+} = require('./format');
+
+const rootDir = path.join(__dirname, '..');
+const publicDir = path.join(rootDir, 'public');
+const defaultLogoPath = path.join(publicDir, 'logo-alex-finitions.jpg');
+const ingressMode = process.env.INGRESS_MODE === '1';
+const dataDir = path.resolve(process.env.DATA_DIR || path.join(rootDir, 'data'));
+const port = Number(process.env.PORT || 4789);
+const host = process.env.HOST || '0.0.0.0';
+
+if (!ingressMode && !process.env.APP_PASSWORD) {
+  console.error('APP_PASSWORD manquant. Définissez-le, ou INGRESS_MODE=1 pour l’add-on Home Assistant.');
+  process.exit(1);
+}
+
+db.openDatabase(dataDir);
+
+const app = express();
+app.set('view engine', 'ejs');
+app.set('views', path.join(rootDir, 'views'));
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.locals.formatMoney = formatMoney;
+app.locals.formatDate = formatDate;
+app.locals.formatBrusselsDate = formatBrusselsDate;
+app.locals.formatMargin = formatMargin;
+app.locals.statusLabel = statusLabel;
+app.locals.STATUSES = STATUSES;
+
+app.use((req, res, next) => {
+  const base = ingressBase(req.get('x-ingress-path'), ingressMode);
+  req.basePath = base;
+  res.locals.base = base;
+  if (base && req.url.startsWith(base)) {
+    req.url = req.url.slice(base.length) || '/';
+    req.originalUrl = req.url;
+  }
+  next();
+});
+app.use(express.static(publicDir, { index: false }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, path.join(dataDir, 'uploads')),
+    filename: (req, file, cb) => {
+      const ext = file.mimetype === 'image/png' ? '.png' : '.jpg';
+      cb(null, `logo${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === 'image/png' || file.mimetype === 'image/jpeg') cb(null, true);
+    else cb(new Error('Le logo doit être un PNG ou un JPEG.'));
+  },
+});
+
+function uploadLogo(req, res, next) {
+  upload.single('logo')(req, res, (error) => {
+    if (error) {
+      req.uploadError = error.code === 'LIMIT_FILE_SIZE'
+        ? 'Le logo dépasse 2 Mo.'
+        : (error.message || 'Fichier refusé.');
+    }
+    next();
+  });
+}
+
+function sessionToken() {
+  return crypto.createHmac('sha256', process.env.APP_PASSWORD).update('session-v1').digest('hex');
+}
+
+function passwordOk(input) {
+  const actual = crypto.createHash('sha256').update(String(input), 'utf8').digest();
+  const expected = crypto.createHash('sha256').update(String(process.env.APP_PASSWORD), 'utf8').digest();
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+function readCookies(req) {
+  const out = {};
+  const header = req.headers.cookie;
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    try {
+      out[key] = decodeURIComponent(value);
+    } catch {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+function isAuthed(req) {
+  if (ingressMode) return true;
+  const given = readCookies(req).session || '';
+  const expected = sessionToken();
+  if (given.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+function redirect(req, res, target) {
+  res.redirect((req.basePath || '') + target);
+}
+
+function logoStamp() {
+  try {
+    return Math.floor(fs.statSync(currentLogoPath()).mtimeMs);
+  } catch {
+    return 0;
+  }
+}
+
+function currentLogoPath() {
+  const settings = db.getSettings();
+  if (settings && settings.logo_path) {
+    const full = path.resolve(dataDir, settings.logo_path);
+    const root = path.resolve(dataDir) + path.sep;
+    if (full.startsWith(root) && fs.existsSync(full)) return full;
+  }
+  return defaultLogoPath;
+}
+
+function sectionFor(req) {
+  if (req.path.startsWith('/clients')) return 'clients';
+  if (req.path.startsWith('/articles')) return 'articles';
+  if (req.path.startsWith('/reglages')) return 'reglages';
+  if (req.path.startsWith('/devis') || req.path === '/') return 'devis';
+  return '';
+}
+
+function render(req, res, view, data = {}) {
+  res.set('Cache-Control', 'no-store');
+  res.render(view, {
+    title: 'Alex Finitions',
+    authed: isAuthed(req),
+    ingress: ingressMode,
+    section: sectionFor(req),
+    base: req.basePath || '',
+    logoVersion: logoStamp(),
+    bodyClass: '',
+    saved: false,
+    errors: [],
+    notice: '',
+    mailError: '',
+    sentNotice: '',
+    ...data,
+  });
+}
+
+app.use((req, res, next) => {
+  if (ingressMode || req.path === '/login' || req.path === '/logo') return next();
+  if (isAuthed(req)) return next();
+  if (req.method === 'GET') return redirect(req, res, '/login');
+  return res.status(401).type('text/plain').send('Connexion requise.');
+});
+
+app.get('/logo', (req, res) => {
+  const file = currentLogoPath();
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(file);
+});
+
+app.get('/login', (req, res) => {
+  if (ingressMode || isAuthed(req)) return redirect(req, res, '/devis');
+  render(req, res, 'login', { title: 'Connexion', error: '' });
+});
+
+app.post('/login', async (req, res) => {
+  if (ingressMode) return redirect(req, res, '/devis');
+  if (passwordOk(req.body.password || '')) {
+    res.cookie('session', sessionToken(), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure,
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    return redirect(req, res, '/devis');
+  }
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  return render(req, res, 'login', { title: 'Connexion', error: 'Mot de passe incorrect.' });
+});
+
+app.post('/logout', (req, res) => {
+  res.clearCookie('session', { path: '/' });
+  redirect(req, res, '/login');
+});
+
+app.get('/', (req, res) => redirect(req, res, '/devis'));
+
+function asArray(value) {
+  if (value == null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+function readClient(body) {
+  const errors = [];
+  const client = {
+    name: cleanText(body.name),
+    vat_number: cleanText(body.vat_number),
+    email: cleanText(body.email),
+    phone: cleanText(body.phone),
+    billing_address: cleanText(body.billing_address),
+    jobsite_address: cleanText(body.jobsite_address),
+  };
+  if (!client.name) errors.push('Le nom est obligatoire.');
+  if (client.name.length > 200) errors.push('Le nom est trop long.');
+  if (client.vat_number.length > 32) errors.push('Le numéro de TVA est trop long.');
+  if (client.email.length > 200) errors.push('L’e-mail est trop long.');
+  if (client.phone.length > 40) errors.push('Le téléphone est trop long.');
+  if (client.billing_address.length > 1000) errors.push('L’adresse de facturation est trop longue.');
+  if (client.jobsite_address.length > 1000) errors.push('L’adresse du chantier est trop longue.');
+  return { errors, client };
+}
+
+app.get('/clients', (req, res) => {
+  render(req, res, 'clients-list', { title: 'Clients', clients: db.listClients() });
+});
+
+app.get('/clients/nouveau', (req, res) => {
+  render(req, res, 'client-form', {
+    title: 'Nouveau client',
+    fiche: { name: '', vat_number: '', email: '', phone: '', billing_address: '', jobsite_address: '' },
+  });
+});
+
+app.post('/clients', (req, res) => {
+  const { errors, client } = readClient(req.body);
+  if (errors.length) {
+    return render(req, res.status(400), 'client-form', { title: 'Nouveau client', fiche: client, errors });
+  }
+  db.createClient(client);
+  redirect(req, res, '/clients');
+});
+
+app.get('/clients/:id', (req, res) => {
+  const client = db.getClient(Number(req.params.id));
+  if (!client) return res.status(404).type('text/plain').send('Client introuvable.');
+  render(req, res, 'client-form', {
+    title: client.name,
+    fiche: client,
+    saved: req.query.ok === '1',
+  });
+});
+
+app.post('/clients/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.getClient(id)) return res.status(404).type('text/plain').send('Client introuvable.');
+  const { errors, client } = readClient(req.body);
+  if (errors.length) {
+    return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors });
+  }
+  db.updateClient(id, client);
+  redirect(req, res, `/clients/${id}?ok=1`);
+});
+
+app.post('/clients/:id/supprimer', (req, res) => {
+  db.deleteClient(Number(req.params.id));
+  redirect(req, res, '/clients');
+});
+
+function readArticle(body) {
+  const errors = [];
+  const description = cleanText(body.description);
+  const unit = cleanText(body.unit);
+  const purchase = parseDecimal(body.purchase_price, 2);
+  const margin = parseDecimal(body.margin, 2);
+  const sale = parseDecimal(body.sale_price, 2);
+  const vat = Number(body.vat_rate);
+  if (!description) errors.push('La description est obligatoire.');
+  if (description.length > 500) errors.push('La description est trop longue.');
+  if (!unit) errors.push('L’unité est obligatoire.');
+  if (unit.length > 20) errors.push('L’unité est trop longue.');
+  if (purchase == null || purchase < 0) errors.push('Le prix d’achat est invalide.');
+  if (margin == null) errors.push('La marge est invalide.');
+  if (sale == null || sale < 0) errors.push('Le prix de vente est invalide.');
+  if (vat !== 6 && vat !== 21) errors.push('La TVA doit être 6 % ou 21 %.');
+  const purchaseCents = purchase == null || purchase < 0 ? 0 : purchase;
+  let marginBps = margin == null ? 0 : margin;
+  let saleCents = sale == null || sale < 0 ? 0 : sale;
+  if (!errors.length) {
+    if (body.price_driver === 'sale') {
+      saleCents = sale;
+      marginBps = purchaseCents > 0 ? marginFromSale(purchaseCents, saleCents) : marginBps;
+    } else {
+      saleCents = saleFromMargin(purchaseCents, marginBps);
+    }
+    if (saleCents < 0) errors.push('Le prix de vente ne peut pas être négatif.');
+  }
+  return {
+    errors,
+    article: {
+      description,
+      unit,
+      purchase_cents: purchaseCents,
+      margin_bps: marginBps,
+      sale_cents: Math.max(0, saleCents),
+      vat_rate: vat === 6 ? 6 : 21,
+      purchase_input: body.purchase_price ?? '',
+      margin_input: body.margin ?? '',
+      sale_input: body.sale_price ?? '',
+      price_driver: body.price_driver === 'sale' ? 'sale' : 'margin',
+    },
+  };
+}
+
+function articleView(article, fromDb) {
+  if (!fromDb) return article;
+  return {
+    ...article,
+    purchase_input: formatFixed(article.purchase_cents, 2),
+    margin_input: formatMargin(article.margin_bps),
+    sale_input: formatFixed(article.sale_cents, 2),
+    price_driver: 'margin',
+  };
+}
+
+app.get('/articles', (req, res) => {
+  render(req, res, 'articles-list', { title: 'Articles', articles: db.listArticles() });
+});
+
+app.get('/articles/nouveau', (req, res) => {
+  render(req, res, 'article-form', {
+    title: 'Nouvel article',
+    article: articleView({
+      description: '',
+      unit: 'u',
+      purchase_cents: 0,
+      margin_bps: 0,
+      sale_cents: 0,
+      vat_rate: 21,
+    }, true),
+  });
+});
+
+app.post('/articles', (req, res) => {
+  const { errors, article } = readArticle(req.body);
+  if (errors.length) {
+    return render(req, res.status(400), 'article-form', { title: 'Nouvel article', article, errors });
+  }
+  const id = db.createArticle(article);
+  redirect(req, res, `/articles/${id}?ok=1`);
+});
+
+app.get('/articles/:id', (req, res) => {
+  const article = db.getArticle(Number(req.params.id));
+  if (!article) return res.status(404).type('text/plain').send('Article introuvable.');
+  render(req, res, 'article-form', {
+    title: article.description,
+    article: articleView(article, true),
+    saved: req.query.ok === '1',
+  });
+});
+
+app.post('/articles/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.getArticle(id)) return res.status(404).type('text/plain').send('Article introuvable.');
+  const { errors, article } = readArticle(req.body);
+  if (errors.length) {
+    return render(req, res.status(400), 'article-form', { title: 'Article', article: { ...article, id }, errors });
+  }
+  db.updateArticle(id, article);
+  redirect(req, res, `/articles/${id}?ok=1`);
+});
+
+app.post('/articles/:id/supprimer', (req, res) => {
+  db.deleteArticle(Number(req.params.id));
+  redirect(req, res, '/articles');
+});
+
+function blankQuote() {
+  const date = todayISO();
+  return {
+    id: null,
+    number: '',
+    date,
+    validity_days: 30,
+    reference: '',
+    responsable: DEFAULT_RESPONSABLE,
+    client_id: '',
+    jobsite_address: '',
+    default_vat_rate: 21,
+    payment_conditions: DEFAULT_PAYMENT,
+    remarks: '',
+    status: 'brouillon',
+  };
+}
+
+function parseFormLines(body) {
+  const types = asArray(body.line_type);
+  return types.map((type, index) => ({
+    type: String(type || ''),
+    description: cleanText(asArray(body.line_description)[index]),
+    qty: String(asArray(body.line_qty)[index] ?? ''),
+    unit: cleanText(asArray(body.line_unit)[index]),
+    price: String(asArray(body.line_price)[index] ?? ''),
+    vat: String(asArray(body.line_vat)[index] ?? '21'),
+  }));
+}
+
+function applyLineAction(lines, action, body, defaultVat) {
+  const errors = [];
+  if (action === 'add_titre' || action === 'add_sous_titre' || action === 'add_texte') {
+    lines.push({
+      type: action.slice(4),
+      description: '',
+      qty: '',
+      unit: '',
+      price: '',
+      vat: String(defaultVat),
+    });
+  } else if (action === 'add_poste') {
+    lines.push({
+      type: 'poste',
+      description: '',
+      qty: '1',
+      unit: 'u',
+      price: '',
+      vat: String(defaultVat),
+    });
+  } else if (action === 'add_article') {
+    const article = db.getArticle(Number(body.article_id));
+    if (!article) errors.push('Choisissez un article à insérer.');
+    else {
+      lines.push({
+        type: 'poste',
+        description: article.description,
+        qty: '1',
+        unit: article.unit,
+        price: formatFixed(article.sale_cents, 2),
+        vat: String(article.vat_rate),
+      });
+    }
+  } else if (/^(up|down|delete):\d+$/.test(action)) {
+    const [op, indexText] = action.split(':');
+    const index = Number(indexText);
+    if (index < 0 || index >= lines.length) errors.push('Ligne introuvable.');
+    else if (op === 'delete') lines.splice(index, 1);
+    else if (op === 'up' && index > 0) {
+      [lines[index - 1], lines[index]] = [lines[index], lines[index - 1]];
+    } else if (op === 'down' && index < lines.length - 1) {
+      [lines[index + 1], lines[index]] = [lines[index], lines[index + 1]];
+    }
+  }
+  return errors;
+}
+
+function linesToDb(formLines) {
+  const errors = [];
+  const dbLines = formLines.map((line, index) => {
+    const label = index + 1;
+    if (!['titre', 'sous_titre', 'texte', 'poste'].includes(line.type)) {
+      errors.push(`Ligne ${label} : type inconnu.`);
+      return null;
+    }
+    if (line.description.length > 4000) errors.push(`Ligne ${label} : texte trop long.`);
+    if (line.type !== 'poste') {
+      return {
+        line_type: line.type,
+        description: line.description,
+        quantity_milli: 0,
+        unit: '',
+        unit_price_cents: 0,
+        vat_rate: 21,
+      };
+    }
+    const qty = parseDecimal(line.qty, 3);
+    const price = parseDecimal(line.price, 2);
+    const vat = Number(line.vat);
+    if (qty == null) errors.push(`Ligne ${label} : quantité invalide.`);
+    else if (qty < 0) errors.push(`Ligne ${label} : la quantité ne peut pas être négative.`);
+    if (price == null) errors.push(`Ligne ${label} : prix invalide.`);
+    else if (price < 0) errors.push(`Ligne ${label} : le prix ne peut pas être négatif.`);
+    if (vat !== 6 && vat !== 21) errors.push(`Ligne ${label} : la TVA doit être 6 % ou 21 %.`);
+    if (line.unit.length > 20) errors.push(`Ligne ${label} : unité trop longue.`);
+    return {
+      line_type: 'poste',
+      description: line.description,
+      quantity_milli: qty == null || qty < 0 ? 0 : qty,
+      unit: line.unit,
+      unit_price_cents: price == null || price < 0 ? 0 : price,
+      vat_rate: vat === 6 ? 6 : 21,
+    };
+  }).filter(Boolean);
+  return { errors, dbLines };
+}
+
+function readHeader(body) {
+  const errors = [];
+  const clientId = Number(body.client_id);
+  const client = Number.isInteger(clientId) ? db.getClient(clientId) : null;
+  if (!client) errors.push('Choisissez un client.');
+  const date = String(body.date || '').trim();
+  if (!isValidISODate(date)) errors.push('Indiquez une date valide.');
+  const rawDays = String(body.validity_days ?? '').trim();
+  let validity = 30;
+  if (!/^\d+$/.test(rawDays) || Number(rawDays) < 1 || Number(rawDays) > 3650) {
+    errors.push('La validité doit être un nombre de jours entre 1 et 3 650.');
+  } else {
+    validity = Number(rawDays);
+  }
+  const status = String(body.status || 'brouillon');
+  if (!STATUSES.some(([key]) => key === status)) errors.push('Statut inconnu.');
+  const vat = Number(body.default_vat_rate);
+  if (vat !== 6 && vat !== 21) errors.push('La TVA par défaut doit être 6 % ou 21 %.');
+  const reference = cleanText(body.reference);
+  const responsable = cleanText(body.responsable);
+  const jobsite = cleanText(body.jobsite_address);
+  const payment = cleanText(body.payment_conditions);
+  const remarks = cleanText(body.remarks);
+  if (reference.length > 200) errors.push('La référence est trop longue.');
+  if (responsable.length > 120) errors.push('Le nom du responsable est trop long.');
+  if (jobsite.length > 1000) errors.push('L’adresse du chantier est trop longue.');
+  if (payment.length > 2000) errors.push('Les conditions de paiement sont trop longues.');
+  if (remarks.length > 4000) errors.push('Les remarques sont trop longues.');
+  return {
+    errors,
+    header: {
+      client,
+      date,
+      validity,
+      status: STATUSES.some(([key]) => key === status) ? status : 'brouillon',
+      vat: vat === 6 ? 6 : 21,
+      reference,
+      responsable,
+      jobsite,
+      payment,
+      remarks,
+    },
+  };
+}
+
+function formLinesFromDb(lines) {
+  return lines.map((line) => ({
+    type: line.line_type,
+    description: line.description,
+    qty: line.line_type === 'poste' ? formatQtyInput(line.quantity_milli) : '',
+    unit: line.unit || '',
+    price: line.line_type === 'poste' ? formatFixed(line.unit_price_cents, 2) : '',
+    vat: String(line.vat_rate || 21),
+  }));
+}
+
+function quoteViewFromHeader(existing, header) {
+  return {
+    id: existing ? existing.id : null,
+    number: existing ? existing.number : '',
+    date: header.date || todayISO(),
+    validity_days: header.validity || 30,
+    reference: header.reference,
+    responsable: header.responsable,
+    client_id: header.client ? header.client.id : '',
+    jobsite_address: header.jobsite,
+    default_vat_rate: header.vat,
+    payment_conditions: header.payment,
+    remarks: header.remarks,
+    status: header.status,
+    sent_at: existing ? existing.sent_at || '' : '',
+    sent_to: existing ? existing.sent_to || '' : '',
+  };
+}
+
+function decorateLines(formLines) {
+  let number = 0;
+  return formLines.map((line) => {
+    const poste = line.type === 'poste';
+    if (poste) number += 1;
+    const qty = parseDecimal(line.qty, 3);
+    const price = parseDecimal(line.price, 2);
+    const total = poste && qty != null && price != null && qty >= 0 && price >= 0
+      ? lineTotalCents(qty, price)
+      : 0;
+    return { ...line, number: poste ? number : null, totalLabel: formatMoney(total) };
+  });
+}
+
+function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
+  const totals = summarize(linesToDb(formLines).dbLines);
+  const year = isValidISODate(quote.date) ? Number(quote.date.slice(0, 4)) : Number(todayISO().slice(0, 4));
+  res.status(statusCode);
+  render(req, res, 'quote-form', {
+    title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
+    quote,
+    lines: decorateLines(formLines),
+    totals,
+    errors,
+    clients: db.listClients(),
+    articles: db.listArticles(),
+    nextNumber: quote.number || db.nextNumber(year),
+    validUntil: isValidISODate(quote.date) ? formatDate(addDays(quote.date, Number(quote.validity_days) || 0)) : '',
+    saved: statusCode === 200 && req.query.ok === '1',
+    sentNotice: statusCode === 200 && req.query.envoye ? `Devis envoyé à ${req.query.envoye}.` : '',
+  });
+}
+
+function persistQuote(existingId, header, dbLines) {
+  const now = new Date().toISOString();
+  const client = header.client;
+  const record = {
+    date: header.date,
+    validity_days: header.validity,
+    reference: header.reference,
+    responsable: header.responsable,
+    client_id: client.id,
+    client_name: client.name,
+    client_vat: client.vat_number,
+    client_email: client.email,
+    client_phone: client.phone,
+    client_billing_address: client.billing_address,
+    jobsite_address: header.jobsite,
+    default_vat_rate: header.vat,
+    payment_conditions: header.payment,
+    remarks: header.remarks,
+    status: header.status,
+    updated_at: now,
+  };
+  return db.withTransaction(() => {
+    let id = existingId;
+    if (!id) {
+      id = db.insertQuote({
+        ...record,
+        number: db.nextNumber(Number(header.date.slice(0, 4))),
+        created_at: now,
+      });
+    } else {
+      db.updateQuote(id, record);
+    }
+    db.replaceLines(id, dbLines);
+    return id;
+  });
+}
+
+function handleQuotePost(req, res, existing) {
+  const action = String(req.body.action || 'save');
+  const formLines = parseFormLines(req.body);
+  const { errors: headerErrors, header } = readHeader(req.body);
+  const actionErrors = applyLineAction(formLines, action, req.body, header.vat);
+  const { errors: lineErrors, dbLines } = linesToDb(formLines);
+  const errors = [...headerErrors, ...actionErrors, ...lineErrors];
+  const quote = quoteViewFromHeader(existing, header);
+  if (errors.length) return renderQuotePage(req, res, quote, formLines, errors, 400);
+  const id = persistQuote(existing && existing.id, header, dbLines);
+  if (action === 'duplicate') {
+    const copyId = db.withTransaction(() => {
+      const source = db.getQuote(id);
+      const lines = db.getLines(id);
+      const today = todayISO();
+      const copy = db.insertQuote({
+        ...source,
+        number: db.nextNumber(Number(today.slice(0, 4))),
+        date: today,
+        status: 'brouillon',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+      db.replaceLines(copy, lines);
+      return copy;
+    });
+    return redirect(req, res, `/devis/${copyId}?ok=1`);
+  }
+  if (action === 'pdf') return redirect(req, res, `/devis/${id}/apercu`);
+  let hash = '';
+  if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
+  else if (/^(up|down|delete):/.test(action)) hash = '#lignes';
+  return redirect(req, res, `/devis/${id}?ok=1${hash}`);
+}
+
+app.get('/devis', (req, res) => {
+  const filter = STATUSES.some(([key]) => key === req.query.statut) ? req.query.statut : '';
+  const quotes = db.listQuotes(filter || null).map((quote) => ({
+    ...quote,
+    totals: summarize(db.getLines(quote.id)),
+  }));
+  render(req, res, 'quotes-list', { title: 'Devis', quotes, filter });
+});
+
+app.get('/devis/nouveau', (req, res) => {
+  renderQuotePage(req, res, blankQuote(), [], []);
+});
+
+app.post('/devis', (req, res) => handleQuotePost(req, res, null));
+
+app.get('/devis/:id', (req, res) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  renderQuotePage(req, res, {
+    ...quote,
+    client_id: quote.client_id || '',
+  }, formLinesFromDb(db.getLines(quote.id)), []);
+});
+
+app.post('/devis/:id', (req, res) => {
+  const existing = db.getQuote(Number(req.params.id));
+  if (!existing) return res.status(404).type('text/plain').send('Devis introuvable.');
+  handleQuotePost(req, res, existing);
+});
+
+app.post('/devis/:id/supprimer', (req, res) => {
+  db.deleteQuote(Number(req.params.id));
+  redirect(req, res, '/devis');
+});
+
+app.get('/devis/:id/apercu', (req, res) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  render(req, res, 'quote-preview', { title: `Devis ${quote.number}`, quote });
+});
+
+app.get('/devis/:id/pdf', async (req, res, next) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  try {
+    const pdf = await renderPdf({
+      quote,
+      lines: db.getLines(quote.id),
+      settings: db.getSettings(),
+      logoPath: currentLogoPath(),
+    });
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `inline; filename="devis-${quote.number}.pdf"`);
+    res.send(pdf);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/reglages', (req, res) => {
+  const notice = req.query.ok === 'test'
+    ? `Message de test envoyé à ${db.getSettings().smtp_user}.`
+    : '';
+  render(req, res, 'settings', {
+    title: 'Réglages',
+    settings: settingsForView(db.getSettings()),
+    saved: req.query.ok === '1',
+    notice,
+  });
+});
+
+app.post('/reglages', uploadLogo, (req, res) => {
+  const current = db.getSettings();
+  const settings = {
+    company_name: cleanText(req.body.company_name),
+    street: cleanText(req.body.street),
+    postal_code: cleanText(req.body.postal_code),
+    city: cleanText(req.body.city),
+    country: cleanText(req.body.country),
+    vat_number: cleanText(req.body.vat_number),
+    phone: cleanText(req.body.phone),
+    email: cleanText(req.body.email),
+    iban: cleanText(req.body.iban),
+    logo_path: current.logo_path || '',
+    smtp_user: current.smtp_user,
+    smtp_password: current.smtp_password,
+    smtp_from_name: current.smtp_from_name,
+  };
+  const errors = [];
+  if (!settings.company_name) errors.push('La raison sociale est obligatoire.');
+  if (settings.company_name.length > 200) errors.push('La raison sociale est trop longue.');
+  if (settings.iban.length > 42) errors.push('L’IBAN est trop long.');
+  if (req.uploadError) errors.push(req.uploadError);
+  if (errors.length) {
+    return render(req, res.status(400), 'settings', {
+      title: 'Réglages',
+      settings: settingsForView(settings, current),
+      errors,
+    });
+  }
+  if (req.body.remove_logo === '1') {
+    removeUploadedLogos();
+    settings.logo_path = '';
+  } else if (req.file) {
+    const keep = req.file.filename;
+    for (const name of ['logo.jpg', 'logo.png']) {
+      if (name !== keep) {
+        const file = path.join(dataDir, 'uploads', name);
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      }
+    }
+    settings.logo_path = `uploads/${keep}`;
+  }
+  db.updateSettings(settings);
+  redirect(req, res, '/reglages?ok=1');
+});
+
+function settingsForView(settings, passwordSource) {
+  const source = passwordSource || settings;
+  return {
+    company_name: settings.company_name || '',
+    street: settings.street || '',
+    postal_code: settings.postal_code || '',
+    city: settings.city || '',
+    country: settings.country || '',
+    vat_number: settings.vat_number || '',
+    phone: settings.phone || '',
+    email: settings.email || '',
+    iban: settings.iban || '',
+    logo_path: settings.logo_path || '',
+    smtp_user: settings.smtp_user || 'alexfinitions@gmail.com',
+    smtp_from_name: settings.smtp_from_name || 'Alex Finitions',
+    smtpPasswordSet: Boolean(source.smtp_password),
+  };
+}
+
+function appPassword(value) {
+  return String(value || '').replace(/\s/g, '').trim();
+}
+
+function emailList(value) {
+  return String(value || '').split(/[;,]/).map((part) => part.trim()).filter(Boolean);
+}
+
+function defaultQuoteMail(quote) {
+  const name = quote.client_name || '';
+  return {
+    to: quote.client_email || '',
+    cc: '',
+    subject: `Devis N° ${quote.number} – Alex Finitions`,
+    message: `Bonjour ${name},\n\nVeuillez trouver en pièce jointe notre devis N° ${quote.number}.\n\nN'hésitez pas à nous contacter pour toute question.\n\nBien cordialement,\nAlexandre Gafanhão\nAlex Finitions SRL`,
+  };
+}
+
+function mailErrorText(code) {
+  if (code === 'auth') return "Mot de passe d'application Gmail refusé.";
+  if (code === 'failed') return "L'envoi a échoué. Réessayez dans un instant.";
+  return '';
+}
+
+app.post('/reglages/email', async (req, res) => {
+  const current = db.getSettings();
+  const smtpUser = cleanText(req.body.smtp_user);
+  const smtpFromName = cleanText(req.body.smtp_from_name) || 'Alex Finitions';
+  const typedPassword = appPassword(req.body.smtp_password);
+  const smtpPassword = typedPassword || current.smtp_password || '';
+  const errors = [];
+  if (!isEmail(smtpUser)) errors.push('Indiquez une adresse Gmail valide.');
+  if (smtpFromName.length > 120) errors.push('Le nom d’expéditeur est trop long.');
+  const draft = {
+    ...current,
+    smtp_user: smtpUser,
+    smtp_from_name: smtpFromName,
+    smtp_password: smtpPassword,
+  };
+  if (errors.length) {
+    return render(req, res.status(400), 'settings', {
+      title: 'Réglages',
+      settings: settingsForView(draft, { smtp_password: smtpPassword }),
+      errors,
+    });
+  }
+  db.updateSettings(draft);
+  if (req.body.action !== 'test') return redirect(req, res, '/reglages?ok=1');
+  try {
+    await sendMessage(db.getSettings(), {
+      to: smtpUser,
+      subject: 'Test — Alex Finitions',
+      text: 'Ceci est un message de test envoyé depuis Alex Finitions.',
+    });
+  } catch (error) {
+    const code = describeMailError(error);
+    return render(req, res.status(400), 'settings', {
+      title: 'Réglages',
+      settings: settingsForView(db.getSettings()),
+      errors: code === 'no-password' ? [] : [mailErrorText(code)],
+      mailError: code,
+    });
+  }
+  return redirect(req, res, '/reglages?ok=test');
+});
+
+app.get('/devis/:id/envoyer', (req, res) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  render(req, res, 'quote-send', {
+    title: `Envoyer le devis ${quote.number}`,
+    quote,
+    mail: defaultQuoteMail(quote),
+    mailError: '',
+  });
+});
+
+app.post('/devis/:id/envoyer', async (req, res) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  const mail = {
+    to: cleanText(req.body.to),
+    cc: cleanText(req.body.cc),
+    subject: cleanText(req.body.subject),
+    message: cleanText(req.body.message),
+  };
+  const errors = [];
+  const recipients = emailList(mail.to);
+  const copies = emailList(mail.cc);
+  if (!recipients.length) errors.push('Indiquez le destinataire.');
+  else if (recipients.some((address) => !isEmail(address))) errors.push('L’adresse du destinataire n’est pas valide.');
+  if (copies.some((address) => !isEmail(address))) errors.push('L’adresse en copie n’est pas valide.');
+  if (!mail.subject) errors.push('L’objet est obligatoire.');
+  if (mail.subject.length > 200) errors.push('L’objet est trop long.');
+  if (!mail.message) errors.push('Le message est obligatoire.');
+  if (mail.message.length > 5000) errors.push('Le message est trop long.');
+  const fail = (status, mailError) => render(req, res.status(status), 'quote-send', {
+    title: `Envoyer le devis ${quote.number}`,
+    quote,
+    mail,
+    errors,
+    mailError,
+  });
+  if (errors.length) return fail(400, '');
+  const settings = db.getSettings();
+  if (!settings.smtp_password) return fail(400, 'no-password');
+  try {
+    const pdf = await renderPdf({
+      quote,
+      lines: db.getLines(quote.id),
+      settings,
+      logoPath: currentLogoPath(),
+    });
+    await sendMessage(settings, {
+      to: recipients.join(', '),
+      cc: copies.join(', '),
+      subject: mail.subject,
+      text: mail.message,
+      attachments: [{
+        filename: `devis-${quote.number}.pdf`,
+        content: pdf,
+        contentType: 'application/pdf',
+      }],
+    });
+  } catch (error) {
+    const code = describeMailError(error);
+    if (code === 'no-password') return fail(400, 'no-password');
+    errors.push(mailErrorText(code));
+    return fail(400, code);
+  }
+  const sentAt = new Date().toISOString();
+  db.markQuoteSent(quote.id, sentAt, recipients.join(', '));
+  return redirect(req, res, `/devis/${quote.id}?envoye=${encodeURIComponent(recipients.join(', '))}`);
+});
+
+function removeUploadedLogos() {
+  for (const name of ['logo.jpg', 'logo.png']) {
+    const file = path.join(dataDir, 'uploads', name);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+}
+
+app.use((req, res) => {
+  res.status(404);
+  if (req.accepts('html')) return render(req, res, 'not-found', { title: 'Introuvable' });
+  return res.type('text/plain').send('Page introuvable.');
+});
+
+app.use((error, req, res, next) => {
+  console.error(error);
+  if (res.headersSent) return next(error);
+  res.status(500).type('text/plain').send('Erreur interne.');
+});
+
+if (require.main === module) {
+  const server = app.listen(port, host, () => {
+    console.log(`Alex Finitions — http://${host}:${port}`);
+    console.log(`Données : ${dataDir}`);
+    if (ingressMode) console.log('Mode Home Assistant (ingress) : pas de mot de passe applicatif.');
+  });
+
+  function shutdown() {
+    server.close(() => {
+      db.closeDatabase();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  }
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = { app };

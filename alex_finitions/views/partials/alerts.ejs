@@ -1,0 +1,12 @@
+<% if (errors && errors.length) { %>
+  <div class="errors" role="alert">
+    <ul>
+      <% errors.forEach(function (error) { %>
+        <li><%= error %></li>
+      <% }) %>
+    </ul>
+  </div>
+<% } %>
+<% if (saved) { %>
+  <p class="saved" role="status">Modifications enregistrées.</p>
+<% } %>
