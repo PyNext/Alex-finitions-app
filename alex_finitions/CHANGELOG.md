@@ -1,5 +1,9 @@
 # Changements
 
+## 1.3.2
+
+Depuis un devis, « + Nouveau client » ouvre la fiche client et revient au devis avec ce client choisi. La date et la validité restent côte à côte sur téléphone.
+
 ## 1.3.0
 
 L’application s’appelle Batibot. Accès direct en HTTPS sur le port 8443, avec mot de passe et icône d’écran d’accueil. L’accès par Home Assistant (port 4789) ne change pas.

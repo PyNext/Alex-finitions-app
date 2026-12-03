@@ -2,7 +2,7 @@
 <% const typeNames = { titre: 'Titre', sous_titre: 'Sous-titre', texte: 'Texte', poste: 'Poste' }; %>
 <% if (!clients.length) { %>
   <h1>Nouveau devis</h1>
-  <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau">client</a>.</p>
+  <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
 <% } else { %>
 <form id="quote-form" method="post" action="<%= base %><%= quote.id ? '/devis/' + quote.id : '/devis' %>">
   <button type="submit" name="action" value="save" hidden>Enregistrer</button>
@@ -106,14 +106,15 @@
           </select>
         </label>
         <label>Client
-          <select name="client_id" id="client_id" required>
+          <select name="client_id" id="client_id" required data-nouveau="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">
             <option value="">— Choisir —</option>
+            <option value="nouveau">+ Nouveau client</option>
             <% clients.forEach(function (client) { %>
               <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
             <% }) %>
           </select>
         </label>
-        <div class="grid-2">
+        <div class="grid-2 date-pair">
           <label>Date
             <input type="date" name="date" id="quote-date" required value="<%= quote.date %>">
           </label>

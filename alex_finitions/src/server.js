@@ -290,6 +290,7 @@ function render(req, res, view, data = {}) {
     notice: '',
     mailError: '',
     sentNotice: '',
+    retour: '',
     ...data,
   });
 }
@@ -450,19 +451,70 @@ app.get('/clients', (req, res) => {
   render(req, res, 'clients-list', { title: 'Clients', clients: db.listClients() });
 });
 
+function safeLocalPath(value) {
+  const text = String(Array.isArray(value) ? value[0] : value || '').trim();
+  if (!text.startsWith('/') || text.startsWith('//') || text.startsWith('/\\')) return '';
+  if (text.includes('\\') || text.includes('://') || /[\u0000-\u001f\s]/.test(text)) return '';
+  if (!/^\/[A-Za-z0-9/_-]{0,200}$/.test(text)) return '';
+  return text;
+}
+
+function clientById(value) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return db.getClient(id);
+}
+
+function applyClientToQuote(quote, client) {
+  db.updateQuote(quote.id, {
+    date: quote.date,
+    validity_days: quote.validity_days,
+    reference: quote.reference,
+    responsable: quote.responsable,
+    client_id: client.id,
+    client_name: client.name,
+    client_vat: client.vat_number,
+    client_email: client.email,
+    client_phone: client.phone,
+    client_billing_address: client.billing_address,
+    jobsite_address: quote.jobsite_address || client.jobsite_address || '',
+    default_vat_rate: quote.default_vat_rate,
+    payment_conditions: quote.payment_conditions,
+    remarks: quote.remarks,
+    status: quote.status,
+    updated_at: new Date().toISOString(),
+  });
+}
+
 app.get('/clients/nouveau', (req, res) => {
   render(req, res, 'client-form', {
     title: 'Nouveau client',
     fiche: { name: '', vat_number: '', email: '', phone: '', billing_address: '', jobsite_address: '' },
+    retour: safeLocalPath(req.query.retour),
   });
 });
 
 app.post('/clients', (req, res) => {
+  const retour = safeLocalPath(req.body.retour);
   const { errors, client } = readClient(req.body);
   if (errors.length) {
-    return render(req, res.status(400), 'client-form', { title: 'Nouveau client', fiche: client, errors });
+    return render(req, res.status(400), 'client-form', {
+      title: 'Nouveau client',
+      fiche: client,
+      errors,
+      retour,
+    });
   }
-  db.createClient(client);
+  const id = db.createClient(client);
+  const created = db.getClient(id);
+  const quoteId = /^\/devis\/(\d+)$/.exec(retour);
+  if (quoteId) {
+    const quote = db.getQuote(Number(quoteId[1]));
+    if (quote && created) applyClientToQuote(quote, created);
+    return redirect(req, res, quote ? `/devis/${quote.id}` : `/devis/nouveau?client=${id}`);
+  }
+  if (retour === '/devis/nouveau') return redirect(req, res, `/devis/nouveau?client=${id}`);
+  if (retour) return redirect(req, res, retour);
   redirect(req, res, '/clients');
 });
 
@@ -908,7 +960,13 @@ app.get('/devis', (req, res) => {
 });
 
 app.get('/devis/nouveau', (req, res) => {
-  renderQuotePage(req, res, blankQuote(), [], []);
+  const quote = blankQuote();
+  const client = clientById(req.query.client);
+  if (client) {
+    quote.client_id = client.id;
+    quote.jobsite_address = client.jobsite_address || '';
+  }
+  renderQuotePage(req, res, quote, [], []);
 });
 
 app.post('/devis', (req, res) => handleQuotePost(req, res, null));

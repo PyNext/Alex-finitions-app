@@ -144,10 +144,28 @@ input, select, textarea {
   color: var(--field-ink);
   color-scheme: light;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 10px;
   border: 1px solid #cfc6b4;
   border-radius: 10px;
   background: var(--field);
+}
+
+input[type="date"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
 }
 
 textarea { resize: vertical; }
@@ -166,6 +184,11 @@ textarea { resize: vertical; }
 
 .grid-2, .grid-3 { display: grid; gap: 12px; }
 .grid-2 { grid-template-columns: 1fr 1fr; }
+.date-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.date-pair > * { min-width: 0; }
 .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
 
 .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -485,6 +508,7 @@ body.login main {
   .record-list { display: flex; flex-direction: column; gap: 10px; }
 
   .grid-2, .grid-3, .poste-grid { grid-template-columns: 1fr; }
+  .date-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .add-lines .grow { min-width: 0; flex: 1 1 100%; }
   .line-bar { align-items: stretch; }
   .line-bar strong { flex: 1 0 100%; margin-right: 0; }

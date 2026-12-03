@@ -40,11 +40,22 @@
   const client = document.getElementById('client_id');
   const jobsite = document.getElementById('jobsite');
   if (client && jobsite) {
+    let previous = client.value;
     let last = client.selectedOptions[0] ? (client.selectedOptions[0].dataset.jobsite || '') : '';
     client.addEventListener('change', function () {
+      if (client.value === 'nouveau') {
+        const hasLines = document.querySelector('#quote-form .line');
+        if (hasLines && !window.confirm('Les modifications non enregistrées seront perdues.')) {
+          client.value = previous;
+          return;
+        }
+        window.location.href = client.getAttribute('data-nouveau');
+        return;
+      }
       const next = client.selectedOptions[0] ? (client.selectedOptions[0].dataset.jobsite || '') : '';
       if (!jobsite.value.trim() || jobsite.value === last) jobsite.value = next;
       last = next;
+      previous = client.value;
     });
   }
 

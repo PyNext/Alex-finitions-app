@@ -307,3 +307,85 @@ test('accueil : devis à envoyer, total envoyé et taux sur 90 jours', async () 
   assert.match(filtered.text, new RegExp(toSendB.number));
   assert.doesNotMatch(filtered.text, new RegExp(refused.number));
 });
+
+test('nouveau client depuis un devis revient avec ce client', async () => {
+  const anchorId = db.createClient({
+    name: 'Client Déjà là',
+    email: 'deja@example.com',
+    phone: '',
+    vat_number: '',
+    billing_address: 'Rue 1',
+    jobsite_address: 'Rue 1',
+  });
+  const form = await request('GET', '/devis/nouveau');
+  assert.equal(form.status, 200);
+  assert.match(form.text, /<option value="">— Choisir —<\/option>\s*<option value="nouveau">\+ Nouveau client<\/option>/);
+  assert.match(form.text, /data-nouveau="\/clients\/nouveau\?retour=%2Fdevis%2Fnouveau"/);
+
+  const external = await request('POST', '/clients', {
+    name: 'Retour externe',
+    retour: 'https://evil.example/phish',
+  });
+  assert.equal(external.status, 302);
+  assert.equal(external.location, '/clients');
+
+  const slashed = await request('POST', '/clients', {
+    name: 'Retour protocole',
+    retour: '//evil.example',
+  });
+  assert.equal(slashed.status, 302);
+  assert.equal(slashed.location, '/clients');
+
+  const created = await request('POST', '/clients', {
+    name: 'Client Retour',
+    email: 'retour@example.com',
+    phone: '0470112233',
+    billing_address: 'Rue Neuve 4',
+    jobsite_address: 'Chantier 9',
+    retour: '/devis/nouveau',
+  });
+  assert.equal(created.status, 302);
+  assert.match(created.location, /^\/devis\/nouveau\?client=\d+$/);
+  const newId = created.location.slice(created.location.indexOf('client=') + 7);
+  const back = await request('GET', created.location);
+  assert.equal(back.status, 200);
+  assert.match(back.text, new RegExp(`<option value="${newId}"[^>]*selected`));
+  assert.match(back.text, /Chantier 9/);
+
+  const now = new Date().toISOString();
+  const quoteId = db.insertQuote({
+    number: db.nextNumber(2026),
+    date: '2026-12-03',
+    validity_days: 30,
+    reference: '',
+    responsable: 'Alexandre Gafanhao',
+    client_id: anchorId,
+    client_name: 'Client Déjà là',
+    client_vat: '',
+    client_email: '',
+    client_phone: '',
+    client_billing_address: 'Rue 1',
+    jobsite_address: 'Rue 1',
+    default_vat_rate: 21,
+    payment_conditions: '',
+    remarks: '',
+    status: 'brouillon',
+    created_at: now,
+    updated_at: now,
+  });
+  const edited = await request('GET', `/devis/${quoteId}`);
+  assert.match(edited.text, new RegExp(`data-nouveau="/clients/nouveau\\?retour=%2Fdevis%2F${quoteId}"`));
+
+  const attached = await request('POST', '/clients', {
+    name: 'Client du devis',
+    email: 'devis@example.com',
+    jobsite_address: 'Toit',
+    retour: `/devis/${quoteId}`,
+  });
+  assert.equal(attached.status, 302);
+  assert.equal(attached.location, `/devis/${quoteId}`);
+  const saved = db.getQuote(quoteId);
+  assert.equal(saved.client_name, 'Client du devis');
+  const page = await request('GET', `/devis/${quoteId}`);
+  assert.match(page.text, new RegExp(`<option value="${saved.client_id}"[^>]*selected`));
+});
