@@ -7,7 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('./db');
 const { renderPdf } = require('./pdf');
-const { describeMailError, sendMessage } = require('./mail');
+const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
   DEFAULT_PAYMENT,
   DEFAULT_RESPONSABLE,
@@ -911,6 +911,7 @@ app.get('/devis/:id/envoyer', (req, res) => {
     title: `Envoyer le devis ${quote.number}`,
     quote,
     mail: defaultQuoteMail(quote),
+    copyTo: db.getSettings().smtp_user || '',
     mailError: '',
   });
 });
@@ -934,15 +935,16 @@ app.post('/devis/:id/envoyer', async (req, res) => {
   if (mail.subject.length > 200) errors.push('L’objet est trop long.');
   if (!mail.message) errors.push('Le message est obligatoire.');
   if (mail.message.length > 5000) errors.push('Le message est trop long.');
+  const settings = db.getSettings();
   const fail = (status, mailError) => render(req, res.status(status), 'quote-send', {
     title: `Envoyer le devis ${quote.number}`,
     quote,
     mail,
+    copyTo: settings.smtp_user || '',
     errors,
     mailError,
   });
   if (errors.length) return fail(400, '');
-  const settings = db.getSettings();
   if (!settings.smtp_password) return fail(400, 'no-password');
   try {
     const pdf = await renderPdf({
@@ -954,6 +956,7 @@ app.post('/devis/:id/envoyer', async (req, res) => {
     await sendMessage(settings, {
       to: recipients.join(', '),
       cc: copies.join(', '),
+      bcc: quoteBcc(settings, recipients),
       subject: mail.subject,
       text: mail.message,
       attachments: [{

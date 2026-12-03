@@ -66,7 +66,6 @@ test('fiche client : nouveau et édition répondent 200', async () => {
 });
 
 test('envoi SMTP : un échec laisse le statut, un succès le passe à envoyé', async () => {
-  const nodemailer = require('nodemailer');
   const mailer = require('../src/mail');
   const now = new Date().toISOString();
   const clientId = db.createClient({
@@ -144,7 +143,16 @@ test('envoi SMTP : un échec laisse le statut, un succès le passe à envoyé', 
   assert.equal(db.getQuote(quoteId).status, 'brouillon');
   assert.equal(db.getQuote(quoteId).sent_at, '');
 
-  mailer.setTransportFactory(() => nodemailer.createTransport({ jsonTransport: true }));
+  const sentMessages = [];
+  mailer.setTransportFactory(() => ({
+    sendMail: async (message) => {
+      sentMessages.push(message);
+    },
+  }));
+  const formPage = await request('GET', `/devis/${quoteId}/envoyer`);
+  assert.equal(formPage.status, 200);
+  assert.match(formPage.text, /Une copie sera envoyée à alexfinitions@gmail.com/);
+
   const sent = await request('POST', `/devis/${quoteId}/envoyer`, form);
   assert.equal(sent.status, 302);
   assert.match(decodeURIComponent(sent.location), /envoye=sophie.lambert@example.com/);
@@ -152,6 +160,33 @@ test('envoi SMTP : un échec laisse le statut, un succès le passe à envoyé', 
   assert.equal(saved.status, 'envoye');
   assert.ok(saved.sent_at);
   assert.equal(saved.sent_to, 'sophie.lambert@example.com');
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].to, 'sophie.lambert@example.com');
+  assert.equal(sentMessages[0].bcc, 'alexfinitions@gmail.com');
+  assert.equal(sentMessages[0].attachments.length, 1);
+
+  sentMessages.length = 0;
+  const toSelf = await request('POST', `/devis/${quoteId}/envoyer`, {
+    ...form,
+    to: 'AlexFinitions@gmail.com',
+  });
+  assert.equal(toSelf.status, 302);
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].bcc, undefined);
+
+  sentMessages.length = 0;
+  const testMail = await request('POST', '/reglages/email', {
+    action: 'test',
+    smtp_user: 'alexfinitions@gmail.com',
+    smtp_from_name: 'Alex Finitions',
+    smtp_password: '',
+  });
+  assert.equal(testMail.status, 302);
+  assert.match(testMail.location, /ok=test/);
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].to, 'alexfinitions@gmail.com');
+  assert.equal(sentMessages[0].subject, 'Test — Alex Finitions');
+  assert.equal(sentMessages[0].bcc, undefined);
 
   const settingsPage = await request('GET', '/reglages');
   assert.equal(settingsPage.status, 200);

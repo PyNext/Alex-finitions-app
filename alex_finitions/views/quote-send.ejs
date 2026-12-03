@@ -11,6 +11,9 @@
   <label>À
     <input name="to" type="email" required value="<%= mail.to %>" autocomplete="email">
   </label>
+  <% if (copyTo) { %>
+    <p class="hint">Une copie sera envoyée à <%= copyTo %></p>
+  <% } %>
   <label>Cc <span class="hint">facultatif</span>
     <input name="cc" value="<%= mail.cc %>" autocomplete="off">
   </label>

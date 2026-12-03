@@ -30,6 +30,17 @@ function fromAddress(settings) {
   return `"${name || 'Alex Finitions'}" <${settings.smtp_user}>`;
 }
 
+function sameAddress(left, right) {
+  return String(left || '').trim().toLowerCase() === String(right || '').trim().toLowerCase();
+}
+
+function quoteBcc(settings, recipients) {
+  const sender = String(settings.smtp_user || '').trim();
+  if (!sender) return '';
+  const already = (recipients || []).some((address) => sameAddress(address, sender));
+  return already ? '' : sender;
+}
+
 async function sendMessage(settings, message) {
   if (!settings.smtp_password) {
     const error = new Error('missing-password');
@@ -41,6 +52,7 @@ async function sendMessage(settings, message) {
     from: fromAddress(settings),
     to: message.to,
     cc: message.cc || undefined,
+    bcc: message.bcc || undefined,
     subject: message.subject,
     text: message.text,
     attachments: message.attachments,
@@ -66,6 +78,7 @@ function describeMailError(error) {
 module.exports = {
   setTransportFactory,
   resetTransportFactory,
+  quoteBcc,
   sendMessage,
   describeMailError,
 };
