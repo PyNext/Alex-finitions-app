@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const https = require('https');
 const path = require('path');
 const express = require('express');
 const multer = require('multer');
@@ -100,14 +101,116 @@ function uploadLogo(req, res, next) {
   });
 }
 
+const DIRECT_COOKIE = 'batibot';
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const loginFailures = new Map();
+let sessionSecretCache = null;
+
+function sameSecret(input, expected) {
+  const actual = crypto.createHash('sha256').update(String(input), 'utf8').digest();
+  const want = crypto.createHash('sha256').update(String(expected), 'utf8').digest();
+  return crypto.timingSafeEqual(actual, want);
+}
+
 function sessionToken() {
   return crypto.createHmac('sha256', process.env.APP_PASSWORD).update('session-v1').digest('hex');
 }
 
 function passwordOk(input) {
-  const actual = crypto.createHash('sha256').update(String(input), 'utf8').digest();
-  const expected = crypto.createHash('sha256').update(String(process.env.APP_PASSWORD), 'utf8').digest();
-  return crypto.timingSafeEqual(actual, expected);
+  return sameSecret(input, process.env.APP_PASSWORD);
+}
+
+function readDirectPassword() {
+  try {
+    const options = JSON.parse(fs.readFileSync(path.join(dataDir, 'options.json'), 'utf8'));
+    return String(options.password || '');
+  } catch {
+    return '';
+  }
+}
+
+function sessionSecret() {
+  if (sessionSecretCache) return sessionSecretCache;
+  const file = path.join(dataDir, 'session-secret');
+  try {
+    const existing = fs.readFileSync(file);
+    if (existing.length >= 32) {
+      sessionSecretCache = existing;
+      return sessionSecretCache;
+    }
+  } catch {
+    /* nouveau secret */
+  }
+  sessionSecretCache = crypto.randomBytes(32);
+  fs.writeFileSync(file, sessionSecretCache, { mode: 0o600 });
+  return sessionSecretCache;
+}
+
+function signDirectSession() {
+  const body = Buffer.from(JSON.stringify({
+    v: 1,
+    exp: Date.now() + SESSION_MS,
+  })).toString('base64url');
+  const mac = crypto.createHmac('sha256', sessionSecret()).update(body).digest('base64url');
+  return `${body}.${mac}`;
+}
+
+function directAuthed(req) {
+  const token = readCookies(req)[DIRECT_COOKIE] || '';
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return false;
+  const body = token.slice(0, dot);
+  const mac = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', sessionSecret()).update(body).digest('base64url');
+  const actual = Buffer.from(mac);
+  const want = Buffer.from(expected);
+  if (actual.length !== want.length || !crypto.timingSafeEqual(actual, want)) return false;
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return Boolean(data && data.v === 1 && Number(data.exp) > Date.now());
+  } catch {
+    return false;
+  }
+}
+
+function clientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function recentFailures(ip) {
+  const now = Date.now();
+  const kept = (loginFailures.get(ip) || []).filter((at) => now - at < 60_000);
+  loginFailures.set(ip, kept);
+  return kept;
+}
+
+function tooManyFailures(ip) {
+  return recentFailures(ip).length >= 5;
+}
+
+function noteFailure(ip) {
+  const kept = recentFailures(ip);
+  kept.push(Date.now());
+  loginFailures.set(ip, kept);
+}
+
+function setDirectCookie(res, token) {
+  res.cookie(DIRECT_COOKIE, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MS,
+  });
+}
+
+function clearDirectCookie(res) {
+  res.clearCookie(DIRECT_COOKIE, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+  });
 }
 
 function readCookies(req) {
@@ -129,6 +232,7 @@ function readCookies(req) {
 }
 
 function isAuthed(req) {
+  if (req.direct) return directAuthed(req);
   if (ingressMode) return true;
   const given = readCookies(req).session || '';
   const expected = sessionToken();
@@ -172,9 +276,10 @@ function navFor(req) {
 function render(req, res, view, data = {}) {
   res.set('Cache-Control', 'no-store');
   res.render(view, {
-    title: 'Alex Finitions',
+    title: 'Batibot',
     authed: isAuthed(req),
     ingress: ingressMode,
+    direct: Boolean(req.direct),
     nav: navFor(req),
     showNav: isAuthed(req),
     base: req.basePath || '',
@@ -190,6 +295,11 @@ function render(req, res, view, data = {}) {
 }
 
 app.use((req, res, next) => {
+  if (req.direct) {
+    if (req.path === '/login' || req.path === '/logo' || isAuthed(req)) return next();
+    if (req.method === 'GET') return redirect(req, res, '/login');
+    return res.status(401).type('text/plain').send('Connexion requise.');
+  }
   if (ingressMode || req.path === '/login' || req.path === '/logo') return next();
   if (isAuthed(req)) return next();
   if (req.method === 'GET') return redirect(req, res, '/login');
@@ -203,12 +313,38 @@ app.get('/logo', (req, res) => {
   res.sendFile(file);
 });
 
+async function directLogin(req, res) {
+  const ip = clientIp(req);
+  if (tooManyFailures(ip)) {
+    return render(req, res.status(429), 'login', {
+      title: 'Connexion',
+      error: 'Trop de tentatives. Réessayez dans une minute.',
+    });
+  }
+  const expected = readDirectPassword();
+  if (!expected || !sameSecret(req.body.password || '', expected)) {
+    noteFailure(ip);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return render(req, res.status(401), 'login', {
+      title: 'Connexion',
+      error: 'Mot de passe incorrect.',
+    });
+  }
+  setDirectCookie(res, signDirectSession());
+  return redirect(req, res, '/');
+}
+
 app.get('/login', (req, res) => {
+  if (req.direct) {
+    if (directAuthed(req)) return redirect(req, res, '/');
+    return render(req, res, 'login', { title: 'Connexion', error: '' });
+  }
   if (ingressMode || isAuthed(req)) return redirect(req, res, '/');
   render(req, res, 'login', { title: 'Connexion', error: '' });
 });
 
 app.post('/login', async (req, res) => {
+  if (req.direct) return directLogin(req, res);
   if (ingressMode) return redirect(req, res, '/');
   if (passwordOk(req.body.password || '')) {
     res.cookie('session', sessionToken(), {
@@ -226,8 +362,46 @@ app.post('/login', async (req, res) => {
 
 app.post('/logout', (req, res) => {
   res.clearCookie('session', { path: '/' });
+  if (req.direct) clearDirectCookie(res);
   redirect(req, res, '/login');
 });
+
+function directHandler(req, res, next) {
+  req.direct = true;
+  return app(req, res, next);
+}
+
+function startDirectAccess() {
+  const password = readDirectPassword();
+  const certPath = '/ssl/fullchain.pem';
+  const keyPath = '/ssl/privkey.pem';
+  const missing = [];
+  if (!password) missing.push('mot de passe absent dans /data/options.json');
+  if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
+    missing.push('certificat absent (/ssl/fullchain.pem ou /ssl/privkey.pem)');
+  }
+  if (missing.length) {
+    console.log(`Accès direct 8443 non démarré : ${missing.join(' ; ')}.`);
+    return null;
+  }
+  let cert;
+  let key;
+  try {
+    cert = fs.readFileSync(certPath);
+    key = fs.readFileSync(keyPath);
+  } catch (error) {
+    console.log(`Accès direct 8443 non démarré : lecture du certificat impossible (${error.message}).`);
+    return null;
+  }
+  const server = https.createServer({ cert, key }, directHandler);
+  server.on('error', (error) => {
+    console.error(`Accès direct 8443 : ${error.message}`);
+  });
+  server.listen(8443, host, () => {
+    console.log(`Batibot accès direct — https://${host}:8443`);
+  });
+  return server;
+}
 
 app.get('/', (req, res) => {
   const today = todayISO();
@@ -1019,16 +1193,22 @@ app.use((error, req, res, next) => {
 
 if (require.main === module) {
   const server = app.listen(port, host, () => {
-    console.log(`Alex Finitions — http://${host}:${port}`);
+    console.log(`Batibot — http://${host}:${port}`);
     console.log(`Données : ${dataDir}`);
-    if (ingressMode) console.log('Mode Home Assistant (ingress) : pas de mot de passe applicatif.');
+    if (ingressMode) console.log('Mode Home Assistant (ingress) : pas de mot de passe sur le port 4789.');
   });
+  const directServer = startDirectAccess();
 
   function shutdown() {
-    server.close(() => {
+    let pending = 1 + (directServer ? 1 : 0);
+    const done = () => {
+      pending -= 1;
+      if (pending > 0) return;
       db.closeDatabase();
       process.exit(0);
-    });
+    };
+    server.close(done);
+    if (directServer) directServer.close(done);
     setTimeout(() => process.exit(0), 2000).unref();
   }
 
@@ -1036,4 +1216,4 @@ if (require.main === module) {
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { app };
+module.exports = { app, directHandler, startDirectAccess };

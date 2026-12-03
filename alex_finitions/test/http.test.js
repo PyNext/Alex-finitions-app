@@ -285,7 +285,7 @@ test('accueil : devis à envoyer, total envoyé et taux sur 90 jours', async () 
 
   const page = await request('GET', '/');
   assert.equal(page.status, 200);
-  assert.match(page.text, /Alex Finitions/);
+  assert.match(page.text, /Batibot/);
   assert.match(page.text, new RegExp(formatTodayLabel().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(page.text, /href="\/devis\?statut=a_envoyer"/);
   assert.match(page.text, /href="\/devis\?statut=envoye"/);

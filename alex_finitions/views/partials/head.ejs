@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= title %> — Alex Finitions</title>
+  <title><%= title %> — Batibot</title>
   <link rel="stylesheet" href="<%= base %>/style.css">
   <link rel="icon" href="<%= base %>/logo?v=<%= logoVersion %>">
+  <link rel="manifest" href="<%= base %>/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="<%= base %>/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Batibot">
+  <meta name="theme-color" content="#2f3524">
 </head>
 <body class="<%= [bodyClass, showNav ? 'has-nav' : ''].filter(Boolean).join(' ') %>">
 <% if (showNav) { %>
 <header class="top">
-  <a href="<%= base %>/" class="brand">
-    <img src="<%= base %>/logo-alex-finitions-header.png" alt="Alex Finitions">
-  </a>
+  <a href="<%= base %>/" class="brand">batibot</a>
   <nav class="top-nav" aria-label="Sections">
     <a href="<%= base %>/" class="<%= nav === 'accueil' ? 'on' : '' %>">Accueil</a>
     <a href="<%= base %>/devis" class="<%= nav === 'devis' || nav === 'nouveau' ? 'on' : '' %>">Devis</a>

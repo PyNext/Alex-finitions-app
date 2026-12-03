@@ -1,8 +1,8 @@
 <%- include('partials/head', { bodyClass: 'login' }) %>
 <div class="login-card">
-  <img src="<%= base %>/logo?v=<%= logoVersion %>" alt="Alex Finitions">
+  <p class="wordmark">batibot</p>
   <h1>Connexion</h1>
-  <p class="hint">Devis d’Alex Finitions SRL.</p>
+  <p class="hint">Accès direct à Batibot.</p>
   <% if (error) { %><p class="errors"><%= error %></p><% } %>
   <form method="post" action="<%= base %>/login">
     <label>Mot de passe

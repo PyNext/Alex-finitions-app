@@ -6,7 +6,7 @@
   <a href="<%= base %>/articles">Articles</a>
   <a href="<%= base %>/reglages">Réglages</a>
 </nav>
-<% if (!ingress) { %>
+<% if (direct || !ingress) { %>
 <form method="post" action="<%= base %>/logout" class="menu-logout">
   <button type="submit" class="secondary">Déconnexion</button>
 </form>

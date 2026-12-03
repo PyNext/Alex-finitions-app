@@ -1,5 +1,9 @@
 # Changements
 
+## 1.3.0
+
+L’application s’appelle Batibot. Accès direct en HTTPS sur le port 8443, avec mot de passe et icône d’écran d’accueil. L’accès par Home Assistant (port 4789) ne change pas.
+
 ## 1.2.1
 
 Le logo de l’en-tête est transparent, sans rectangle blanc. Un logo envoyé dans les réglages reste réservé au PDF.
