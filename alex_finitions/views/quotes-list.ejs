@@ -12,7 +12,25 @@
 <% if (!quotes.length) { %>
   <p class="empty">Aucun devis<%= filter ? ' pour ce statut' : '' %>.</p>
 <% } else { %>
-<div class="table-wrap">
+<div class="record-list">
+  <% quotes.forEach(function (quote) { %>
+    <article class="record">
+      <a class="record-main" href="<%= base %>/devis/<%= quote.id %>">
+        <div class="record-top">
+          <strong><%= quote.number %></strong>
+          <span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span>
+        </div>
+        <p class="record-client"><%= quote.client_name %></p>
+        <p class="record-meta">
+          <span><%= formatDate(quote.date) %></span>
+          <span><%= formatMoney(quote.totals.tvac) %></span>
+        </p>
+      </a>
+      <a class="record-more" href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a>
+    </article>
+  <% }) %>
+</div>
+<div class="table-wrap list-table">
   <table>
     <thead>
       <tr>

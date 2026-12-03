@@ -6,7 +6,19 @@
 <% if (!articles.length) { %>
   <p class="empty">La bibliothèque est vide.</p>
 <% } else { %>
-<div class="table-wrap">
+<div class="record-list">
+  <% articles.forEach(function (article) { %>
+    <a class="record" href="<%= base %>/articles/<%= article.id %>">
+      <strong><%= article.description %></strong>
+      <p class="record-meta">
+        <span><%= article.unit %></span>
+        <span><%= formatMoney(article.sale_cents) %></span>
+      </p>
+      <p class="hint">Achat <%= formatMoney(article.purchase_cents) %> · marge <%= formatMargin(article.margin_bps) %> % · TVA <%= article.vat_rate %> %</p>
+    </a>
+  <% }) %>
+</div>
+<div class="table-wrap list-table">
   <table>
     <thead>
       <tr>

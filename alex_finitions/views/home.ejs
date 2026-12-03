@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<header class="today-head">
+  <h1>Alex Finitions</h1>
+  <p class="today-date"><%= todayLabel %></p>
+</header>
+<div class="today-cards">
+  <a class="today-card" href="<%= base %>/devis?statut=a_envoyer">
+    <p class="kicker">Devis à envoyer</p>
+    <p class="today-value"><%= home.toSend %></p>
+    <p class="today-sub"><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></p>
+  </a>
+  <a class="today-card" href="<%= base %>/devis?statut=envoye">
+    <p class="kicker">Devis envoyés</p>
+    <p class="today-money"><%= formatMoney(home.sentTvac) %></p>
+    <p class="today-rate"><%= home.recent %> devis · <%= home.acceptedPercent %> % acceptés sur 90 jours</p>
+  </a>
+</div>
+<%- include('partials/foot') %>

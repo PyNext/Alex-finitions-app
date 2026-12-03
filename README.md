@@ -19,4 +19,4 @@ Home Assistant construit l’image localement à partir du `Dockerfile` de l’a
 
 Augmentez `version` dans `alex_finitions/config.yaml`, puis poussez sur `main`. Dans la boutique, mettez à jour l’application.
 
-La version actuelle est **1.1.0** (`slug: alex_finitions`).
+La version actuelle est **1.2.0** (`slug: alex_finitions`).

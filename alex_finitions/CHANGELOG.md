@@ -1,5 +1,9 @@
 # Changements
 
+## 1.2.0
+
+Écran d’accueil : devis à envoyer (et brouillons), total TVAC des devis envoyés, et part acceptée sur 90 jours. Navigation fixe en bas d’écran et thème kaki. Sur téléphone, listes en cartes, filtres sur une ligne, saisie des lignes de devis empilée. Le PDF reste blanc.
+
 ## 1.1.1
 
 L’envoi d’un devis met l’adresse Gmail des réglages en copie cachée, avec le PDF. Le client ne voit pas cette copie. Le message « Tester l’envoi » n’est pas concerné. Si le destinataire est déjà cette adresse, aucune copie n’est ajoutée.

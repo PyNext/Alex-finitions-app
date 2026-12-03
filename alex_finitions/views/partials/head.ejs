@@ -7,17 +7,18 @@
   <link rel="stylesheet" href="<%= base %>/style.css">
   <link rel="icon" href="<%= base %>/logo?v=<%= logoVersion %>">
 </head>
-<body class="<%= bodyClass || '' %>">
-<% if (authed) { %>
+<body class="<%= [bodyClass, showNav ? 'has-nav' : ''].filter(Boolean).join(' ') %>">
+<% if (showNav) { %>
 <header class="top">
-  <a href="<%= base %>/devis" class="brand">
+  <a href="<%= base %>/" class="brand">
     <img src="<%= base %>/logo?v=<%= logoVersion %>" alt="Alex Finitions">
   </a>
-  <nav>
-    <a href="<%= base %>/devis" class="<%= section === 'devis' ? 'on' : '' %>">Devis</a>
-    <a href="<%= base %>/clients" class="<%= section === 'clients' ? 'on' : '' %>">Clients</a>
-    <a href="<%= base %>/articles" class="<%= section === 'articles' ? 'on' : '' %>">Articles</a>
-    <a href="<%= base %>/reglages" class="<%= section === 'reglages' ? 'on' : '' %>">Réglages</a>
+  <nav class="top-nav" aria-label="Sections">
+    <a href="<%= base %>/" class="<%= nav === 'accueil' ? 'on' : '' %>">Accueil</a>
+    <a href="<%= base %>/devis" class="<%= nav === 'devis' || nav === 'nouveau' ? 'on' : '' %>">Devis</a>
+    <a href="<%= base %>/clients" class="<%= nav === 'clients' ? 'on' : '' %>">Clients</a>
+    <a href="<%= base %>/articles" class="<%= nav === 'articles' ? 'on' : '' %>">Articles</a>
+    <a href="<%= base %>/reglages" class="<%= nav === 'reglages' ? 'on' : '' %>">Réglages</a>
   </nav>
   <% if (!ingress) { %>
   <form method="post" action="<%= base %>/logout" class="logout">

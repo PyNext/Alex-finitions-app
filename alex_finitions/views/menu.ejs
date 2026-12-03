@@ -1,0 +1,14 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Menu</h1>
+</div>
+<nav class="menu-list" aria-label="Menu">
+  <a href="<%= base %>/articles">Articles</a>
+  <a href="<%= base %>/reglages">Réglages</a>
+</nav>
+<% if (!ingress) { %>
+<form method="post" action="<%= base %>/logout" class="menu-logout">
+  <button type="submit" class="secondary">Déconnexion</button>
+</form>
+<% } %>
+<%- include('partials/foot') %>

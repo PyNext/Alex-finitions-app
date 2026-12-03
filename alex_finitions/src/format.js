@@ -217,6 +217,39 @@ function statusLabel(code) {
   return found ? found[1] : code;
 }
 
+function formatTodayLabel(now = new Date()) {
+  return new Intl.DateTimeFormat('fr-BE', {
+    timeZone: 'Europe/Brussels',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(now);
+}
+
+function homeSummary(quotes, today) {
+  const from = addDays(today, -90);
+  let toSend = 0;
+  let drafts = 0;
+  let sentTvac = 0;
+  let recentSent = 0;
+  let recentAccepted = 0;
+  let recentRefused = 0;
+  for (const quote of quotes || []) {
+    const status = quote.status;
+    if (status === 'a_envoyer') toSend += 1;
+    else if (status === 'brouillon') drafts += 1;
+    else if (status === 'envoye') sentTvac += Number(quote.totals && quote.totals.tvac) || 0;
+    if (quote.date >= from && quote.date <= today) {
+      if (status === 'envoye') recentSent += 1;
+      else if (status === 'accepte') recentAccepted += 1;
+      else if (status === 'refuse') recentRefused += 1;
+    }
+  }
+  const recent = recentSent + recentAccepted + recentRefused;
+  const acceptedPercent = recent === 0 ? 0 : Math.round((recentAccepted * 100) / recent);
+  return { toSend, drafts, sentTvac, recent, acceptedPercent };
+}
+
 module.exports = {
   NBSP,
   DEFAULT_PAYMENT,
@@ -243,4 +276,6 @@ module.exports = {
   cleanText,
   ingressBase,
   statusLabel,
+  formatTodayLabel,
+  homeSummary,
 };

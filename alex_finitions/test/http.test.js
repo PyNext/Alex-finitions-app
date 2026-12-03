@@ -194,3 +194,116 @@ test('envoi SMTP : un échec laisse le statut, un succès le passe à envoyé', 
   assert.match(settingsPage.text, /défini/);
   mailer.resetTransportFactory();
 });
+
+test('accueil : devis à envoyer, total envoyé et taux sur 90 jours', async () => {
+  const { addDays, formatMoney, formatTodayLabel, summarize, todayISO } = require('../src/format');
+  const today = todayISO();
+  const line = {
+    line_type: 'poste',
+    description: 'Peinture',
+    quantity_milli: 1000,
+    unit: 'u',
+    unit_price_cents: 1500,
+    vat_rate: 21,
+  };
+  const oneTvac = summarize([line]).tvac;
+
+  function tally() {
+    const from = addDays(today, -90);
+    let toSend = 0;
+    let drafts = 0;
+    let sentTvac = 0;
+    let recentSent = 0;
+    let recentAccepted = 0;
+    let recentRefused = 0;
+    for (const quote of db.listQuotes(null)) {
+      const tvac = summarize(db.getLines(quote.id)).tvac;
+      if (quote.status === 'a_envoyer') toSend += 1;
+      else if (quote.status === 'brouillon') drafts += 1;
+      else if (quote.status === 'envoye') sentTvac += tvac;
+      if (quote.date >= from && quote.date <= today) {
+        if (quote.status === 'envoye') recentSent += 1;
+        else if (quote.status === 'accepte') recentAccepted += 1;
+        else if (quote.status === 'refuse') recentRefused += 1;
+      }
+    }
+    const recent = recentSent + recentAccepted + recentRefused;
+    const acceptedPercent = recent === 0 ? 0 : Math.round((recentAccepted * 100) / recent);
+    return { toSend, drafts, sentTvac, recent, acceptedPercent };
+  }
+
+  const before = tally();
+  const clientId = db.createClient({
+    name: 'Client Accueil',
+    email: 'accueil@example.com',
+    phone: '',
+    vat_number: '',
+    billing_address: 'Rue 1',
+    jobsite_address: 'Rue 1',
+  });
+  const now = new Date().toISOString();
+  function insert(status, date) {
+    const id = db.insertQuote({
+      number: db.nextNumber(2026),
+      date,
+      validity_days: 30,
+      reference: '',
+      responsable: 'Alexandre Gafanhao',
+      client_id: clientId,
+      client_name: 'Client Accueil',
+      client_vat: '',
+      client_email: '',
+      client_phone: '',
+      client_billing_address: 'Rue 1',
+      jobsite_address: 'Rue 1',
+      default_vat_rate: 21,
+      payment_conditions: '',
+      remarks: '',
+      status,
+      created_at: now,
+      updated_at: now,
+    });
+    db.replaceLines(id, [line]);
+    return db.getQuote(id);
+  }
+
+  const toSendA = insert('a_envoyer', today);
+  const toSendB = insert('a_envoyer', today);
+  insert('brouillon', today);
+  insert('envoye', today);
+  insert('envoye', addDays(today, -120));
+  insert('accepte', today);
+  const refused = insert('refuse', today);
+  insert('accepte', addDays(today, -90));
+  insert('refuse', addDays(today, -91));
+
+  const after = tally();
+  assert.equal(after.toSend - before.toSend, 2);
+  assert.equal(after.drafts - before.drafts, 1);
+  assert.equal(after.sentTvac - before.sentTvac, oneTvac * 2);
+  assert.equal(after.recent - before.recent, 4);
+
+  const page = await request('GET', '/');
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Alex Finitions/);
+  assert.match(page.text, new RegExp(formatTodayLabel().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(page.text, /href="\/devis\?statut=a_envoyer"/);
+  assert.match(page.text, /href="\/devis\?statut=envoye"/);
+
+  function textOf(className) {
+    const match = new RegExp(`class="${className}">([^<]*)`).exec(page.text);
+    assert.ok(match, className);
+    return match[1].trim();
+  }
+  assert.equal(textOf('today-value'), String(after.toSend));
+  assert.equal(textOf('today-sub'), `${after.drafts} ${after.drafts === 1 ? 'brouillon' : 'brouillons'}`);
+  assert.equal(textOf('today-money'), formatMoney(after.sentTvac));
+  assert.equal(textOf('today-rate'), `${after.recent} devis · ${after.acceptedPercent} % acceptés sur 90 jours`);
+
+  const filtered = await request('GET', '/devis?statut=a_envoyer');
+  assert.equal(filtered.status, 200);
+  assert.match(filtered.text, /class="record"/);
+  assert.match(filtered.text, new RegExp(toSendA.number));
+  assert.match(filtered.text, new RegExp(toSendB.number));
+  assert.doesNotMatch(filtered.text, new RegExp(refused.number));
+});

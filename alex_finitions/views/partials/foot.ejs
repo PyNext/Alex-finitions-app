@@ -1,3 +1,26 @@
 </main>
+<% if (showNav) { %>
+<nav class="tabbar" aria-label="Navigation">
+  <a href="<%= base %>/" class="<%= nav === 'accueil' ? 'on' : '' %>" <% if (nav === 'accueil') { %>aria-current="page"<% } %>>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>
+    Accueil
+  </a>
+  <a href="<%= base %>/devis" class="<%= nav === 'devis' ? 'on' : '' %>" <% if (nav === 'devis') { %>aria-current="page"<% } %>>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M15 3v5h5M9 13h6M9 17h4"/></svg>
+    Devis
+  </a>
+  <a class="tab-add <%= nav === 'nouveau' ? 'on' : '' %>" href="<%= base %>/devis/nouveau" aria-label="Nouveau devis" <% if (nav === 'nouveau') { %>aria-current="page"<% } %>>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </a>
+  <a href="<%= base %>/clients" class="<%= nav === 'clients' ? 'on' : '' %>" <% if (nav === 'clients') { %>aria-current="page"<% } %>>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 19.2c1.4-3.1 3.6-4.6 7-4.6s5.6 1.5 7 4.6"/></svg>
+    Clients
+  </a>
+  <a href="<%= base %>/menu" class="<%= nav === 'menu' || nav === 'articles' || nav === 'reglages' ? 'on' : '' %>" <% if (nav === 'menu' || nav === 'articles' || nav === 'reglages') { %>aria-current="page"<% } %>>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    Menu
+  </a>
+</nav>
+<% } %>
 </body>
 </html>

@@ -6,7 +6,17 @@
 <% if (!clients.length) { %>
   <p class="empty">Aucun client pour l’instant.</p>
 <% } else { %>
-<div class="table-wrap">
+<div class="record-list">
+  <% clients.forEach(function (client) { %>
+    <a class="record" href="<%= base %>/clients/<%= client.id %>">
+      <strong><%= client.name %></strong>
+      <% if (client.phone) { %><p><%= client.phone %></p><% } %>
+      <% if (client.email) { %><p class="hint"><%= client.email %></p><% } %>
+      <% if (client.billing_address) { %><p class="hint"><%= client.billing_address.split('\n')[0] %></p><% } %>
+    </a>
+  <% }) %>
+</div>
+<div class="table-wrap list-table">
   <table>
     <thead>
       <tr>

@@ -20,6 +20,8 @@ const {
   formatMargin,
   formatMoney,
   formatQtyInput,
+  formatTodayLabel,
+  homeSummary,
   ingressBase,
   isEmail,
   isValidISODate,
@@ -156,11 +158,14 @@ function currentLogoPath() {
   return defaultLogoPath;
 }
 
-function sectionFor(req) {
+function navFor(req) {
+  if (req.path === '/devis/nouveau') return 'nouveau';
+  if (req.path === '/') return 'accueil';
+  if (req.path.startsWith('/devis')) return 'devis';
   if (req.path.startsWith('/clients')) return 'clients';
   if (req.path.startsWith('/articles')) return 'articles';
   if (req.path.startsWith('/reglages')) return 'reglages';
-  if (req.path.startsWith('/devis') || req.path === '/') return 'devis';
+  if (req.path === '/menu') return 'menu';
   return '';
 }
 
@@ -170,7 +175,8 @@ function render(req, res, view, data = {}) {
     title: 'Alex Finitions',
     authed: isAuthed(req),
     ingress: ingressMode,
-    section: sectionFor(req),
+    nav: navFor(req),
+    showNav: isAuthed(req),
     base: req.basePath || '',
     logoVersion: logoStamp(),
     bodyClass: '',
@@ -198,12 +204,12 @@ app.get('/logo', (req, res) => {
 });
 
 app.get('/login', (req, res) => {
-  if (ingressMode || isAuthed(req)) return redirect(req, res, '/devis');
+  if (ingressMode || isAuthed(req)) return redirect(req, res, '/');
   render(req, res, 'login', { title: 'Connexion', error: '' });
 });
 
 app.post('/login', async (req, res) => {
-  if (ingressMode) return redirect(req, res, '/devis');
+  if (ingressMode) return redirect(req, res, '/');
   if (passwordOk(req.body.password || '')) {
     res.cookie('session', sessionToken(), {
       httpOnly: true,
@@ -212,7 +218,7 @@ app.post('/login', async (req, res) => {
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
-    return redirect(req, res, '/devis');
+    return redirect(req, res, '/');
   }
   await new Promise((resolve) => setTimeout(resolve, 400));
   return render(req, res, 'login', { title: 'Connexion', error: 'Mot de passe incorrect.' });
@@ -223,7 +229,23 @@ app.post('/logout', (req, res) => {
   redirect(req, res, '/login');
 });
 
-app.get('/', (req, res) => redirect(req, res, '/devis'));
+app.get('/', (req, res) => {
+  const today = todayISO();
+  const quotes = db.listQuotes(null).map((quote) => ({
+    status: quote.status,
+    date: quote.date,
+    totals: summarize(db.getLines(quote.id)),
+  }));
+  render(req, res, 'home', {
+    title: 'Accueil',
+    todayLabel: formatTodayLabel(),
+    home: homeSummary(quotes, today),
+  });
+});
+
+app.get('/menu', (req, res) => {
+  render(req, res, 'menu', { title: 'Menu' });
+});
 
 function asArray(value) {
   if (value == null) return [];
