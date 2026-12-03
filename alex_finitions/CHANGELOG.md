@@ -1,5 +1,9 @@
 # Changements
 
+## 1.4.1
+
+Sur téléphone, l’unité d’un poste est une liste déroulante d’une ligne, et les champs Qté, Unité, TVA, Prix U. ainsi que Responsable et TVA sont alignés.
+
 ## 1.4.0
 
 Suggestions d’adresse de chantier, TVA par défaut du client, et lignes de devis : un poste vide au départ, une ligne vide de plus en tapant, les lignes vides ne sont pas enregistrées.

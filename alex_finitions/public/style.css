@@ -324,6 +324,22 @@ a.record { color: inherit; }
 }
 .resp-row { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
 .poste-quarters > *, .resp-row > * { min-width: 0; }
+.poste-quarters label,
+.resp-row label { white-space: nowrap; }
+.poste-quarters input,
+.poste-quarters select,
+.resp-row input,
+.resp-row select {
+  height: 44px;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.poste-quarters select,
+.resp-row select {
+  padding: 0 4px;
+}
 
 .address-field { display: block; }
 .suggestions {

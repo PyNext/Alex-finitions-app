@@ -78,7 +78,7 @@
                   <option value="21" <%= line.vat === '21' ? 'selected' : '' %>>21 %</option>
                 </select>
               </label>
-              <label>Prix U. HTVA
+              <label>Prix U.
                 <input name="line_price" class="price" inputmode="decimal" value="<%= line.price %>">
               </label>
             </div>
@@ -141,7 +141,7 @@
           <label>Responsable
             <input name="responsable" value="<%= quote.responsable %>" maxlength="120">
           </label>
-          <label>TVA par défaut des nouveaux postes
+          <label>TVA
             <select name="default_vat_rate" id="default_vat_rate">
               <option value="6" <%= String(quote.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
               <option value="21" <%= String(quote.default_vat_rate) === '21' ? 'selected' : '' %>>21 %</option>

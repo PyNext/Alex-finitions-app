@@ -121,7 +121,7 @@
       field('Qté', qty),
       field('Unité', unit),
       field('TVA', vatSelect),
-      field('Prix U. HTVA', price),
+      field('Prix U.', price),
     );
 
     const descriptionLabel = document.createElement('label');
