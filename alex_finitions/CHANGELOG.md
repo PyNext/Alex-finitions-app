@@ -1,5 +1,9 @@
 # Changements
 
+## 1.2.1
+
+Le logo de l’en-tête est transparent, sans rectangle blanc. Un logo envoyé dans les réglages reste réservé au PDF.
+
 ## 1.2.0
 
 Écran d’accueil : devis à envoyer (et brouillons), total TVAC des devis envoyés, et part acceptée sur 90 jours. Navigation fixe en bas d’écran et thème kaki. Sur téléphone, listes en cartes, filtres sur une ligne, saisie des lignes de devis empilée. Le PDF reste blanc.

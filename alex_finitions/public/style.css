@@ -51,8 +51,6 @@ a { color: var(--accent); }
   width: auto;
   max-width: 46vw;
   display: block;
-  background: #fff;
-  border-radius: 6px;
 }
 
 .top-nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
