@@ -28,12 +28,21 @@ test.after(async () => {
   db.closeDatabase();
 });
 
+function formBody(form) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(form)) {
+    if (Array.isArray(value)) value.forEach((part) => params.append(key, String(part)));
+    else if (value != null) params.append(key, String(value));
+  }
+  return params;
+}
+
 async function request(method, urlPath, form) {
   const response = await fetch(`${base}${urlPath}`, {
     method,
     redirect: 'manual',
     headers: form ? { 'content-type': 'application/x-www-form-urlencoded' } : undefined,
-    body: form ? new URLSearchParams(form) : undefined,
+    body: form ? formBody(form) : undefined,
   });
   return {
     status: response.status,
@@ -388,4 +397,52 @@ test('nouveau client depuis un devis revient avec ce client', async () => {
   assert.equal(saved.client_name, 'Client du devis');
   const page = await request('GET', `/devis/${quoteId}`);
   assert.match(page.text, new RegExp(`<option value="${saved.client_id}"[^>]*selected`));
+});
+
+test('lignes vides ignorées et TVA du client', async () => {
+  const clientId = db.createClient({
+    name: 'Client TVA 6',
+    email: 'tva6@example.com',
+    phone: '',
+    vat_number: '',
+    billing_address: '',
+    jobsite_address: 'Rue du TVA',
+    default_vat_rate: 6,
+  });
+  assert.equal(db.getClient(clientId).default_vat_rate, 6);
+
+  const fresh = await request('GET', `/devis/nouveau?client=${clientId}`);
+  assert.equal(fresh.status, 200);
+  assert.match(fresh.text, /id="default_vat_rate"[\s\S]*?<option value="6" selected>/);
+  assert.match(fresh.text, /data-vat="6"/);
+  assert.match(fresh.text, /<option value="forfait" selected>/);
+  assert.match(fresh.text, /name="line_vat"[\s\S]*?<option value="6" selected>/);
+
+  const posted = await request('POST', '/devis', {
+    client_id: String(clientId),
+    date: '2026-12-03',
+    validity_days: '30',
+    status: 'brouillon',
+    default_vat_rate: '6',
+    responsable: 'Alexandre Gafanhao',
+    reference: '',
+    jobsite_address: 'Rue du TVA',
+    payment_conditions: 'Acompte',
+    remarks: '',
+    line_type: ['poste', 'poste', 'titre', 'poste'],
+    line_description: ['Peinture', '', '', ''],
+    line_qty: ['2', '1', '', '1'],
+    line_unit: ['m²', 'forfait', '', 'forfait'],
+    line_price: ['15,50', '', '', '0,00'],
+    line_vat: ['6', '21', '21', '6'],
+  });
+  assert.equal(posted.status, 302, posted.text);
+  const quoteId = Number(posted.location.match(/\/devis\/(\d+)/)[1]);
+  const lines = db.getLines(quoteId);
+  assert.deepEqual(lines.map((line) => line.description), ['Peinture', '']);
+  assert.equal(lines[0].unit_price_cents, 1550);
+  assert.equal(lines[0].quantity_milli, 2000);
+  assert.equal(lines[1].unit_price_cents, 0);
+  assert.equal(lines.filter((line) => line.line_type === 'titre').length, 0);
+  assert.equal(db.getQuote(quoteId).default_vat_rate, 6);
 });

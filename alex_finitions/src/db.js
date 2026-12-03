@@ -135,6 +135,7 @@ function migrate() {
   ensureColumn('settings', 'smtp_from_name', "smtp_from_name TEXT NOT NULL DEFAULT 'Alex Finitions'");
   ensureColumn('quotes', 'sent_at', "sent_at TEXT NOT NULL DEFAULT ''");
   ensureColumn('quotes', 'sent_to', "sent_to TEXT NOT NULL DEFAULT ''");
+  ensureColumn('clients', 'default_vat_rate', 'default_vat_rate INTEGER NOT NULL DEFAULT 21');
 
   const count = db.prepare('SELECT COUNT(*) AS c FROM settings').get().c;
   if (Number(count) === 0) {
@@ -196,8 +197,9 @@ function createClient(input) {
   const now = nowIso();
   const result = db.prepare(`
     INSERT INTO clients (
-      name, vat_number, email, phone, billing_address, jobsite_address, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      name, vat_number, email, phone, billing_address, jobsite_address,
+      default_vat_rate, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     input.name,
     input.vat_number || '',
@@ -205,6 +207,7 @@ function createClient(input) {
     input.phone || '',
     input.billing_address || '',
     input.jobsite_address || '',
+    Number(input.default_vat_rate) === 6 ? 6 : 21,
     now,
     now,
   );
@@ -215,7 +218,7 @@ function updateClient(id, input) {
   db.prepare(`
     UPDATE clients SET
       name = ?, vat_number = ?, email = ?, phone = ?,
-      billing_address = ?, jobsite_address = ?, updated_at = ?
+      billing_address = ?, jobsite_address = ?, default_vat_rate = ?, updated_at = ?
     WHERE id = ?
   `).run(
     input.name,
@@ -224,6 +227,7 @@ function updateClient(id, input) {
     input.phone || '',
     input.billing_address || '',
     input.jobsite_address || '',
+    Number(input.default_vat_rate) === 6 ? 6 : 21,
     nowIso(),
     id,
   );

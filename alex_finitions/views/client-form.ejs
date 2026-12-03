@@ -23,8 +23,14 @@
   <label>Adresse de facturation
     <textarea name="billing_address" rows="3" placeholder="Rue et numéro&#10;Code postal Localité"><%= fiche.billing_address %></textarea>
   </label>
+  <label>TVA par défaut
+    <select name="default_vat_rate">
+      <option value="6" <%= String(fiche.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
+      <option value="21" <%= String(fiche.default_vat_rate) === '6' ? '' : 'selected' %>>21 %</option>
+    </select>
+  </label>
   <label>Adresse du chantier
-    <textarea name="jobsite_address" id="jobsite" rows="3" placeholder="Si elle diffère de la facturation"><%= fiche.jobsite_address %></textarea>
+    <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off" placeholder="Si elle diffère de la facturation"><%= fiche.jobsite_address %></textarea>
   </label>
   <p><button type="button" class="secondary" id="copy-address">Copier l’adresse de facturation</button></p>
   <button type="submit">Enregistrer</button>
@@ -41,4 +47,5 @@
     document.getElementById('jobsite').value = billing.value;
   });
 </script>
+<script src="<%= base %>/address.js"></script>
 <%- include('partials/foot') %>

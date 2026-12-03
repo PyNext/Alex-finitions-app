@@ -313,12 +313,41 @@ a.record { color: inherit; }
 .line-bar { margin-bottom: 8px; }
 .line-bar strong { margin-right: 6px; }
 
-.poste-grid {
+.poste-quarters, .resp-row {
   display: grid;
-  grid-template-columns: 0.7fr 0.8fr 1fr 0.7fr auto;
   gap: 8px;
   align-items: end;
-  margin-top: 8px;
+}
+.poste-quarters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+.resp-row { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.poste-quarters > *, .resp-row > * { min-width: 0; }
+
+.address-field { display: block; }
+.suggestions {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  background: var(--field);
+  color: var(--field-ink);
+  border: 1px solid #cfc6b4;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.suggestions li + li { border-top: 1px solid #e4dccb; }
+.suggestions button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--field-ink);
+  border: 0;
+  border-radius: 0;
+  font-weight: 500;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .line-sum { margin: 0; font-size: 13px; }
@@ -507,7 +536,7 @@ body.login main {
   .list-table { display: none; }
   .record-list { display: flex; flex-direction: column; gap: 10px; }
 
-  .grid-2, .grid-3, .poste-grid { grid-template-columns: 1fr; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .date-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .add-lines .grow { min-width: 0; flex: 1 1 100%; }
   .line-bar { align-items: stretch; }

@@ -436,6 +436,7 @@ function readClient(body) {
     phone: cleanText(body.phone),
     billing_address: cleanText(body.billing_address),
     jobsite_address: cleanText(body.jobsite_address),
+    default_vat_rate: Number(body.default_vat_rate) === 6 ? 6 : 21,
   };
   if (!client.name) errors.push('Le nom est obligatoire.');
   if (client.name.length > 200) errors.push('Le nom est trop long.');
@@ -489,7 +490,10 @@ function applyClientToQuote(quote, client) {
 app.get('/clients/nouveau', (req, res) => {
   render(req, res, 'client-form', {
     title: 'Nouveau client',
-    fiche: { name: '', vat_number: '', email: '', phone: '', billing_address: '', jobsite_address: '' },
+    fiche: {
+      name: '', vat_number: '', email: '', phone: '', billing_address: '',
+      jobsite_address: '', default_vat_rate: 21,
+    },
     retour: safeLocalPath(req.query.retour),
   });
 });
@@ -653,6 +657,23 @@ app.post('/articles/:id/supprimer', (req, res) => {
   redirect(req, res, '/articles');
 });
 
+function emptyPoste(vat) {
+  return {
+    type: 'poste',
+    description: '',
+    qty: '1',
+    unit: 'forfait',
+    price: '',
+    vat: String(Number(vat) === 6 ? 6 : 21),
+  };
+}
+
+function lineIsEmpty(line) {
+  if (String(line.description || '').trim()) return false;
+  if (line.type === 'poste' && String(line.price || '').trim()) return false;
+  return true;
+}
+
 function blankQuote() {
   const date = todayISO();
   return {
@@ -695,14 +716,7 @@ function applyLineAction(lines, action, body, defaultVat) {
       vat: String(defaultVat),
     });
   } else if (action === 'add_poste') {
-    lines.push({
-      type: 'poste',
-      description: '',
-      qty: '1',
-      unit: 'u',
-      price: '',
-      vat: String(defaultVat),
-    });
+    lines.push(emptyPoste(defaultVat));
   } else if (action === 'add_article') {
     const article = db.getArticle(Number(body.article_id));
     if (!article) errors.push('Choisissez un article à insérer.');
@@ -732,7 +746,7 @@ function applyLineAction(lines, action, body, defaultVat) {
 
 function linesToDb(formLines) {
   const errors = [];
-  const dbLines = formLines.map((line, index) => {
+  const dbLines = formLines.filter((line) => !lineIsEmpty(line)).map((line, index) => {
     const label = index + 1;
     if (!['titre', 'sous_titre', 'texte', 'poste'].includes(line.type)) {
       errors.push(`Ligne ${label} : type inconnu.`);
@@ -965,8 +979,9 @@ app.get('/devis/nouveau', (req, res) => {
   if (client) {
     quote.client_id = client.id;
     quote.jobsite_address = client.jobsite_address || '';
+    if (Number(client.default_vat_rate) === 6) quote.default_vat_rate = 6;
   }
-  renderQuotePage(req, res, quote, [], []);
+  renderQuotePage(req, res, quote, [emptyPoste(quote.default_vat_rate)], []);
 });
 
 app.post('/devis', (req, res) => handleQuotePost(req, res, null));

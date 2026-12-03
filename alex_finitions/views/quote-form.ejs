@@ -1,5 +1,6 @@
 <%- include('partials/head') %>
 <% const typeNames = { titre: 'Titre', sous_titre: 'Sous-titre', texte: 'Texte', poste: 'Poste' }; %>
+<% const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette']; %>
 <% if (!clients.length) { %>
   <h1>Nouveau devis</h1>
   <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
@@ -55,19 +56,21 @@
             <button type="submit" name="action" value="delete:<%= index %>" class="danger">Retirer</button>
           </div>
           <input type="hidden" name="line_type" value="<%= line.type %>">
-          <label><%= line.type === 'poste' ? 'Description' : 'Texte' %>
-            <textarea name="line_description" rows="<%= line.type === 'texte' ? 3 : 2 %>"><%= line.description %></textarea>
-          </label>
           <% if (line.type === 'poste') { %>
-            <div class="poste-grid">
+            <% const unitValue = line.unit || 'forfait'; %>
+            <div class="poste-quarters">
               <label>Qté
                 <input name="line_qty" inputmode="decimal" value="<%= line.qty %>">
               </label>
               <label>Unité
-                <input name="line_unit" list="unites" value="<%= line.unit %>">
-              </label>
-              <label>Prix U. HTVA
-                <input name="line_price" class="price" inputmode="decimal" value="<%= line.price %>">
+                <select name="line_unit">
+                  <% UNITS.forEach(function (unit) { %>
+                    <option value="<%= unit %>" <%= unitValue === unit ? 'selected' : '' %>><%= unit %></option>
+                  <% }) %>
+                  <% if (UNITS.indexOf(unitValue) === -1) { %>
+                    <option value="<%= unitValue %>" selected><%= unitValue %></option>
+                  <% } %>
+                </select>
               </label>
               <label>TVA
                 <select name="line_vat">
@@ -75,8 +78,16 @@
                   <option value="21" <%= line.vat === '21' ? 'selected' : '' %>>21 %</option>
                 </select>
               </label>
-              <p class="line-sum">Total HTVA <strong class="line-total"><%= line.totalLabel %></strong></p>
+              <label>Prix U. HTVA
+                <input name="line_price" class="price" inputmode="decimal" value="<%= line.price %>">
+              </label>
             </div>
+          <% } %>
+          <label><%= line.type === 'poste' ? 'Description' : 'Texte' %>
+            <textarea name="line_description" rows="<%= line.type === 'texte' ? 3 : 2 %>"><%= line.description %></textarea>
+          </label>
+          <% if (line.type === 'poste') { %>
+            <p class="line-sum">Total HTVA <strong class="line-total"><%= line.totalLabel %></strong></p>
           <% } else { %>
             <input type="hidden" name="line_qty" value="">
             <input type="hidden" name="line_unit" value="">
@@ -110,7 +121,7 @@
             <option value="">— Choisir —</option>
             <option value="nouveau">+ Nouveau client</option>
             <% clients.forEach(function (client) { %>
-              <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
+              <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" data-vat="<%= Number(client.default_vat_rate) === 6 ? 6 : 21 %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
             <% }) %>
           </select>
         </label>
@@ -126,17 +137,19 @@
         <label>Référence <span class="hint">facultatif</span>
           <input name="reference" value="<%= quote.reference %>" maxlength="200">
         </label>
-        <label>Responsable
-          <input name="responsable" value="<%= quote.responsable %>" maxlength="120">
-        </label>
+        <div class="resp-row">
+          <label>Responsable
+            <input name="responsable" value="<%= quote.responsable %>" maxlength="120">
+          </label>
+          <label>TVA par défaut des nouveaux postes
+            <select name="default_vat_rate" id="default_vat_rate">
+              <option value="6" <%= String(quote.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
+              <option value="21" <%= String(quote.default_vat_rate) === '21' ? 'selected' : '' %>>21 %</option>
+            </select>
+          </label>
+        </div>
         <label>Adresse du chantier
-          <textarea name="jobsite_address" id="jobsite" rows="3"><%= quote.jobsite_address %></textarea>
-        </label>
-        <label>TVA par défaut des nouveaux postes
-          <select name="default_vat_rate">
-            <option value="6" <%= String(quote.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
-            <option value="21" <%= String(quote.default_vat_rate) === '21' ? 'selected' : '' %>>21 %</option>
-          </select>
+          <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off"><%= quote.jobsite_address %></textarea>
         </label>
         <label>Conditions de paiement
           <textarea name="payment_conditions" rows="3"><%= quote.payment_conditions %></textarea>
@@ -153,8 +166,8 @@
   <button type="submit" class="danger">Supprimer le devis</button>
 </form>
 <% } %>
-<%- include('partials/units') %>
 <script src="<%= base %>/calc.js"></script>
 <script src="<%= base %>/quote.js"></script>
+<script src="<%= base %>/address.js"></script>
 <% } %>
 <%- include('partials/foot') %>

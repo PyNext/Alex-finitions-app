@@ -1,5 +1,9 @@
 # Changements
 
+## 1.4.0
+
+Suggestions d’adresse de chantier, TVA par défaut du client, et lignes de devis : un poste vide au départ, une ligne vide de plus en tapant, les lignes vides ne sont pas enregistrées.
+
 ## 1.3.2
 
 Depuis un devis, « + Nouveau client » ouvre la fiche client et revient au devis avec ce client choisi. La date et la validité restent côte à côte sur téléphone.
