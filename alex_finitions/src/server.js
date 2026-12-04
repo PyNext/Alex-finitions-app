@@ -1153,7 +1153,7 @@ app.get('/devis', (req, res) => {
       ...quote,
       totals: summarize(db.getLines(quote.id)),
       billing: db.invoiceForQuote(quote.id),
-      hasChantier: Boolean(db.chantiers().forQuote(quote.id)),
+      chantierId: db.chantiers().forQuote(quote.id)?.id,
     }));
   render(req, res, 'quotes-list', { title: 'Devis', quotes, filter, query });
 });

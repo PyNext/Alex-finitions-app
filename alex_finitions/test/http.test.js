@@ -607,7 +607,7 @@ test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async
   }
   assert.ok(db.createInvoiceFromQuote(billed, '2028-01-03', '2028-01-18').id);
   const onSite = quote('brouillon');
-  db.chantiers().create({ client, quote: onSite, name, address: 'Rue Exemple', zone: 'Test blocage effacer' });
+  const chantierId = db.chantiers().create({ client, quote: onSite, name, address: 'Rue Exemple', zone: 'Test blocage effacer' });
   const list = await request('GET', '/devis?q=' + encodeURIComponent(name));
   assert.equal(list.status, 200);
   assert.match(list.text, new RegExp('/devis/' + free + '/supprimer" onsubmit="return confirm'));
@@ -616,6 +616,11 @@ test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async
   assert.ok(!list.text.includes('/devis/' + onSite + '/supprimer"'));
   assert.match(list.text, /Lié à une facture/);
   assert.match(list.text, /Lié à un chantier/);
+  const chantierLinks = [...list.text.matchAll(/href="([^"]+)">Voir le chantier<\/a>/g)].map(m => m[1]);
+  assert.deepEqual(chantierLinks, ['/chantiers/' + chantierId, '/chantiers/' + chantierId]);
+  const chantierPage = await request('GET', chantierLinks[0]);
+  assert.equal(chantierPage.status, 200);
+  assert.match(chantierPage.text, /Test menu effacer/);
   assert.equal((await request('POST', '/devis/' + billed + '/supprimer')).status, 409);
   assert.equal((await request('POST', '/devis/' + onSite + '/supprimer')).status, 409);
   assert.equal((await request('POST', '/devis/' + free + '/supprimer')).status, 302);

@@ -20,7 +20,10 @@
         <button class="secondary" type="submit">Comptabiliser</button>
       </form>
       <% } %>
-      <% if (quote.billing || quote.hasChantier) { const reasonId = 'effacer-' + quote.id + (flat ? '-mobile' : '-table'); %>
+      <% if (quote.chantierId) { %>
+      <a class="btn secondary" href="<%= base %>/chantiers/<%= quote.chantierId %>">Voir le chantier</a>
+      <% } %>
+      <% if (quote.billing || quote.chantierId) { const reasonId = 'effacer-' + quote.id + (flat ? '-mobile' : '-table'); %>
       <button class="danger" type="button" disabled aria-describedby="<%= reasonId %>">Effacer</button>
       <small class="hint" id="<%= reasonId %>"><%= quote.billing ? 'Lié à une facture' : 'Lié à un chantier' %></small>
       <% } else { %>

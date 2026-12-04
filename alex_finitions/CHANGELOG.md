@@ -1,6 +1,7 @@
 ## 1.8.7
 
 - La suppression d’un devis se fait uniquement depuis le menu ⋯ de la liste des devis.
+- Le menu ⋯ propose « Voir le chantier » si le devis est lié à un chantier.
 
 ## 1.8.6
 
