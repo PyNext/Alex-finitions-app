@@ -147,7 +147,8 @@ test('refuser le devis et valider sa facture arrêtent le pointage ; une facture
   await sync.kick();
   assert.equal(db.chantiers().managed(p1.id).sync_state, 'closed');
   assert.equal(ha.zones.some(z => z.name === p1.zone), false);
-  const second = idFrom(await request('/devis', quoteForm(client, 'accepte', address2)));
+  const second = idFrom(await request('/devis', quoteForm(client, 'brouillon', address2)));
+  assert.equal((await request('/devis/' + second, quoteForm(client, 'accepte', address2))).status, 302);
   const p2 = db.chantiers().forQuote(second);
   const { id } = db.createInvoiceFromQuote(second, day, '2025-12-03');
   assert.equal(db.chantiers().managed(p2.id).closed, 0);

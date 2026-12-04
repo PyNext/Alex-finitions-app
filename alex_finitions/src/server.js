@@ -867,7 +867,7 @@ function linesToDb(formLines) {
   return { errors, dbLines };
 }
 
-function readHeader(body) {
+function readHeader(body, existing) {
   const errors = [];
   const clientId = Number(body.client_id);
   const client = Number.isInteger(clientId) ? db.getClient(clientId) : null;
@@ -881,7 +881,7 @@ function readHeader(body) {
   } else {
     validity = Number(rawDays);
   }
-  const status = String(body.status || 'brouillon');
+  const status = existing ? String(body.status ?? existing.status) : 'brouillon';
   if (!STATUSES.some(([key]) => key === status)) errors.push('Statut inconnu.');
   const vat = Number(body.default_vat_rate);
   if (vat !== 6 && vat !== 21) errors.push('La TVA par défaut doit être 6 % ou 21 %.');
@@ -1032,7 +1032,7 @@ function persistQuote(existingId, header, dbLines) {
 function handleQuotePost(req, res, existing) {
   const action = String(req.body.action || 'save');
   const formLines = parseFormLines(req.body, true);
-  const { errors: headerErrors, header } = readHeader(req.body);
+  const { errors: headerErrors, header } = readHeader(req.body, existing);
   const actionErrors = applyLineAction(formLines, action, req.body, header.vat);
   const { errors: lineErrors, dbLines } = linesToDb(formLines);
   const errors = [...headerErrors, ...actionErrors, ...lineErrors];

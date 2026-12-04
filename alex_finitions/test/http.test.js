@@ -614,3 +614,25 @@ test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async
   assert.ok(db.getQuote(billed));
   assert.ok(db.getQuote(onSite));
 });
+
+test('nouveau devis : pas de sélecteur de statut et toujours un brouillon au premier enregistrement', async () => {
+  const client = db.createClient({ name: 'Test statut automatique', default_vat_rate: 21 });
+  const start = await request('GET', '/devis/nouveau?client=' + client);
+  assert.equal(start.status, 200);
+  assert.doesNotMatch(start.text, /<select name="status">/);
+  const fields = { action: 'save', date: '2026-12-01', validity_days: 30, client_id: client, default_vat_rate: 21 };
+  for (const supplied of [{}, { status: 'accepte' }, { status: 'refuse', action: 'visualisation' }]) {
+    const created = await request('POST', '/devis', { ...fields, ...supplied });
+    assert.equal(created.status, 302);
+    const route = /^\/devis\/\d+/.exec(created.location)[0];
+    const id = Number(route.split('/').pop());
+    assert.equal(db.getQuote(id).status, 'brouillon');
+    const edit = await request('GET', route);
+    assert.match(edit.text, /<select name="status">/);
+    const change = await request('POST', route, { ...fields, status: 'envoye' });
+    assert.equal(change.status, 302);
+    assert.equal(db.getQuote(id).status, 'envoye');
+    assert.equal((await request('POST', route, fields)).status, 302);
+    assert.equal(db.getQuote(id).status, 'envoye');
+  }
+});

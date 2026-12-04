@@ -152,7 +152,7 @@
         <% } %>
       </section>
       <section class="card stack" id="devis-infos">
-        <% if (!invoice) { %>
+        <% if (!invoice && quote.id) { %>
         <label>Statut
           <select name="status">
             <% STATUSES.forEach(function (entry) { %>

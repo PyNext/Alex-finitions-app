@@ -1,3 +1,7 @@
+## 1.8.4
+
+- Le formulaire Nouveau devis ne demande plus de statut : un nouveau devis démarre toujours en brouillon.
+
 ## 1.8.3
 
 - Liste des factures compacte comme les devis, avec un menu ⋯ sur mobile et ordinateur. Seules les factures en brouillon peuvent être effacées ; le devis d’origine est conservé.
