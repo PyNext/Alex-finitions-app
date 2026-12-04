@@ -1,5 +1,9 @@
 # Changements
 
+## 1.4.2
+
+La taille du texte des champs passe à 16 px sur téléphone pour éviter le zoom automatique à la saisie sur iPhone, sans désactiver le zoom manuel.
+
 ## 1.4.1
 
 Sur téléphone, l’unité d’un poste est une liste déroulante d’une ligne, et les champs Qté, Unité, TVA, Prix U. ainsi que Responsable et TVA sont alignés.

@@ -534,6 +534,11 @@ body.login main {
   .totals { position: sticky; top: 72px; }
 }
 
+/* iOS Safari zooms focused controls below 16px; keep pinch zoom available. */
+@media (pointer: coarse), (max-width: 699px) {
+  input, select, textarea { font-size: 16px; }
+}
+
 @media (max-width: 699px) {
   .top { padding: 6px 12px; }
   .top-nav, .logout { display: none; }
