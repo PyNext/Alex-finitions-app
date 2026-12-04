@@ -1,0 +1,13 @@
+<svg class="batibot-wordmark" viewBox="62 208 395 90" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- Crop the existing app icon to its lettering. Only its foreground is painted:
+         alpha = (red - 47) / (195 - 47), based on the two colours in the source PNG. -->
+    <filter id="<%= wordmarkId %>" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" result="letters" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.72297 0 0 0 -0.317568"/>
+      <feFlood flood-color="currentColor" result="brandColor"/>
+      <feComposite in="brandColor" in2="letters" operator="in"/>
+    </filter>
+  </defs>
+  <image href="<%= base %>/icon-512.png" x="0" y="0" width="512" height="512" filter="url(#<%= wordmarkId %>)"/>
+</svg>

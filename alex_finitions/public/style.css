@@ -912,3 +912,19 @@ body.login main {
 }@media (max-width: 699px) {
   body { font-family: "Montserrat Variable", "Liberation Sans", "Segoe UI", sans-serif; }
 }
+
+.batibot-wordmark {
+  display: inline-block; vertical-align: middle;
+  width: 3.4em; height: auto; overflow: hidden;
+  color: #c3b091;
+}
+.wordmark-text-alternative {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.desktop-brand .batibot-wordmark { width: 3.7em; }
+@media (max-width: 699px) {
+  /* Keep the profile away from the top edge that iOS can soften. */
+  .batibot-home main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
+  .mobile-home .page-blueprint { mask-image: linear-gradient(transparent, black 32%, transparent 98%); }
+}

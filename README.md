@@ -114,3 +114,8 @@ Les écrans mobiles utilisent [Montserrat](https://github.com/JulietaUla/Montser
 fourni localement depuis le paquet Fontsource Variable 5.3.0. La licence
 accompagne les fichiers dans `public/fonts/Montserrat-OFL.txt`. Les PDF
 conservent leurs propres polices et leur mise en page.
+
+En 1.7.5, le lettrage Batibot de l’écran d’accueil iOS est réutilisé dans
+l’en-tête, la connexion et l’animation. Montserrat reste la police de
+l’interface mobile. Le profil de l’accueil laisse un peu plus d’espace
+sous la barre d’état du téléphone.

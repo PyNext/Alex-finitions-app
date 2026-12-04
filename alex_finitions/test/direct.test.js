@@ -105,7 +105,10 @@ test('ingress ouvert, accès direct protégé, mot de passe limité', async () =
 
   const opened = await request(directBase, 'GET', '/', { cookie });
   assert.equal(opened.status, 200);
-  assert.match(opened.text, /class="brand">batibot/);
+  assert.match(opened.text, /class="brand" aria-label="Batibot : accueil"/);
+  assert.match(opened.text, /filter="url\(#wordmark-header\)"/);
+  assert.match(opened.text, /filter="url\(#wordmark-desktop\)"/);
+  assert.match(form.text, /filter="url\(#wordmark-login\)"/);
   assert.match(opened.text, /class="launch-splash" aria-hidden="true"/);
 
   const menu = await request(directBase, 'GET', '/menu', { cookie });

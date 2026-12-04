@@ -1,6 +1,6 @@
 <%- include('partials/head', { bodyClass: 'login' }) %>
 <div class="login-card">
-  <p class="wordmark">batibot</p>
+  <p class="wordmark"><span class="wordmark-text-alternative">batibot</span><%- include('partials/batibot-wordmark', { wordmarkId: 'wordmark-login' }) %></p>
   <h1>Connexion</h1>
   <p class="hint">Accès direct à Batibot.</p>
   <% if (error) { %><p class="errors"><%= error %></p><% } %>
