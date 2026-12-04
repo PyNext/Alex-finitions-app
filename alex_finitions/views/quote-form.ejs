@@ -7,7 +7,7 @@
   <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>
   <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
 <% } else { %>
-<form id="quote-form" method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
+<form id="quote-form"<% if (!invoice) { %> data-workspace="quote"<% } %> method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
   <button type="submit" name="action" value="save" hidden>Enregistrer</button>
   <div class="page-head">
     <div>
@@ -23,7 +23,7 @@
         <button type="submit" name="action" value="save">Enregistrer</button>
         <button type="submit" name="action" value="validate" onclick="return confirm('Valider cette facture ? Elle ne pourra plus être modifiée.');">Valider la facture</button>
       <% } else { %>
-        <button type="submit" name="action" value="pdf" class="secondary">PDF</button>
+        <button type="submit" name="action" value="pdf" class="secondary mobile-quote-pdf">PDF</button>
         <% if (quote.id) { %>
           <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
         <% } %>
@@ -32,10 +32,11 @@
       <% } %>
     </div>
   </div>
+  <% if (!invoice) { %><%- include('partials/quote-steps', { preview: false }) %><% } %>
   <%- include('partials/alerts') %>
   <% if (sentNotice) { %><p class="saved" role="status"><%= sentNotice %></p><% } %>
   <div class="quote-layout">
-    <section class="quote-lines">
+    <section class="quote-lines" id="devis-encoding">
       <div class="card add-lines" id="lignes">
         <button type="submit" name="action" value="add_titre" class="secondary">Titre</button>
         <button type="submit" name="action" value="add_sous_titre" class="secondary">Sous-titre</button>
@@ -57,14 +58,29 @@
         <p class="empty">Aucune ligne. Ajoutez un titre, un texte ou un poste.</p>
       <% } %>
       <% lines.forEach(function (line, index) { %>
-        <article class="card line" id="line-<%= index %>" data-type="<%= line.type %>">
+        <article class="card line" id="line-<%= index %>" data-type="<%= line.type %>"<% if (!invoice) { %> data-optional="<%= line.optional ? 1 : 0 %>"<% } %>>
           <div class="line-bar">
             <strong><%= line.type === 'poste' ? 'N° ' + line.number + ' · Poste' : typeNames[line.type] %></strong>
+            <% if (!invoice && line.type === 'poste') { %>
+              <span class="option-badge" <%= line.optional ? '' : 'hidden' %>>Option · hors total</span>
+            <% } %>
             <span class="spacer"></span>
-            <button type="submit" name="action" value="up:<%= index %>" class="secondary" <%= index === 0 ? 'disabled' : '' %>>Monter</button>
-            <button type="submit" name="action" value="down:<%= index %>" class="secondary" <%= index === lines.length - 1 ? 'disabled' : '' %>>Descendre</button>
-            <button type="submit" name="action" value="delete:<%= index %>" class="danger">Retirer</button>
+            <button type="submit" name="action" value="up:<%= index %>" class="secondary row-move" <%= index === 0 ? 'disabled' : '' %>>Monter</button>
+            <button type="submit" name="action" value="down:<%= index %>" class="secondary row-move" <%= index === lines.length - 1 ? 'disabled' : '' %>>Descendre</button>
+            <button type="submit" name="action" value="delete:<%= index %>" class="danger row-move">Retirer</button>
+            <% if (!invoice && line.type === 'poste') { %>
+              <details class="line-options-menu">
+                <summary aria-label="Actions du poste <%= line.number %>">⋯</summary>
+                <div class="line-options-panel">
+                  <button type="button" class="secondary" data-toggle-option><%= line.optional ? 'Retirer de l’option' : 'Mettre en option' %></button>
+                  <button type="submit" class="secondary" name="action" value="up:<%= index %>" <%= index === 0 ? 'disabled' : '' %>>Monter</button>
+                  <button type="submit" class="secondary" name="action" value="down:<%= index %>" <%= index === lines.length - 1 ? 'disabled' : '' %>>Descendre</button>
+                  <button type="submit" class="danger" name="action" value="delete:<%= index %>">Retirer le poste</button>
+                </div>
+              </details>
+            <% } %>
           </div>
+          <% if (!invoice) { %><input type="hidden" name="line_optional" value="<%= line.type === 'poste' && line.optional ? 1 : 0 %>"><% } %>
           <input type="hidden" name="line_type" value="<%= line.type %>">
           <% if (line.type === 'poste') { %>
             <% const unitValue = line.unit || 'forfait'; %>
@@ -93,11 +109,11 @@
               </label>
             </div>
           <% } %>
-          <label><%= line.type === 'poste' ? 'Description' : 'Texte' %>
+          <label class="line-description"><%= line.type === 'poste' ? 'Description' : 'Texte' %>
             <textarea name="line_description" rows="<%= line.type === 'texte' ? 3 : 2 %>"><%= line.description %></textarea>
           </label>
           <% if (line.type === 'poste') { %>
-            <p class="line-sum">Total HTVA <strong class="line-total"><%= line.totalLabel %></strong></p>
+            <p class="line-sum">Total HTVA <strong class="line-total"><%= line.optional ? '(' + line.totalLabel + ')' : line.totalLabel %></strong></p>
           <% } else { %>
             <input type="hidden" name="line_qty" value="">
             <input type="hidden" name="line_unit" value="">
@@ -108,7 +124,7 @@
       <% }) %>
     </section>
     <aside class="quote-side">
-      <section class="card totals">
+      <section class="card totals" id="devis-totals">
         <h2>Totaux</h2>
         <dl>
           <div><dt>Total HTVA</dt><dd id="sum-htva"><%= formatMoney(totals.htva) %></dd></div>
@@ -117,8 +133,18 @@
           <div class="strong"><dt>Total TVAC</dt><dd id="sum-tvac"><%= formatMoney(totals.tvac) %></dd></div>
           <% if (!invoice) { %><div class="strong"><dt>Acompte 30 %</dt><dd id="sum-acompte"><%= formatMoney(totals.acompte) %></dd></div><% } %>
         </dl>
+        <% if (!invoice) { %>
+          <div class="optional-totals" id="optional-totals" <%= optionalTotals.count ? '' : 'hidden' %>>
+            <h2>Options (hors total du devis)</h2>
+            <dl>
+              <div><dt>Options HTVA</dt><dd id="opt-htva"><%= formatMoney(optionalTotals.htva) %></dd></div>
+              <div><dt>Options TVAC</dt><dd id="opt-tvac"><%= formatMoney(optionalTotals.tvac) %></dd></div>
+            </dl>
+            <p class="hint">Les options ne sont pas reprises en facture. Si le client en retient une, choisis « Retirer de l’option » avant de facturer.</p>
+          </div>
+        <% } %>
       </section>
-      <section class="card stack">
+      <section class="card stack" id="devis-infos">
         <% if (!invoice) { %>
         <label>Statut
           <select name="status">
@@ -207,7 +233,7 @@
 </form>
 <% } %>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js"></script>
+<script src="<%= base %>/quote.js?v=1.7.0"></script>
 <script src="<%= base %>/address.js"></script>
 <% } %>
 <% if (!invoice && canBill && !billing) { %>

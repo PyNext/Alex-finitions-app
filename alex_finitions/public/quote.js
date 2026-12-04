@@ -3,6 +3,8 @@
   if (!calc) return;
 
   const form = document.getElementById('quote-form');
+  const workspace = form && form.dataset.workspace === 'quote';
+  const desktop = window.matchMedia('(min-width: 1000px)');
   const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette'];
 
   function text(id, value) {
@@ -18,6 +20,8 @@
   function recalc() {
     let htva = 0;
     const base = { 6: 0, 21: 0 };
+    const optionBase = { 6: 0, 21: 0 };
+    let optionCount = 0;
     document.querySelectorAll('.line[data-type="poste"]').forEach(function (line) {
       const qty = calc.parseDecimal(line.querySelector('[name=line_qty]').value, 3);
       const price = calc.parseDecimal(line.querySelector('[name=line_price]').value, 2);
@@ -28,8 +32,13 @@
         ? 0
         : (qty == null || price == null || qty < 0 || price < 0 ? 0 : calc.lineTotal(qty, price));
       const label = line.querySelector('.line-total');
-      if (label) label.textContent = calc.formatMoney(total);
+      if (label) label.textContent = line.dataset.optional === '1' ? '(' + calc.formatMoney(total) + ')' : calc.formatMoney(total);
       if (!desc && !rawPrice) return;
+      if (line.dataset.optional === '1') {
+        optionBase[vat] += total;
+        optionCount++;
+        return;
+      }
       htva += total;
       base[vat] += total;
     });
@@ -43,6 +52,13 @@
     text('sum-vat21', calc.formatMoney(vat21));
     text('sum-tvac', calc.formatMoney(tvac));
     text('sum-acompte', calc.formatMoney(calc.divRound(tvac * 30, 100)));
+    const optionalTotals = document.getElementById('optional-totals');
+    if (optionalTotals) {
+      optionalTotals.hidden = optionCount === 0;
+      const optionHtva = optionBase[6] + optionBase[21];
+      text('opt-htva', calc.formatMoney(optionHtva));
+      text('opt-tvac', calc.formatMoney(optionHtva + calc.divRound(optionBase[6] * 6, 100) + calc.divRound(optionBase[21] * 21, 100)));
+    }
   }
 
   function option(value, label, selected) {
@@ -59,8 +75,7 @@
     const lines = [...host.querySelectorAll('.line')];
     const last = lines[lines.length - 1];
     if (last) {
-      const down = [...last.querySelectorAll('button')].find((button) => String(button.value).startsWith('down:'));
-      if (down) down.disabled = false;
+      last.querySelectorAll('button[value^="down:"]').forEach((button) => { button.disabled = false; });
     }
     const emptyNote = host.querySelector('p.empty');
     if (emptyNote) emptyNote.remove();
@@ -84,7 +99,7 @@
       button.type = 'submit';
       button.name = 'action';
       button.value = spec[0] + ':' + index;
-      button.className = spec[0] === 'delete' ? 'danger' : 'secondary';
+      button.className = (spec[0] === 'delete' ? 'danger' : 'secondary') + ' row-move';
       button.textContent = spec[1];
       if (spec[2]) button.disabled = true;
       bar.append(button);
@@ -125,6 +140,7 @@
     );
 
     const descriptionLabel = document.createElement('label');
+    descriptionLabel.className = 'line-description';
     descriptionLabel.append(document.createTextNode('Description'));
     const description = document.createElement('textarea');
     description.name = 'line_description';
@@ -139,8 +155,96 @@
     total.textContent = calc.formatMoney(0);
     sum.append(total);
 
+    if (workspace) {
+      article.dataset.optional = '0';
+      const flag = document.createElement('input');
+      flag.type = 'hidden';
+      flag.name = 'line_optional';
+      flag.value = '0';
+      article.append(flag);
+      const badge = document.createElement('span');
+      badge.className = 'option-badge';
+      badge.hidden = true;
+      badge.textContent = 'Option · hors total';
+      bar.insertBefore(badge, spacer);
+      const menu = document.createElement('details');
+      menu.className = 'line-options-menu';
+      const summary = document.createElement('summary');
+      summary.setAttribute('aria-label', 'Actions du poste ' + number);
+      summary.textContent = '⋯';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'secondary';
+      toggle.setAttribute('data-toggle-option', '');
+      toggle.textContent = 'Mettre en option';
+      const menuPanel = document.createElement('div');
+      menuPanel.className = 'line-options-panel';
+      menuPanel.append(toggle);
+      bar.querySelectorAll('.row-move').forEach(function (button) {
+        const linked = button.cloneNode(true);
+        linked.classList.remove('row-move');
+        if (linked.value.startsWith('delete:')) linked.textContent = 'Retirer le poste';
+        menuPanel.append(linked);
+      });
+      menu.append(summary, menuPanel);
+      bar.append(menu);
+    }
     article.append(bar, type, quarters, descriptionLabel, sum);
     host.append(article);
+  }
+
+  if (workspace) {
+    const steps = [...form.querySelectorAll('[data-quote-step]')];
+    const isNewQuote = /\/devis$/.test(form.getAttribute('action') || '');
+    function selectPane(pane) {
+      if (!steps.some((step) => step.dataset.quoteStep === pane)) return;
+      form.dataset.activePane = pane;
+      for (const step of steps) {
+        if (step.dataset.quoteStep === pane) step.setAttribute('aria-current', 'location');
+        else step.removeAttribute('aria-current');
+      }
+    }
+    const queryPane = new URLSearchParams(location.search).get('vue');
+    const lineHash = /^#(?:line-\d+|lignes)$/.test(location.hash);
+    selectPane('encoding');
+    if (!lineHash) selectPane(queryPane || (isNewQuote ? 'infos' : 'encoding'));
+    for (const step of steps) {
+      step.addEventListener('click', function (event) {
+        event.preventDefault();
+        selectPane(step.dataset.quoteStep);
+      });
+    }
+    form.addEventListener('invalid', function (event) {
+      if (desktop.matches && event.target.closest('#devis-infos')) selectPane('infos');
+    }, true);
+    form.addEventListener('click', function (event) {
+      const toggle = event.target.closest('[data-toggle-option]');
+      if (!toggle || !desktop.matches) return;
+      const line = toggle.closest('.line');
+      const flag = line.querySelector('[name=line_optional]');
+      const enabled = flag.value !== '1';
+      flag.value = enabled ? '1' : '0';
+      line.dataset.optional = flag.value;
+      line.querySelector('.option-badge').hidden = !enabled;
+      toggle.textContent = enabled ? 'Retirer de l’option' : 'Mettre en option';
+      const menu = toggle.closest('details');
+      menu.open = false;
+      menu.querySelector('summary').focus();
+      recalc();
+    });
+    document.addEventListener('click', function (event) {
+      form.querySelectorAll('.line-options-menu[open]').forEach(function (menu) {
+        if (!menu.contains(event.target)) menu.open = false;
+      });
+    });
+    form.addEventListener('keydown', function (event) {
+      const menu = event.target.closest('.line-options-menu[open]');
+      if (menu && event.key === 'Escape') {
+        event.preventDefault();
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
   }
 
   if (form) {

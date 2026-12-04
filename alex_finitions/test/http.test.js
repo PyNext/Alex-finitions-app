@@ -446,3 +446,81 @@ test('lignes vides ignorées et TVA du client', async () => {
   assert.equal(lines.filter((line) => line.line_type === 'titre').length, 0);
   assert.equal(db.getQuote(quoteId).default_vat_rate, 6);
 });
+
+test('devis desktop : options conservées et chiffrées hors total, y compris après duplication', async () => {
+  const clientId = db.listClients()[0].id;
+  const form = {
+    action: 'visualisation',
+    client_id: clientId,
+    date: '2026-12-04',
+    validity_days: 30,
+    reference: 'Option chape',
+    default_vat_rate: 21,
+    line_type: ['poste', 'texte', 'poste', 'poste'],
+    line_description: ['Peinture', 'Protection incluse', 'Chape', 'Dépose en option'],
+    line_qty: ['1', '', '2', '1'],
+    line_unit: ['forfait', '', 'm²', 'u'],
+    line_price: ['100', '', '50', '30'],
+    line_vat: ['6', '21', '21', '6'],
+    line_optional: ['0', '1', '1', '1'],
+  };
+  const saved = await request('POST', '/devis', form);
+  assert.equal(saved.status, 302);
+  assert.match(saved.location, /^\/devis\/\d+\/apercu$/);
+  const route = saved.location.replace('/apercu', '');
+  const quoteId = Number(route.split('/').pop());
+  assert.deepEqual(db.getLines(quoteId).map((line) => line.is_optional), [0, 0, 1, 1]);
+
+  const preview = await request('GET', saved.location);
+  assert.equal(preview.status, 200);
+  assert.match(preview.text, /Total du devis : 106,00\s+€ TVAC/);
+  assert.match(preview.text, /Options \(hors total\) : 152,80\s+€ TVAC/);
+  const editor = await request('GET', route);
+  assert.equal(editor.status, 200);
+  assert.match(editor.text, /Option · hors total/);
+  assert.match(editor.text, /id="sum-tvac">106,00\s+€/);
+  assert.match(editor.text, /id="sum-acompte">31,80\s+€/);
+  const pdf = await fetch(base + route + '/pdf');
+  assert.match(pdf.headers.get('content-type'), /application\/pdf/);
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+
+  const copy = await request('POST', route + '/dupliquer');
+  assert.equal(copy.status, 302);
+  const copyId = Number(copy.location.match(/\d+/)[0]);
+  assert.deepEqual(db.getLines(copyId).map((line) => line.is_optional), [0, 0, 1, 1]);
+
+  // Le client accepte la chape, mais pas la dépose optionnelle.
+  const reread = await request('POST', route, {
+    ...form, action: 'save', status: 'accepte', line_optional: ['0', '0', '0', '1'],
+  });
+  assert.equal(reread.status, 302);
+  const billed = await request('POST', route + '/facturer');
+  assert.equal(billed.status, 302);
+  const invoiceId = Number(billed.location.split('/').pop());
+  assert.deepEqual(db.getInvoiceLines(invoiceId).map((line) => line.description), ['Peinture', 'Protection incluse', 'Chape']);
+  assert.match((await request('GET', billed.location)).text, /id="sum-tvac">227,00\s+€/);
+  assert.doesNotMatch((await request('GET', billed.location)).text, /data-toggle-option/);
+});
+
+test('migration des options : un ancien devis reste intégralement inclus', () => {
+  const conn = db.openDatabase(dataDir);
+  const quote = db.listQuotes().find((quote) => db.getLines(quote.id).length > 0);
+  const before = db.getLines(quote.id).map(({ is_optional, ...line }) => line);
+  assert.ok(before.length);
+  // On restaure dans une base à part un seul devis, sans la colonne de v1.7.
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'batibot-options-legacy-'));
+  conn.exec("VACUUM INTO '" + path.join(legacyDir, 'app.db').replace(/'/g, "''") + "'");
+  const { DatabaseSync } = require('node:sqlite');
+  const legacy = new DatabaseSync(path.join(legacyDir, 'app.db'));
+  legacy.exec('ALTER TABLE quote_lines DROP COLUMN is_optional');
+  legacy.close();
+  db.closeDatabase();
+  try {
+    db.openDatabase(legacyDir);
+    assert.deepEqual(db.getLines(quote.id), before.map((line) => ({ ...line, is_optional: 0 })));
+  } finally {
+    db.closeDatabase();
+    db.openDatabase(dataDir);
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+  }
+});

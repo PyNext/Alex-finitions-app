@@ -177,6 +177,7 @@ function migrate() {
   ensureColumn('settings', 'smtp_password', "smtp_password TEXT NOT NULL DEFAULT ''");
   ensureColumn('settings', 'smtp_from_name', "smtp_from_name TEXT NOT NULL DEFAULT 'Alex Finitions'");
   ensureColumn('quotes', 'sent_at', "sent_at TEXT NOT NULL DEFAULT ''");
+  ensureColumn('quote_lines', 'is_optional', 'is_optional INTEGER NOT NULL DEFAULT 0 CHECK (is_optional IN (0, 1))');
   ensureColumn('quotes', 'sent_to', "sent_to TEXT NOT NULL DEFAULT ''");
   ensureColumn('clients', 'default_vat_rate', 'default_vat_rate INTEGER NOT NULL DEFAULT 21');
 
@@ -426,8 +427,8 @@ function replaceLines(quoteId, lines) {
   db.prepare('DELETE FROM quote_lines WHERE quote_id = ?').run(quoteId);
   const insert = db.prepare(`
     INSERT INTO quote_lines (
-      quote_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      quote_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate, is_optional
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   lines.forEach((line, index) => {
     insert.run(
@@ -439,6 +440,7 @@ function replaceLines(quoteId, lines) {
       line.unit || '',
       line.unit_price_cents || 0,
       line.vat_rate === 6 ? 6 : 21,
+      line.line_type === 'poste' && Number(line.is_optional) === 1 ? 1 : 0,
     );
   });
 }
@@ -482,7 +484,7 @@ function createInvoiceFromQuote(quoteId, date, dueDate) {
     const id = Number(result.lastInsertRowid);
     db.prepare(`
       INSERT INTO invoice_lines (invoice_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate)
-      SELECT ?, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate FROM quote_lines WHERE quote_id = ?
+      SELECT ?, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate FROM quote_lines WHERE quote_id = ? AND is_optional = 0
     `).run(id, quote.id);
     return { id };
   }, true);

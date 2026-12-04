@@ -7,5 +7,14 @@
     <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
   </div>
 </div>
+<%- include('partials/quote-steps', { preview: true }) %>
+<div class="quote-preview-layout">
+<section class="card quote-preview-summary" aria-label="Montants du devis">
+  <h2>Présentation du devis</h2>
+  <p class="hint">Modèle standard Batibot. Le PDF affiché est celui qui sera téléchargé ou joint à l’e-mail.</p>
+  <p><strong>Total du devis : <%= formatMoney(totals.tvac) %> TVAC</strong></p>
+  <% if (optionalTotals.count) { %><p>Options (hors total) : <%= formatMoney(optionalTotals.tvac) %> TVAC</p><% } %>
+</section>
 <iframe class="pdf-view" src="<%= base %>/devis/<%= quote.id %>/pdf" title="Aperçu du devis <%= quote.number %>"></iframe>
+</div>
 <%- include('partials/foot') %>

@@ -10,6 +10,7 @@ const {
   formatQtyPdf,
   lineTotalCents,
   summarize,
+  summarizeOptions,
 } = require('./format');
 
 const LEFT = 34;
@@ -126,6 +127,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
       number += 1;
       prepared.push({
         ...line,
+        description: !invoice && line.is_optional === 1 ? `Option : ${line.description || ''}` : line.description,
         number,
         total: lineTotalCents(line.quantity_milli, line.unit_price_cents),
       });
@@ -152,7 +154,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     state.y += 8;
   }
 
-  drawTotals(doc, state, summarize(lines), !invoice);
+  drawTotals(doc, state, summarize(lines), !invoice, invoice ? null : summarizeOptions(lines));
   if (invoice) {
     drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
     drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
@@ -301,7 +303,7 @@ function rowCells(row) {
     { text: row.unit || '', align: 'center' },
     { text: formatMoney(row.unit_price_cents || 0), align: 'right' },
     { text: rate, align: 'center' },
-    { text: formatMoney(row.total || 0), align: 'right' },
+    { text: row.is_optional === 1 ? `(${formatMoney(row.total || 0)})` : formatMoney(row.total || 0), align: 'right' },
   ];
 }
 
@@ -337,13 +339,14 @@ function drawCells(doc, y, widths, cells, height) {
   });
 }
 
-function drawTotals(doc, state, totals, showDeposit) {
+function drawTotals(doc, state, totals, showDeposit, options) {
   const rows = [
     ['Total HTVA', formatMoney(totals.htva), false],
     [`TVA 6 % sur ${formatMoney(totals.base6)}`, formatMoney(totals.vat6), false],
     [`TVA 21 % sur ${formatMoney(totals.base21)}`, formatMoney(totals.vat21), false],
     ['Total TVAC', formatMoney(totals.tvac), true],
   ];
+  if (options && options.count) rows.unshift(['Total des options HTVA (hors devis)', `(${formatMoney(options.htva)})`, false]);
   if (showDeposit) rows.push(['Acompte 30 %', formatMoney(totals.acompte), true]);
   const rowH = 16;
   const boxH = rows.length * rowH + 4;

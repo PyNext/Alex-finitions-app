@@ -54,3 +54,22 @@ Ouvrez **http://127.0.0.1:8085** sur l’ordinateur qui exécute la commande. La
 4. Cliquez sur « Marquer comme payée » avec une date, puis vérifiez le statut dans **Menu → Factures**.
 
 Le PDF n’est pas une facture électronique structurée. Pour une facture belge B2B qui entre dans le périmètre obligatoire, utilisez un canal conforme (p. ex. Peppol) et évitez d’émettre deux factures pour la même opération. La numérotation annuelle de Batibot ne reprend pas les compteurs d’autres logiciels.
+
+### Tester les options de devis sur ordinateur (1.7.0)
+
+Lancer la branche `options-devis-desktop` sur un ordinateur avec Node.js 22 et une base SQLite temporaire. Ne pas utiliser le dossier `/data` de l'installation Home Assistant.
+
+```sh
+git clone --branch options-devis-desktop https://github.com/PyNext/Alex-finitions-app.git
+cd Alex-finitions-app/alex_finitions
+npm ci
+npm test
+DATA_DIR="$(mktemp -d)" INGRESS_MODE=1 HOST=127.0.0.1 PORT=8085 npm start
+```
+
+1. Ouvrir `http://127.0.0.1:8085` dans un navigateur d’au moins 1 000 px de large et créer un client fictif.
+2. Dans **Nouveau devis → Informations**, choisir ce client. Dans **Encodage**, créer deux postes : peinture à 250 € HTVA et chape à 100 € HTVA, tous deux à 6 %.
+3. Sur la ligne Chape, ouvrir **⋯ → Mettre en option**. L’encodage doit afficher son montant entre parenthèses. **Totaux** doit afficher 265 € TVAC pour le devis et 106 € TVAC d’options séparément.
+4. Cliquer sur **Visualisation** pour enregistrer le devis et afficher son PDF, sans envoyer d’e-mail. Le PDF garde le poste optionnel visible, avec un total des options à part.
+5. Pour inclure une option acceptée, choisir **⋯ → Retirer de l’option**, puis enregistrer **avant** de comptabiliser le devis accepté. Un poste toujours en option ne passe pas dans le brouillon de facture.
+6. Sur téléphone, le menu d’option et les onglets ne sont pas proposés. Un devis enregistré garde ses options, même si on le modifie ensuite sur téléphone.

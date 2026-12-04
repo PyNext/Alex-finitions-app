@@ -310,7 +310,7 @@ test('interface desktop : contrôles de liste, totaux et sections de paramètres
   const response = await get('/devis?statut=envoye');
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /desktop\.css\?v=1\.6\.1/);
+  assert.match(html, /desktop\.css\?v=\d+\.\d+\.\d+" media="screen and \(min-width: 1000px\)"/);
   assert.match(html, /Menu ordinateur/);
   assert.match(html, /<summary class="btn secondary">.*Filtres/);
   assert.match(html, /name="statut" value="envoye"/);

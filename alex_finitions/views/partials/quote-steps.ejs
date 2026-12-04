@@ -1,0 +1,11 @@
+<nav class="quote-steps" aria-label="Étapes du devis">
+  <% const root = base + (quote.id ? '/devis/' + quote.id : '/devis/nouveau'); %>
+  <% [['infos', 'Informations'], ['encoding', 'Encodage'], ['totals', 'Totaux']].forEach(([key, label]) => { %>
+    <a href="<%= preview ? root + '?vue=' + key : '#devis-' + key %>" data-quote-step="<%= key %>"><%= label %></a>
+  <% }); %>
+  <% if (preview) { %>
+    <span aria-current="page">Visualisation</span>
+  <% } else { %>
+    <button type="submit" class="secondary" name="action" value="visualisation" title="Enregistre le devis et ouvre son PDF">Visualisation</button>
+  <% } %>
+</nav>

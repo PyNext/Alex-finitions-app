@@ -129,7 +129,7 @@ function summarize(lines) {
   const base = { 6: 0, 21: 0 };
   for (const line of lines) {
     const type = line.line_type || line.type;
-    if (type !== 'poste') continue;
+    if (type !== 'poste' || Number(line.is_optional) === 1) continue;
     const total = lineTotalCents(line.quantity_milli || 0, line.unit_price_cents || 0);
     const rate = Number(line.vat_rate) === 6 ? 6 : 21;
     htva += total;
@@ -148,6 +148,11 @@ function summarize(lines) {
     tvac,
     acompte,
   };
+}
+
+function summarizeOptions(lines) {
+  const options = lines.filter((line) => (line.line_type || line.type) === 'poste' && Number(line.is_optional) === 1);
+  return { ...summarize(options.map((line) => ({ ...line, is_optional: 0 }))), count: options.length };
 }
 
 function todayISO(now = new Date()) {
@@ -267,6 +272,7 @@ module.exports = {
   lineTotalCents,
   percentOf,
   summarize,
+  summarizeOptions,
   todayISO,
   isValidISODate,
   addDays,

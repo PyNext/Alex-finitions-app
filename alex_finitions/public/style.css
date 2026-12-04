@@ -581,3 +581,8 @@ body.login main {
 .invoice-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .desktop-only, .desktop-sidebar { display: none; }
+
+/* These controls are only offered in the desktop workspace. */
+.quote-steps, .line-options-menu, .totals .optional-totals, .quote-preview-summary { display: none; }
+.option-badge { color: #adc8ad; font-size: .78rem; font-weight: 650; }
+.option-badge[hidden] { display: none; }

@@ -33,6 +33,7 @@ const {
   saleFromMargin,
   statusLabel,
   summarize,
+  summarizeOptions,
   todayISO,
 } = require('./format');
 
@@ -717,7 +718,7 @@ function blankQuote() {
   };
 }
 
-function parseFormLines(body) {
+function parseFormLines(body, allowOptions = false) {
   const types = asArray(body.line_type);
   return types.map((type, index) => ({
     type: String(type || ''),
@@ -726,6 +727,7 @@ function parseFormLines(body) {
     unit: cleanText(asArray(body.line_unit)[index]),
     price: String(asArray(body.line_price)[index] ?? ''),
     vat: String(asArray(body.line_vat)[index] ?? '21'),
+    optional: allowOptions && asArray(body.line_optional)[index] === '1',
   }));
 }
 
@@ -804,6 +806,7 @@ function linesToDb(formLines) {
       unit: line.unit,
       unit_price_cents: price == null || price < 0 ? 0 : price,
       vat_rate: vat === 6 ? 6 : 21,
+      is_optional: line.optional ? 1 : 0,
     };
   }).filter(Boolean);
   return { errors, dbLines };
@@ -862,6 +865,7 @@ function formLinesFromDb(lines) {
     unit: line.unit || '',
     price: line.line_type === 'poste' ? formatFixed(line.unit_price_cents, 2) : '',
     vat: String(line.vat_rate || 21),
+    optional: line.is_optional === 1,
   }));
 }
 
@@ -899,7 +903,8 @@ function decorateLines(formLines) {
 }
 
 function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
-  const totals = summarize(linesToDb(formLines).dbLines);
+  const { dbLines } = linesToDb(formLines);
+  const totals = summarize(dbLines);
   const year = isValidISODate(quote.date) ? Number(quote.date.slice(0, 4)) : Number(todayISO().slice(0, 4));
   res.status(statusCode);
   render(req, res, 'quote-form', {
@@ -910,6 +915,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
     quote,
     lines: decorateLines(formLines),
     totals,
+    optionalTotals: summarizeOptions(dbLines),
     errors,
     clients: db.listClients(),
     articles: db.listArticles(),
@@ -959,7 +965,7 @@ function persistQuote(existingId, header, dbLines) {
 
 function handleQuotePost(req, res, existing) {
   const action = String(req.body.action || 'save');
-  const formLines = parseFormLines(req.body);
+  const formLines = parseFormLines(req.body, true);
   const { errors: headerErrors, header } = readHeader(req.body);
   const actionErrors = applyLineAction(formLines, action, req.body, header.vat);
   const { errors: lineErrors, dbLines } = linesToDb(formLines);
@@ -967,7 +973,7 @@ function handleQuotePost(req, res, existing) {
   const quote = quoteViewFromHeader(existing, header);
   if (errors.length) return renderQuotePage(req, res, quote, formLines, errors, 400);
   const id = persistQuote(existing && existing.id, header, dbLines);
-  if (action === 'pdf') return redirect(req, res, `/devis/${id}/apercu`);
+  if (action === 'pdf' || action === 'visualisation') return redirect(req, res, `/devis/${id}/apercu`);
   let hash = '';
   if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
   else if (/^(up|down|delete):/.test(action)) hash = '#lignes';
@@ -1058,7 +1064,10 @@ app.post('/devis/:id/supprimer', (req, res) => {
 app.get('/devis/:id/apercu', (req, res) => {
   const quote = db.getQuote(Number(req.params.id));
   if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
-  render(req, res, 'quote-preview', { title: `Devis ${quote.number}`, quote });
+  const lines = db.getLines(quote.id);
+  render(req, res, 'quote-preview', {
+    title: `Devis ${quote.number}`, quote, totals: summarize(lines), optionalTotals: summarizeOptions(lines),
+  });
 });
 
 app.get('/devis/:id/pdf', async (req, res, next) => {
