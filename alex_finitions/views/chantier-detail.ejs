@@ -1,0 +1,66 @@
+<%- include('partials/head') %>
+<header class="page-head">
+  <div><h1><%= p.name %></h1><p class="chantier-address"><%= p.address %></p></div>
+  <div class="actions">
+    <a class="btn secondary" href="<%= base %>/chantiers">Chantiers</a>
+    <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>">Fiche client</a>
+    <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>">Devis <%= p.quote_number %></a><% } %>
+  </div>
+</header>
+<%- include('partials/alerts') %>
+<section class="card chantier-summary" aria-labelledby="titre-synthese" data-chantier-summary="<%= base %>/chantiers/<%= p.id %>/synthese">
+  <div><h2 id="titre-synthese">Total à facturer HTVA</h2><strong class="chantier-total" data-sum="billable"><%= formatMoney(summary.billable) %></strong></div>
+  <dl>
+    <div><dt>Heures × personnes</dt><dd data-sum="hours"><%= hourFormat.format(summary.hours) %> h</dd></div>
+    <div><dt>Main-d’œuvre · <%= formatMoney(rate) %>/h</dt><dd data-sum="labor"><%= formatMoney(summary.labor) %></dd></div>
+    <div><dt>Matériaux HTVA</dt><dd data-sum="materials"><%= formatMoney(summary.materials) %></dd></div>
+    <div><dt>Marge matériaux · <%= margin %> %</dt><dd data-sum="margin"><%= formatMoney(summary.margin) %></dd></div>
+  </dl>
+  <p class="hint">Récapitulatif de suivi. Aucune facture n’est créée.</p>
+</section>
+<section class="card" id="heures">
+  <div class="page-head"><div><h2>Heures</h2><p class="hint">Heure de Bruxelles. La pause est indicative, non déduite.</p></div></div>
+  <form class="chantier-date" method="get" action="<%= base %>/chantiers/<%= p.id %>/heures">
+    <label>Jour à saisir ou corriger<input type="date" name="date" max="<%= today %>" required value="<%= today %>"></label>
+    <button type="submit" class="secondary">Ouvrir la journée</button>
+  </form>
+  <% if (!days.length) { %><p class="empty">Aucune heure enregistrée.</p><% } %>
+  <div class="stack">
+    <% for (const d of days) { %>
+    <article class="chantier-line">
+      <div>
+        <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><%= formatDate(d.day) %></strong></a>
+        <span class="hint"><%= d.provenance || 'Saisie manuelle' %></span>
+      </div>
+      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %> · <strong><%= hourFormat.format(d.seconds / 3600) %> h</strong> · <%= d.people %> pers.</p>
+      <p class="hint">Pause : <%= hourFormat.format(d.pause) %> min<% if (d.note) { %> · <%= d.note %><% } %></p>
+    </article>
+    <% } %>
+  </div>
+</section>
+<section class="card" id="depenses">
+  <div class="page-head"><h2>Dépenses</h2><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>/depenses/nouvelle">Ajouter une dépense</a></div>
+  <% if (!expenses.length) { %><p class="empty">Aucune dépense enregistrée.</p><% } %>
+  <div class="stack">
+    <% for (const e of expenses) { const vat = purchaseVat(e.net_cents); %>
+    <article class="chantier-line">
+      <div><a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>"><strong><%= e.description %></strong></a>
+      <span class="hint"><%= formatDate(e.day) %> · <%= e.supplier %> · Qté <%= formatQtyInput(e.quantity_milli) %></span></div>
+      <p><strong><%= formatMoney(e.net_cents) %> HTVA</strong> · TVA 21 % : <%= formatMoney(vat) %> · <%= formatMoney(e.net_cents + vat) %> TVAC<% if (e.kind === 'stock') { %> <span class="hint">(indicatif)</span><% } %></p>
+      <% if (e.invoice_number || e.reference || e.payment || e.source) { %><p class="hint"><%= [
+        e.invoice_number ? 'Facture ' + e.invoice_number : '', e.reference, e.payment, e.source,
+      ].filter(Boolean).join(' · ') %></p><% } %>
+    </article>
+    <% } %>
+  </div>
+</section>
+<details class="card chantier-webhook">
+  <summary>Configurer le pointage Home Assistant</summary>
+  <p>Envoie un POST JSON avec <code>zone</code>, <code>event</code> (enter / leave) et <code>at</code> (facultatif). Ajoute le chemin ci-dessous à l’adresse HTTPS directe de Batibot.</p>
+  <label>Chemin du webhook<input readonly value="/api/chantiers/<%= p.id %>/presence"></label>
+  <label>Zone<input readonly value="<%= p.zone %>"></label>
+  <label>En-tête Authorization<input readonly autocomplete="off" value="Bearer <%= token %>"></label>
+  <p class="hint">Clé privée pour ce chantier : conserve-la dans les secrets de Home Assistant. Ne partage pas de capture de cet écran ouvert.</p>
+</details>
+<script src="<%= base %>/chantier.js" defer></script>
+<%- include('partials/foot') %>

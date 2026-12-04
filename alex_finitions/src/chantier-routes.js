@@ -1,0 +1,213 @@
+'use strict';
+
+const express = require('express');
+const db = require('./db');
+const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
+const { totals, purchaseVat, dayKey, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
+
+const store = db.chantiers;
+const text = (value) => typeof value === 'string' ? value.trim() : '';
+const numId = (value) => /^\d{1,15}$/.test(value) ? Number(value) : 0;
+const decimal = (value, scale, min, max) => {
+  const clean = text(value);
+  if (!/^\d+(?:[,.]\d+)?$/.test(clean)) return null;
+  const n = parseDecimal(clean, scale);
+  return n !== null && n >= min && n <= max ? n : null;
+};
+const validDay = (value) => isValidISODate(value) && value <= dayKey();
+const hourFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 2 });
+const pauseInput = (minutes) => String(Math.round(minutes * 100) / 100);
+const clock = (ms) => timeLabel(ms).slice(0, 5);
+const root = (p) => '/chantiers/' + p.id;
+const missing = (res, label) => res.status(404).type('text').send(label + ' introuvable.');
+
+function registerWebhook(app) {
+  app.post('/api/chantiers/:id/presence',
+    express.json({ limit: '2kb' }),
+    (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const id = numId(req.params.id);
+      if (!id) return res.status(401).json({ ok: false, error: 'Clé de pointage invalide.' });
+      const bearer = /^Bearer ([a-f0-9]{64})$/.exec(req.get('Authorization') || '');
+      const { status, error, day, duplicate } = store().event(id, bearer?.[1], req.body || {});
+      return res.status(status).json(error ? { ok: false, error } : { ok: true, day, duplicate });
+    },
+    (err, req, res, next) => {
+      if (!err.status || err.status >= 500) return next(err);
+      return res.status(err.status).json({ ok: false, error: 'Corps de la requête invalide.' });
+    },
+  );
+}
+
+function registerChantierPages(app, { render, redirect }) {
+  app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
+    title: 'Chantiers', projects: store().list(), fiche: null,
+  }));
+  app.get('/clients/:id/chantiers', (req, res) => {
+    const client = db.getClient(numId(req.params.id));
+    if (!client) return missing(res, 'Client');
+    return render(req, res, 'chantiers-list', {
+      title: 'Chantiers de ' + client.name, projects: store().forClient(client.id), fiche: client,
+    });
+  });
+  const createForm = (req, res, fields, errors = []) => {
+    const clients = db.listClients();
+    const quotes = db.listQuotes().filter(q => q.client_id === fields.client);
+    return render(req, res.status(errors.length ? 400 : 200), 'chantier-new', {
+      title: 'Nouveau chantier', clients, quotes, fields, errors,
+    });
+  };
+  app.get('/chantiers/nouveau', (req, res) => {
+    const quoteId = numId(req.query.devis);
+    const quote = quoteId && db.getQuote(quoteId);
+    if (quoteId && !quote) return missing(res, 'Devis');
+    const clientId = quote ? quote.client_id : numId(req.query.client);
+    const client = clientId && db.getClient(clientId);
+    if (quote && !client) {
+      return res.status(409).type('text').send('Associe d’abord une fiche client à ce devis.');
+    }
+    const existing = quote && store().forQuote(quote.id);
+    if (existing) return redirect(req, res, root(existing));
+    return createForm(req, res, {
+      client: client?.id || 0, quote: quote?.id || null, name: client?.name || '', zone: client?.name || '',
+      address: quote?.jobsite_address || client?.jobsite_address || '',
+    });
+  });
+  app.post('/chantiers', (req, res) => {
+    const fields = {
+      client: numId(req.body.client), quote: numId(req.body.quote) || null,
+      name: text(req.body.name), zone: text(req.body.zone), address: text(req.body.address),
+    };
+    const client = db.getClient(fields.client);
+    const quote = fields.quote && db.getQuote(fields.quote);
+    const errors = [];
+    if (!client) errors.push('Sélectionne d’abord une fiche client.');
+    if (client && !text(client.jobsite_address)) errors.push('Renseigne d’abord une adresse de chantier sur la fiche client.');
+    if (fields.quote && (!quote || quote.client_id !== fields.client)) errors.push('Le devis doit appartenir à ce client.');
+    if (quote && store().forQuote(quote.id)) errors.push('Ce devis est déjà lié à un chantier.');
+    if (!fields.name || fields.name.length > 120) errors.push('Indique un nom de chantier (120 caractères maximum).');
+    if (!fields.address || fields.address.length > 500) errors.push('Indique l’adresse du chantier (500 caractères maximum).');
+    if (!fields.zone || fields.zone.length > 120) errors.push('Indique le nom de la zone Home Assistant (120 caractères maximum).');
+    else if (store().hasZone(fields.zone)) errors.push('Cette zone Home Assistant est déjà liée à un chantier.');
+    if (errors.length) return createForm(req, res, fields, errors);
+    return redirect(req, res, '/chantiers/' + store().create(fields));
+  });
+
+  function project(req, res, next) {
+    req.chantier = store().get(numId(req.params.id));
+    if (!req.chantier) return missing(res, 'Chantier');
+    return next();
+  }
+  app.get('/chantiers/:id/synthese', project, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const id = req.chantier.id;
+    const values = totals(store().days(id), store().expenses(id));
+    return res.json({
+      hours: hourFormat.format(values.hours) + ' h', labor: formatMoney(values.labor),
+      materials: formatMoney(values.materials), margin: formatMoney(values.margin), billable: formatMoney(values.billable),
+    });
+  });
+  app.get('/chantiers/:id', project, (req, res) => {
+    const p = req.chantier;
+    const days = store().days(p.id);
+    const expenses = store().expenses(p.id);
+    return render(req, res, 'chantier-detail', {
+      title: p.name, p, days, expenses, summary: totals(days, expenses),
+      today: dayKey(), token: store().token(p.id), purchaseVat, clock, hourFormat,
+      rate: RATE_CENTS, margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
+    });
+  });
+  const formDay = (req, res, key, values, revision, errors = [], status = 400) => render(req, res.status(errors.length ? status : 200), 'chantier-day', {
+    title: 'Modifier la journée', p: req.chantier, key, values, revision, errors,
+  });
+  const dayValues = (d) => ({
+    arrival: timeLabel(d.arrival), departure: timeLabel(d.departure), pause: pauseInput(d.pause),
+    people: d.edits.people ?? '', note: d.note,
+  });
+  app.get('/chantiers/:id/heures', project, (req, res) => {
+    const key = text(req.query.date) || dayKey();
+    if (!validDay(key)) return res.status(400).type('text').send('Date de travail invalide ou future.');
+    const d = store().day(req.chantier.id, key);
+    return formDay(req, res, key, dayValues(d), d.revision);
+  });
+  app.post('/chantiers/:id/heures', project, (req, res) => {
+    const p = req.chantier;
+    const key = text(req.body.day);
+    if (!validDay(key)) return res.status(400).type('text').send('Date de travail invalide ou future.');
+    const d = store().day(p.id, key);
+    if (req.body.revision !== d.revision) {
+      return formDay(req, res, key, dayValues(d), d.revision,
+        ['La journée a changé depuis son ouverture. Les valeurs à jour sont affichées ; vérifie-les avant de corriger.'], 409);
+    }
+    const values = Object.fromEntries(['arrival', 'departure', 'pause', 'people', 'note'].map(k => [k, text(req.body[k])]));
+    const arrival = readLocalTime(key, values.arrival, d.arrival);
+    const departure = readLocalTime(key, values.departure, d.departure);
+    const pause = values.pause === '' ? 0 : decimal(values.pause, 2, 0, 150000);
+    const people = values.people === '' ? null : /^\d{1,2}$/.test(values.people) ? Number(values.people) : 0;
+    const errors = [];
+    const now = Date.now();
+    if (Number.isNaN(arrival) || Number.isNaN(departure) || arrival > now || departure > now) errors.push('Heure invalide ou future.');
+    if (arrival != null && departure != null && departure < arrival) errors.push('Le départ ne peut pas précéder l’arrivée.');
+    if (pause === null) errors.push('La pause doit être comprise entre 0 et 1 500 minutes.');
+    if (people !== null && (people < 1 || people > 99)) errors.push('Indique 1 à 99 personnes, ou laisse vide pour 2.');
+    if (values.note.length > 1000) errors.push('La note est limitée à 1 000 caractères.');
+    if (errors.length) return formDay(req, res, key, values, d.revision, errors);
+    const edits = { ...d.edits };
+    if (arrival !== d.arrival) edits.arrival = arrival;
+    if (departure !== d.departure) edits.departure = departure;
+    if (pause / 100 !== Number(pauseInput(d.pause))) edits.pause = pause / 100;
+    if (people !== (d.edits.people ?? null)) edits.people = people;
+    if (values.note !== d.note) edits.note = values.note;
+    store().saveDay(p.id, key, edits);
+    return redirect(req, res, root(p) + '?ok=1#heures');
+  });
+
+  function expenseForm(req, res, fields, expense, errors = []) {
+    return render(req, res.status(errors.length ? 400 : 200), 'chantier-expense', {
+      title: expense ? 'Modifier une dépense' : 'Ajouter une dépense',
+      p: req.chantier, fields, expense, errors, today: dayKey(),
+    });
+  }
+  app.get('/chantiers/:id/depenses/nouvelle', project, (req, res) => expenseForm(req, res, {
+    day: dayKey(), quantity: '1', kind: 'facture',
+  }, null));
+  app.get('/chantiers/:id/depenses/:expense', project, (req, res) => {
+    const e = store().expense(req.chantier.id, numId(req.params.expense));
+    if (!e) return missing(res, 'Dépense');
+    return expenseForm(req, res, {
+      ...e, quantity: formatQtyInput(e.quantity_milli), invoice: e.invoice_number, net: formatFixed(e.net_cents, 2),
+    }, e);
+  });
+  function saveExpense(req, res) {
+    const p = req.chantier;
+    const e = req.params.expense ? store().expense(p.id, numId(req.params.expense)) : null;
+    if (req.params.expense && !e) return missing(res, 'Dépense');
+    const fields = Object.fromEntries(['day', 'description', 'quantity', 'supplier', 'invoice', 'reference', 'net', 'payment', 'kind', 'source']
+      .map(k => [k, text(req.body[k])]));
+    const quantity = decimal(fields.quantity, 3, 1, 1000000000);
+    const net = decimal(fields.net, 2, 0, 1000000000);
+    const errors = [];
+    if (!validDay(fields.day)) errors.push('Indique une date qui n’est pas future.');
+    if (!fields.description || fields.description.length > 500) errors.push('Indique une description (500 caractères maximum).');
+    if (quantity == null) errors.push('Indique une quantité positive.');
+    if (net == null) errors.push('Indique le montant HTVA total de cette ligne.');
+    if (!['facture', 'stock'].includes(fields.kind)) errors.push('Sélectionne Facture ou Stock.');
+    if (fields.kind === 'facture' && !fields.supplier) errors.push('Indique le fournisseur.');
+    for (const [k, label, max] of [
+      ['supplier', 'Le fournisseur', 120], ['invoice', 'Le numéro de facture', 120], ['reference', 'La référence', 120],
+      ['payment', 'Le paiement', 120], ['source', 'La source', 500],
+    ]) if (fields[k].length > max) errors.push(label + ' dépasse ' + max + ' caractères.');
+    if (errors.length) return expenseForm(req, res, fields, e, errors);
+    const stock = fields.kind === 'stock';
+    store().saveExpense(p.id, e?.id, { ...fields, quantity, net, supplier: stock ? STOCK : fields.supplier, invoice: stock ? '' : fields.invoice });
+    return redirect(req, res, root(p) + '?ok=1#depenses');
+  }
+  app.post('/chantiers/:id/depenses', project, saveExpense);
+  app.post('/chantiers/:id/depenses/:expense', project, saveExpense);
+  app.post('/chantiers/:id/depenses/:expense/supprimer', project, (req, res) => {
+    if (!store().deleteExpense(req.chantier.id, numId(req.params.expense))) return missing(res, 'Dépense');
+    return redirect(req, res, root(req.chantier) + '?ok=1#depenses');
+  });
+}
+
+module.exports = { registerWebhook, registerChantierPages };

@@ -26,6 +26,11 @@
         <button type="submit" name="action" value="pdf" class="secondary mobile-quote-pdf">PDF</button>
         <% if (quote.id) { %>
           <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
+          <% if (chantier) { %>
+            <a class="btn secondary" href="<%= base %>/chantiers/<%= chantier.id %>">Voir le chantier</a>
+          <% } else if (quote.client_id) { %>
+            <a class="btn secondary" href="<%= base %>/chantiers/nouveau?devis=<%= quote.id %>">Créer le chantier</a>
+          <% } %>
         <% } %>
         <% if (billing) { %><a class="btn secondary" href="<%= base %>/factures/<%= billing.id %>">Voir la facture<%= billing.number ? ' ' + billing.number : ' en brouillon' %></a>
         <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>

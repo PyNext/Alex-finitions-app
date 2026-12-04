@@ -1,3 +1,8 @@
+## 1.8.0
+
+- Suivi des chantiers liés à un client ou à un devis : pointage Home Assistant, heures et dépenses modifiables, synthèse HTVA.
+- Les devis, factures et données existantes sont conservés. Le suivi ne crée aucune facture.
+
 # Changements
 
 ## 1.6.1

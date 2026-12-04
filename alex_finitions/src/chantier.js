@@ -1,0 +1,220 @@
+'use strict';
+
+const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { isValidISODate } = require('./format');
+
+const ZONE = 'Europe/Brussels';
+const RATE_CENTS = 4500;
+const MARGIN = 15;
+const DEFAULT_PEOPLE = 2;
+const PURCHASE_VAT = 21;
+const STOCK = 'Stock Alexandre';
+const MINUTE = 60_000;
+const brussels = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+function localStamp(ms) { return brussels.format(ms); }
+function dayKey(ms = Date.now()) { return localStamp(ms).slice(0, 10); }
+function timeLabel(ms) { return ms == null ? '' : localStamp(ms).slice(11); }
+function zoneKey(zone) { return zone.trim().normalize('NFC').toLocaleLowerCase('fr-BE'); }
+
+function readEventTime(at, now) {
+  if (at == null || at === '') return now;
+  const canParse = typeof at === 'string'
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(at)
+    && isValidISODate(at.slice(0, 10)) && Number(at.slice(11, 13)) < 24;
+  if (!canParse && typeof at !== 'number') return null;
+  const ms = canParse ? Date.parse(at) : at;
+  if (!Number.isSafeInteger(ms) || ms < 0 || ms > now + MINUTE || dayKey(ms) > dayKey(now)) return null;
+  return ms;
+}
+
+function readLocalTime(date, time, original) {
+  if (!time) return null;
+  if (!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return NaN;
+  const full = time.length === 5 ? time + ':00' : time;
+  if (timeLabel(original) === full) return original;
+  // Brussels uses UTC+01 and UTC+02. Validate the round-trip to reject the
+  // skipped spring hour. For the repeated autumn hour, choose the first.
+  const wall = Date.parse(date + 'T' + full + 'Z');
+  for (const h of [2, 1]) {
+    const ms = wall - h * 60 * MINUTE;
+    if (localStamp(ms) === date + ' ' + full) return ms;
+  }
+  return NaN;
+}
+
+function aggregate(events) {
+  let arrival = null;
+  let departure = null;
+  let lastExit = null;
+  let pause = 0;
+  let provenance = '';
+  for (const { event, at_ms: at } of events) {
+    if (event === 'enter') {
+      if (arrival === null) {
+        arrival = at;
+        provenance = 'Home Assistant — première arrivée';
+      }
+      if (lastExit !== null) {
+        const gap = at - lastExit;
+        if (gap >= 5 * MINUTE && gap <= 720 * MINUTE) pause += gap / MINUTE;
+        lastExit = null;
+      }
+    } else {
+      if (arrival === null) arrival = at;
+      departure = at;
+      lastExit = at;
+      provenance = 'Home Assistant — dernière sortie';
+    }
+  }
+  return { arrival, departure, pause, people: null, note: '', provenance };
+}
+
+function equalToken(expected, supplied) {
+  if (typeof supplied !== 'string' || !/^[a-f0-9]{64}$/.test(supplied)) return false;
+  return timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(supplied, 'hex'));
+}
+
+function createChantierStore(sql, transaction) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS chantiers (
+      id INTEGER PRIMARY KEY,
+      client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+      quote_id INTEGER UNIQUE REFERENCES quotes(id) ON DELETE RESTRICT,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      zone TEXT NOT NULL,
+      zone_key TEXT NOT NULL UNIQUE,
+      token TEXT NOT NULL UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS idx_chantiers_client ON chantiers(client_id);
+    CREATE TABLE IF NOT EXISTS chantier_days (
+      chantier_id INTEGER NOT NULL REFERENCES chantiers(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      edits TEXT NOT NULL DEFAULT '{}',
+      PRIMARY KEY (chantier_id, day)
+    );
+    CREATE TABLE IF NOT EXISTS chantier_events (
+      chantier_id INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      at_ms INTEGER NOT NULL,
+      event TEXT NOT NULL CHECK (event IN ('enter','leave')),
+      PRIMARY KEY (chantier_id, day, at_ms, event),
+      FOREIGN KEY (chantier_id, day) REFERENCES chantier_days(chantier_id, day) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS chantier_expenses (
+      id INTEGER PRIMARY KEY,
+      chantier_id INTEGER NOT NULL REFERENCES chantiers(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      description TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      supplier TEXT NOT NULL,
+      invoice_number TEXT NOT NULL,
+      reference TEXT NOT NULL,
+      net_cents INTEGER NOT NULL CHECK (net_cents >= 0),
+      payment TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('facture','stock')),
+      source TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_chantier_expenses ON chantier_expenses(chantier_id, day);
+  `);
+
+  const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
+      c.name AS client_name, q.number AS quote_number
+    FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id`;
+  function eventsFor(id, day) {
+    return sql.prepare(`SELECT at_ms, event FROM chantier_events WHERE chantier_id = ? AND day = ?
+      ORDER BY at_ms, event`).all(id, day);
+  }
+  function dayView(row, events) {
+    const auto = aggregate(events);
+    const edits = JSON.parse(row.edits);
+    const effective = { ...auto, ...edits };
+    const durationMs = effective.arrival != null && effective.departure != null
+      ? Math.max(0, effective.departure - effective.arrival) : 0;
+    const people = effective.people ?? DEFAULT_PEOPLE;
+    const last = events.at(-1);
+    return { day: row.day, auto, edits, ...effective, people, durationMs, seconds: durationMs / 1000,
+      revision: createHash('sha256').update(JSON.stringify([row.edits, auto, events.length, last])).digest('hex') };
+  }
+  function day(id, key) {
+    const row = sql.prepare('SELECT * FROM chantier_days WHERE chantier_id = ? AND day = ?').get(id, key);
+    return dayView(row || { day: key, edits: '{}' }, eventsFor(id, key));
+  }
+  function expense(id, expenseId) {
+    return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? AND id = ?').get(id, expenseId);
+  }
+  return {
+    list: () => sql.prepare(joined + ' ORDER BY p.id DESC').all(),
+    get: (id) => sql.prepare(joined + ' WHERE p.id = ?').get(id),
+    forClient: (id) => sql.prepare(joined + ' WHERE p.client_id = ? ORDER BY p.id DESC').all(id),
+    forQuote: (id) => sql.prepare(joined + ' WHERE p.quote_id = ?').get(id),
+    hasZone: (zone) => Boolean(sql.prepare('SELECT 1 FROM chantiers WHERE zone_key = ?').get(zoneKey(zone))),
+    create(p) {
+      return Number(sql.prepare(`INSERT INTO chantiers (client_id, quote_id, name, address, zone, zone_key, token)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.client, p.quote, p.name, p.address, p.zone, zoneKey(p.zone), randomBytes(32).toString('hex')).lastInsertRowid);
+    },
+    token: (id) => sql.prepare('SELECT token FROM chantiers WHERE id = ?').get(id)?.token,
+    event(id, token, body, now = Date.now()) {
+      const row = sql.prepare('SELECT token, zone_key FROM chantiers WHERE id = ?').get(id);
+      if (!row || !equalToken(row.token, token)) return { status: 401, error: 'Clé de pointage invalide.' };
+      if (typeof body.zone !== 'string' || body.zone.length > 120 || zoneKey(body.zone) !== row.zone_key) {
+        return { status: 400, error: 'La zone ne correspond pas au chantier.' };
+      }
+      if (body.event !== 'enter' && body.event !== 'leave') return { status: 400, error: 'Utilise enter ou leave.' };
+      const at = readEventTime(body.at, now);
+      if (at == null) return { status: 400, error: 'Heure invalide ou future. Utilise ISO 8601 avec fuseau.' };
+      const key = dayKey(at);
+      return transaction(() => {
+        sql.prepare('INSERT OR IGNORE INTO chantier_days (chantier_id, day) VALUES (?, ?)').run(id, key);
+        const { changes } = sql.prepare('INSERT OR IGNORE INTO chantier_events VALUES (?, ?, ?, ?)').run(id, key, at, body.event);
+        return { status: 200, day: key, duplicate: changes === 0 };
+      }, true);
+    },
+    day,
+    days(id) {
+      const grouped = new Map();
+      for (const e of sql.prepare(`SELECT day, at_ms, event FROM chantier_events WHERE chantier_id = ?
+        ORDER BY day, at_ms, event`).all(id)) {
+        if (!grouped.has(e.day)) grouped.set(e.day, []);
+        grouped.get(e.day).push(e);
+      }
+      return sql.prepare('SELECT * FROM chantier_days WHERE chantier_id = ? ORDER BY day DESC').all(id)
+        .map(row => dayView(row, grouped.get(row.day) || []));
+    },
+    saveDay(id, key, edits) {
+      sql.prepare(`INSERT INTO chantier_days VALUES (?, ?, ?)
+        ON CONFLICT(chantier_id, day) DO UPDATE SET edits = excluded.edits`).run(id, key, JSON.stringify(edits));
+    },
+    expense,
+    expenses(id) {
+      return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? ORDER BY day DESC, id DESC').all(id);
+    },
+    saveExpense(id, expenseId, e) {
+      const fields = [e.day, e.description, e.quantity, e.supplier, e.invoice, e.reference, e.net, e.payment, e.kind, e.source];
+      if (expenseId) return sql.prepare(`UPDATE chantier_expenses SET day = ?, description = ?, quantity_milli = ?,
+        supplier = ?, invoice_number = ?, reference = ?, net_cents = ?, payment = ?, kind = ?, source = ?
+        WHERE chantier_id = ? AND id = ?`).run(...fields, id, expenseId).changes;
+      return sql.prepare(`INSERT INTO chantier_expenses (day, description, quantity_milli, supplier, invoice_number,
+        reference, net_cents, payment, kind, source, chantier_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...fields, id).changes;
+    },
+    deleteExpense: (id, expenseId) => sql.prepare('DELETE FROM chantier_expenses WHERE chantier_id = ? AND id = ?').run(id, expenseId).changes,
+  };
+}
+
+function totals(days, expenses) {
+  const billableMs = days.reduce((sum, d) => sum + d.durationMs * d.people, 0);
+  const hours = billableMs / 3600000;
+  const labor = Math.round(billableMs / (3600000 / RATE_CENTS));
+  const materials = expenses.reduce((sum, e) => sum + e.net_cents, 0);
+  const margin = Math.round(materials * MARGIN / 100);
+  return { hours, labor, materials, margin, billable: labor + materials + margin };
+}
+function purchaseVat(net) { return Math.round(net * PURCHASE_VAT / 100); }
+
+module.exports = {
+  createChantierStore, totals, purchaseVat, dayKey, timeLabel, readLocalTime, aggregate,
+  RATE_CENTS, MARGIN, DEFAULT_PEOPLE, PURCHASE_VAT, STOCK,
+};

@@ -19,7 +19,7 @@ Home Assistant construit l’image localement à partir du `Dockerfile` de l’a
 
 Augmentez `version` dans `alex_finitions/config.yaml`, puis poussez sur `main`. Dans la boutique, mettez à jour l’application.
 
-La version actuelle est **1.5.0** (`slug: alex_finitions`).
+La version de cette branche est **1.8.0** (`slug: alex_finitions`).
 
 ## Accès direct
 
@@ -119,3 +119,90 @@ En 1.7.5, le lettrage Batibot de l’écran d’accueil iOS est réutilisé dans
 l’en-tête, la connexion et l’animation. Montserrat reste la police de
 l’interface mobile. Le profil de l’accueil laisse un peu plus d’espace
 sous la barre d’état du téléphone.
+
+## Suivi des chantiers (1.8.0, branche `suivi-chantiers`)
+
+### Tester avec une base isolée
+
+```sh
+git clone --branch suivi-chantiers --single-branch https://github.com/PyNext/Alex-finitions-app.git batibot-chantier-test
+cd batibot-chantier-test/alex_finitions
+npm ci
+npm test
+DATA_DIR="$(mktemp -d)" INGRESS_MODE=1 HOST=127.0.0.1 PORT=8085 npm start
+```
+
+1. Sur `http://127.0.0.1:8085`, crée un client fictif avec une adresse de chantier. Ouvre **Menu → Chantiers** (sur ordinateur : barre latérale), puis **Nouveau chantier**. Choisis cette fiche. Tu peux sélectionner l’un de ses devis ou laisser **Sans devis**. Tu peux aussi partir du devis enregistré ou de la fiche du client.
+2. Sur le chantier, déplie **Configurer le pointage Home Assistant**. Copie son chemin et son en-tête Authorization. Dans un terminal, avec un chantier fictif seulement, envoie des événements datés en remplaçant le chemin et la clé. Cet exemple fait une journée de 8 h avec 30 min de pause :
+
+   ```sh
+   URL='http://127.0.0.1:8085/api/chantiers/1/presence'
+   read -rs -p 'Coller l’en-tête complet (Bearer …) : ' AUTH; printf '\n'
+   for point in 'enter 08:00' 'leave 12:00' 'enter 12:30' 'leave 16:00'; do
+     event=${point% *}
+     hour=${point#* }
+     curl --fail-with-body -sS -X POST "$URL" \
+       -H "Authorization: $AUTH" -H 'Content-Type: application/json' \
+       -d "{\"zone\":\"Chantier test\",\"event\":\"$event\",\"at\":\"2025-11-18T$hour:00+01:00\"}"
+     printf '\n'
+   done
+   unset AUTH
+   ```
+
+   Utilise le nom de zone choisi à la création. Résultat : une seule ligne au 18/11/2025, 08:00–16:00, pause 30 min, 2 personnes et 720 € HTVA de main-d’œuvre. Recharge la fiche pour voir les nouvelles lignes d’heures ; le récapitulatif lui s’actualise automatiquement toutes les 15 secondes sur la fiche ouverte. Renvoyer le même événement avec le même `at` ne le compte pas deux fois.
+3. Ouvre la date dans **Heures** et mets 3 personnes, une note et 45 min de pause. La main-d’œuvre devient 1 080 € HTVA : la pause ne réduit pas les heures. Un pointage ultérieur continue à alimenter les champs horaires non corrigés.
+4. Ajoute une dépense **Stock Alexandre**, quantité 2, montant HTVA de la ligne 100 €, avec une source de prix de test. Vérifie le fournisseur automatique, la TVA indicative de 21 €, la marge de 15 € et le total HTVA de 1 195 €. Pour un achat avec facture, saisis le fournisseur, le n° de facture et les autres références disponibles.
+5. Le chantier ne crée ni facture ni numéro de facture. L’import du Google Sheet et la recherche automatique des prix ne font pas partie de cette version. Pour le stock, reporte le prix HTVA choisi dans le haut de la fourchette et note la source.
+
+### Brancher Home Assistant après le test
+
+Garde l’automatisation Google Sheets tant que les pointages Batibot n’ont pas été vérifiés. Utilise l’adresse **HTTPS directe déjà configurée** pour Batibot (pas l’URL Ingress de la barre latérale), et le chemin affiché sur le chantier. Rien à ouvrir de plus sur le routeur. Vérifie que le Raspberry Pi peut joindre cette adresse et que le certificat est valide ; ne désactive pas la vérification TLS.
+
+Dans `secrets.yaml`, garde l’URL et la clé hors du code de l’automatisation :
+
+```yaml
+batibot_chantier_url: "https://ADRESSE-DE-BATIBOT:8443/api/chantiers/1/presence"
+batibot_chantier_auth: "Bearer COLLER-LA-CLE-AFFICHEE"
+```
+
+Dans la section `rest_command:` de `configuration.yaml` (fusionne avec la section existante, s’il y en a une) :
+
+```yaml
+rest_command:
+  batibot_pointage_chantier:
+    url: !secret batibot_chantier_url
+    method: POST
+    headers:
+      authorization: !secret batibot_chantier_auth
+    content_type: "application/json"
+    verify_ssl: true
+    payload: "{{ {'zone': zone, 'event': event, 'at': at} | to_json }}"
+```
+
+Recharge les commandes REST ou redémarre Home Assistant après validation de la configuration. Dans l’éditeur YAML d’une nouvelle automatisation, remplace `person.pynext` et `zone.chantier_test` par tes entités, et le nom de zone dans `data` par celui saisi dans Batibot :
+
+```yaml
+alias: "Batibot - Pointage chantier test"
+triggers:
+  - trigger: zone
+    entity_id: person.pynext
+    zone: zone.chantier_test
+    event: enter
+    id: enter
+  - trigger: zone
+    entity_id: person.pynext
+    zone: zone.chantier_test
+    event: leave
+    id: leave
+actions:
+  - action: rest_command.batibot_pointage_chantier
+    data:
+      zone: "Chantier test"
+      event: "{{ trigger.id }}"
+      at: "{{ trigger.to_state.last_updated.isoformat() }}"
+mode: queued
+```
+
+Un chantier de plus : duplique la commande REST, ses deux secrets et l’automatisation, avec un nom de commande distinct et la nouvelle zone. `at` peut être omis (heure de réception), mais garde-le pour pouvoir renvoyer **le même** horodatage après un échec. La clé ne donne accès qu’au pointage du chantier associé. L’envoi n’inclut ni coordonnées GPS ni identifiant du téléphone. Un événement ne complète que sa journée à Bruxelles. S’il n’y a pas d’arrivée ce jour-là, une sortie seule initialise arrivée et départ à la même heure ; corrige la journée manuellement si nécessaire.
+
+Références : [RESTful Command](https://www.home-assistant.io/integrations/rest_command/) et [déclencheur Zone](https://www.home-assistant.io/docs/automation/trigger/#zone-trigger).

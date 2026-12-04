@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1><%= title %></h1>
+  <div class="actions">
+    <% if (fiche) { %><a class="btn secondary" href="<%= base %>/clients/<%= fiche.id %>">Fiche client</a><% } %>
+    <a class="btn" href="<%= base %>/chantiers/nouveau<%= fiche ? '?client=' + fiche.id : '' %>">Nouveau chantier</a>
+  </div>
+</div>
+<% if (!projects.length) { %><p class="empty">Aucun chantier pour le moment.</p><% } %>
+<div class="stack">
+  <% for (const p of projects) { %>
+  <a class="card chantier-list-row" href="<%= base %>/chantiers/<%= p.id %>">
+    <strong><%= p.name %></strong>
+    <span><%= p.client_name %> · <%= p.quote_number ? 'Devis ' + p.quote_number : 'Sans devis' %></span>
+    <span><%= p.address %></span>
+  </a>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

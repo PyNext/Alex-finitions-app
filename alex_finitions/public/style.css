@@ -928,3 +928,20 @@ body.login main {
   .batibot-home main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
   .mobile-home .page-blueprint { mask-image: linear-gradient(transparent, black 32%, transparent 98%); }
 }
+
+/* Suivi des chantiers */
+.chantier-address { white-space: pre-line; }
+.chantier-list-row { display: grid; gap: 5px; text-decoration: none; overflow-wrap: anywhere; }
+.chantier-list-row > span { color: var(--muted, #555); }
+.chantier-summary { background: #edf0e3; }
+.chantier-summary h2 { margin: 0 0 6px; }
+.chantier-total { font-size: clamp(1.55rem, 3vw, 2rem); }
+.chantier-summary dl { margin: 12px 0; }
+.chantier-summary dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.chantier-summary dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.chantier-date { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
+.chantier-line { border-top: 1px solid #dfe1d7; padding-top: 10px; overflow-wrap: anywhere; }
+.chantier-line > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.chantier-line p { margin: 4px 0 0; }
+.chantier-webhook summary { font-weight: 700; cursor: pointer; }
+.chantier-webhook label { margin-top: 10px; }

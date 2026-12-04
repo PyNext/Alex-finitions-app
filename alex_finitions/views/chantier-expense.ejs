@@ -1,0 +1,31 @@
+<%- include('partials/head') %>
+<div class="page-head"><div><h1><%= title %></h1><p><%= p.name %></p></div><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>#depenses">Retour</a></div>
+<%- include('partials/alerts') %>
+<form method="post" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack">
+  <div class="grid-2">
+    <label>Date<input type="date" name="day" max="<%= today %>" value="<%= fields.day %>" required></label>
+    <label>Origine<select name="kind">
+      <option value="facture" <%= fields.kind === 'facture' ? 'selected' : '' %>>Facture d’achat</option>
+      <option value="stock" <%= fields.kind === 'stock' ? 'selected' : '' %>>Stock Alexandre</option>
+    </select></label>
+  </div>
+  <label>Description<input name="description" value="<%= fields.description || '' %>" maxlength="500" required></label>
+  <div class="grid-2">
+    <label>Quantité<input inputmode="decimal" name="quantity" value="<%= fields.quantity %>" required></label>
+    <label>Montant HTVA de la ligne (€)<input inputmode="decimal" name="net" value="<%= fields.net || '' %>" required><small>Quantité comprise. La TVA à 21 % et le TVAC sont calculés.</small></label>
+  </div>
+  <div class="grid-2">
+    <label>Fournisseur<input name="supplier" value="<%= fields.supplier || '' %>" maxlength="120"><small>Rempli automatiquement pour le stock.</small></label>
+    <label>N° de facture<input name="invoice" value="<%= fields.invoice || '' %>" maxlength="120"></label>
+    <label>Référence<input name="reference" value="<%= fields.reference || '' %>" maxlength="120"></label>
+    <label>Paiement<input name="payment" value="<%= fields.payment || '' %>" maxlength="120"></label>
+  </div>
+  <label>Source ou note<input name="source" value="<%= fields.source || '' %>" maxlength="500"><small>Pour le stock, reporte un prix HTVA dans le haut de la fourchette trouvée en ligne et note le lien du produit.</small></label>
+  <button type="submit">Enregistrer</button>
+</form>
+<% if (expense) { %>
+<form method="post" action="<%= base %>/chantiers/<%= p.id %>/depenses/<%= expense.id %>/supprimer" onsubmit="return confirm('Supprimer cette dépense ?');">
+  <button type="submit" class="danger">Supprimer la dépense</button>
+</form>
+<% } %>
+<%- include('partials/foot') %>

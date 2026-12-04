@@ -1,0 +1,201 @@
+'use strict';
+
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'batibot-chantier-'));
+process.env.DATA_DIR = temp;
+process.env.INGRESS_MODE = '1';
+const { app, directHandler } = require('../src/server');
+const db = require('../src/db');
+const { aggregate, readLocalTime, dayKey, totals } = require('../src/chantier');
+const basePath = '/api/hassio_ingress/batibot_chantier123';
+let ingress, direct, origin, api;
+const day = '2025-11-18';
+const toMs = (s) => Date.parse(s);
+const time = (hhmm) => day + 'T' + hhmm + ':00+01:00';
+
+test.before(async () => {
+  ingress = http.createServer(app);
+  direct = http.createServer(directHandler);
+  await Promise.all([ingress, direct].map(server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve))));
+  origin = 'http://127.0.0.1:' + ingress.address().port;
+  api = 'http://127.0.0.1:' + direct.address().port;
+});
+test.after(async () => {
+  await Promise.all([ingress, direct].map(server => new Promise(resolve => server.close(resolve))));
+  db.closeDatabase();
+  fs.rmSync(temp, { recursive: true, force: true });
+});
+
+function page(url, form) {
+  return fetch(origin + basePath + url, {
+    redirect: 'manual',
+    method: form ? 'POST' : 'GET',
+    headers: { 'x-ingress-path': basePath },
+    body: form ? new URLSearchParams(form) : undefined,
+  });
+}
+function event(id, token, zone, event, at) {
+  return fetch(api + '/api/chantiers/' + id + '/presence', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify({ zone, event, at }),
+  });
+}
+function project(client, extra = {}) {
+  return { client, name: 'Cuisine test', zone: 'Zone Démo', address: 'Rue du Test 1', ...extra };
+}
+function fictitiousClient(name, address = 'Rue du Test 1') {
+  return db.createClient({ name, jobsite_address: address, default_vat_rate: 21 });
+}
+function fixtureQuote(client, number) {
+  return db.insertQuote({ client_id: client, client_name: 'Fictif', number, date: day, status: 'brouillon',
+    validity_days: 30, default_vat_rate: 21, created_at: time('07:00'), updated_at: time('07:00') });
+}
+
+test('chantier : fiche et adresse obligatoires, association à un devis du même client, ou sans devis', async () => {
+  const absent = await page('/chantiers', project(''));
+  assert.equal(absent.status, 400);
+  const noAddress = fictitiousClient('Sans adresse', '');
+  const invalid = await page('/chantiers', project(noAddress));
+  assert.equal(invalid.status, 400);
+  assert.match(await invalid.text(), /Renseigne/);
+  const guided = await page('/clients', { name: 'Nouveau fictif', jobsite_address: 'Rue Projet 3', default_vat_rate: 21, retour: '/chantiers/nouveau' });
+  assert.match(guided.headers.get('location'), /\/chantiers\/nouveau\?client=\d+$/);
+  const client = fictitiousClient('Client du devis');
+  const other = fictitiousClient('Autre client');
+  const quote = fixtureQuote(client, '2025-901');
+  const draft = await page('/chantiers/nouveau?devis=' + quote);
+  assert.equal(draft.status, 200);
+  assert.match(await draft.text(), /2025-901/);
+  assert.equal((await page('/chantiers', project(other, { quote }))).status, 400);
+  const created = await page('/chantiers', project(client, { quote }));
+  assert.equal(created.status, 302);
+  assert.equal((await page('/chantiers/nouveau?devis=' + quote)).headers.get('location'), created.headers.get('location'));
+  assert.match(await (await page('/clients/' + client + '/chantiers')).text(), /2025-901/);
+  assert.match(await (await page('/devis/' + quote)).text(), /Voir le chantier/);
+  assert.equal((await page('/clients/' + client + '/supprimer', {})).status, 409);
+  assert.equal((await page('/devis/' + quote + '/supprimer', {})).status, 409);
+  assert.equal((await page('/chantiers', project(client, { zone: 'zone démo' }))).status, 400);
+  assert.equal((await page('/chantiers', project(client, { zone: 'Autre chantier' }))).status, 302);
+  assert.match(await (await page('/chantiers')).text(), /Sans devis/);
+});
+
+test('webhook direct : clé par chantier, zone contrôlée, pas de dates futures, heures Bruxelles, appels inversés et doublons', async () => {
+  const id = db.chantiers().create(project(fictitiousClient('Pointage fictif'), { zone: 'Pointage', quote: null }));
+  const token = db.chantiers().token(id);
+  assert.equal((await fetch(api + '/chantiers/' + id, { redirect: 'manual' })).status, 302);
+  assert.equal((await event(id, null, 'Pointage', 'enter', time('08:00'))).status, 401);
+  assert.equal((await event(id, '0'.repeat(64), 'Pointage', 'enter', time('08:00'))).status, 401);
+  assert.equal((await event(id, token, 'Autre', 'enter', time('08:00'))).status, 400);
+  assert.equal((await event(id, token, 'Pointage', 'wrong', time('08:00'))).status, 400);
+  assert.equal((await event(id, token, 'Pointage', 'enter', '2099-01-01T10:00:00Z')).status, 400);
+  assert.equal((await event(id, token, 'Pointage', 'enter', day + 'T08:00:00')).status, 400);
+  assert.equal((await event(id, token, 'Pointage', 'enter', '2025-02-29T08:00:00Z')).status, 400);
+  assert.equal(db.chantiers().days(id).length, 0);
+  // Sortie reçue avant l'arrivée.
+  assert.equal((await event(id, token, 'Pointage', 'leave', time('12:00'))).status, 200);
+  let d = db.chantiers().day(id, day);
+  assert.equal(d.arrival, d.departure);
+  const samples = [['enter', '08:00'], ['leave', '16:00'], ['enter', '12:30'], ['leave', '10:00'], ['enter', '10:04']];
+  const results = await Promise.all(samples.map(([kind, at]) => event(id, token, 'pointage', kind, time(at))));
+  assert.ok(results.every(r => r.status === 200));
+  const duplicate = await (await event(id, token, 'Pointage', 'enter', time('12:30'))).json();
+  assert.equal(duplicate.duplicate, true);
+  d = db.chantiers().day(id, day);
+  assert.equal(d.arrival, toMs(time('08:00')));
+  assert.equal(d.departure, toMs(time('16:00')));
+  assert.equal(d.seconds, 8 * 3600);
+  assert.equal(d.pause, 30);
+  assert.equal(d.people, 2);
+  assert.equal(db.chantiers().days(id).length, 1);
+  const localMidnight = await (await event(id, token, 'Pointage', 'enter', '2025-11-18T23:10:00Z')).json();
+  assert.equal(localMidnight.day, '2025-11-19');
+  assert.equal(db.chantiers().day(id, '2025-11-19').provenance, 'Home Assistant — première arrivée');
+  const noTime = await (await event(id, token, 'Pointage', 'enter')).json();
+  assert.equal(noTime.day, dayKey());
+});
+
+test('pause : bornes inclusives et sortie consommée une seule fois ; passage à l’heure d’été de Bruxelles', () => {
+  const rows = [
+    { event: 'leave', at_ms: 0 },
+    { event: 'enter', at_ms: 5 * 60000 },
+    { event: 'enter', at_ms: 7 * 60000 },
+    { event: 'leave', at_ms: 10 * 60000 },
+    { event: 'enter', at_ms: (720 + 10) * 60000 },
+    { event: 'leave', at_ms: 740 * 60000 },
+    { event: 'enter', at_ms: (740 + 721) * 60000 },
+  ];
+  assert.equal(aggregate(rows).pause, 725);
+  assert.ok(Number.isNaN(readLocalTime('2025-03-30', '02:30')));
+  assert.equal(readLocalTime('2025-10-26', '02:30'), toMs('2025-10-26T00:30:00Z'));
+  assert.equal(readLocalTime('2025-10-26', '02:30', toMs('2025-10-26T01:30:00Z')), toMs('2025-10-26T01:30:00Z'));
+});
+
+test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucune facture', async () => {
+  const client = fictitiousClient('Synthèse fictive');
+  const id = db.chantiers().create(project(client, { zone: 'Synthèse', quote: null }));
+  const S = db.chantiers();
+  const token = S.token(id);
+  await event(id, token, 'Synthèse', 'enter', time('08:00'));
+  await event(id, token, 'Synthèse', 'leave', time('15:00'));
+  const detail = await page('/chantiers/' + id);
+  assert.match(await detail.text(), /Total à facturer HTVA/);
+  const form = await page('/chantiers/' + id + '/heures?date=' + day);
+  assert.match(await form.text(), /15:00:00/);
+  const firstRevision = S.day(id, day).revision;
+  await event(id, token, 'Synthèse', 'leave', time('16:00'));
+  const edits = { day, revision: firstRevision, arrival: '08:00', departure: '16:00', pause: '45', people: '3', note: 'Pause vérifiée' };
+  const stale = await page('/chantiers/' + id + '/heures', edits);
+  assert.equal(stale.status, 409);
+  edits.revision = S.day(id, day).revision;
+  assert.equal((await page('/chantiers/' + id + '/heures', edits)).status, 302);
+  await event(id, token, 'Synthèse', 'enter', time('16:30'));
+  assert.equal(S.day(id, day).pause, 45);
+  assert.equal(S.day(id, day).people, 3);
+  assert.equal(S.day(id, day).note, 'Pause vérifiée');
+  assert.equal((await page('/chantiers/' + id + '/heures', { ...edits, day: '2099-01-01' })).status, 400);
+  assert.equal((await page('/chantiers/' + id + '/depenses/nouvelle')).status, 200);
+  const expense = { day, description: 'Vis', quantity: '2', kind: 'stock', net: '100,00', source: 'Test catalogue' };
+  assert.equal((await page('/chantiers/' + id + '/depenses', expense)).status, 302);
+  const e = S.expenses(id)[0];
+  assert.equal(e.supplier, 'Stock Alexandre');
+  assert.equal(e.quantity_milli, 2000);
+  assert.equal(e.net_cents, 10000);
+  assert.match(await (await page('/chantiers/' + id)).text(), /121,00/);
+  assert.deepEqual(totals(S.days(id), S.expenses(id)), {
+    hours: 24, labor: 108000, materials: 10000, margin: 1500, billable: 119500,
+  });
+  assert.match((await (await page('/chantiers/' + id + '/synthese')).json()).billable, /^1\s195,00/);
+  assert.equal(db.listInvoices().length, 0);
+  assert.equal((await page('/chantiers/' + id + '/depenses/' + e.id, { ...expense, net: '80' })).status, 302);
+  const other = db.chantiers().create(project(client, { zone: 'Dépense distincte', quote: null }));
+  assert.equal((await page('/chantiers/' + other + '/depenses/' + e.id + '/supprimer', {})).status, 404);
+  assert.equal((await page('/chantiers/' + id + '/depenses/' + e.id + '/supprimer', {})).status, 302);
+  assert.equal(S.expenses(id).length, 0);
+});
+
+test('migration additive et réexécutable avec un client et un devis historiques', () => {
+  const client = fictitiousClient('Ancien client');
+  const quote = fixtureQuote(client, '2025-902');
+  const paths = path.join(temp, 'migration');
+  fs.mkdirSync(paths);
+  const active = path.join(temp, 'app.db');
+  const clone = path.join(paths, 'app.db');
+  fs.copyFileSync(active, clone);
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(clone);
+  old.exec('DROP TABLE chantier_expenses; DROP TABLE chantier_events; DROP TABLE chantier_days; DROP TABLE chantiers;');
+  old.close();
+  db.openDatabase(paths);
+  assert.equal(db.getClient(client).name, 'Ancien client');
+  assert.equal(db.getQuote(quote).number, '2025-902');
+  assert.equal(db.chantiers().list().length, 0);
+  const projectId = db.chantiers().create(project(client, { zone: 'Migration', quote }));
+  db.openDatabase(paths);
+  assert.equal(db.chantiers().get(projectId).quote_id, quote);
+});

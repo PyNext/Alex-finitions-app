@@ -7,6 +7,7 @@ const path = require('path');
 const express = require('express');
 const multer = require('multer');
 const db = require('./db');
+const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { renderPdf } = require('./pdf');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
@@ -76,6 +77,7 @@ app.use((req, res, next) => {
   }
   next();
 });
+registerWebhook(app);
 app.use(express.static(publicDir, { index: false }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
@@ -269,6 +271,7 @@ function currentLogoPath() {
 function navFor(req) {
   if (req.path === '/devis/nouveau') return 'nouveau';
   if (req.path === '/') return 'accueil';
+  if (req.path.startsWith('/chantiers') || /^\/clients\/\d+\/chantiers$/.test(req.path)) return 'chantiers';
   if (req.path.startsWith('/devis')) return 'devis';
   if (req.path.startsWith('/factures')) return 'factures';
   if (req.path.startsWith('/clients')) return 'clients';
@@ -313,6 +316,8 @@ app.use((req, res, next) => {
   if (req.method === 'GET') return redirect(req, res, '/login');
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
+
+registerChantierPages(app, { render, redirect });
 
 app.get('/logo', (req, res) => {
   const file = currentLogoPath();
@@ -572,10 +577,11 @@ app.post('/clients', (req, res) => {
   const quoteId = /^\/devis\/(\d+)$/.exec(retour);
   if (quoteId) {
     const quote = db.getQuote(Number(quoteId[1]));
-    if (quote && created) applyClientToQuote(quote, created);
+    if (quote && created && !db.chantiers().forQuote(quote.id)) applyClientToQuote(quote, created);
     return redirect(req, res, quote ? `/devis/${quote.id}` : `/devis/nouveau?client=${id}`);
   }
   if (retour === '/devis/nouveau') return redirect(req, res, `/devis/nouveau?client=${id}`);
+  if (retour === '/chantiers/nouveau') return redirect(req, res, `/chantiers/nouveau?client=${id}`);
   if (retour) return redirect(req, res, retour);
   redirect(req, res, '/clients');
 });
@@ -603,7 +609,9 @@ app.post('/clients/:id', (req, res) => {
 });
 
 app.post('/clients/:id/supprimer', (req, res) => {
-  db.deleteClient(Number(req.params.id));
+  const id = Number(req.params.id);
+  if (db.chantiers().forClient(id).length) return res.status(409).type('text').send('Ce client est lié à un chantier et ne peut pas être supprimé.');
+  db.deleteClient(id);
   redirect(req, res, '/clients');
 });
 
@@ -943,6 +951,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   render(req, res, 'quote-form', {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
     invoice: null,
+    chantier: statusCode === 200 && quote.id ? db.chantiers().forQuote(quote.id) : null,
     billing: statusCode === 200 && quote.id ? db.invoiceForQuote(quote.id) : null,
     canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte',
     quote,
@@ -1004,6 +1013,8 @@ function handleQuotePost(req, res, existing) {
   const { errors: lineErrors, dbLines } = linesToDb(formLines);
   const errors = [...headerErrors, ...actionErrors, ...lineErrors];
   const quote = quoteViewFromHeader(existing, header);
+  const chantier = existing && db.chantiers().forQuote(existing.id);
+  if (chantier && Number(header.client?.id) !== chantier.client_id) errors.push('Ce devis est lié à un chantier : son client ne peut pas être changé.');
   if (errors.length) return renderQuotePage(req, res, quote, formLines, errors, 400);
   const id = persistQuote(existing && existing.id, header, dbLines);
   if (action === 'pdf' || action === 'visualisation') return redirect(req, res, `/devis/${id}/apercu`);
@@ -1090,6 +1101,7 @@ app.post('/devis/:id/supprimer', (req, res) => {
   if (db.invoiceForQuote(id)) {
     return res.status(409).type('text/plain').send('Ce devis est lié à une facture et ne peut pas être supprimé.');
   }
+  if (db.chantiers().forQuote(id)) return res.status(409).type('text').send('Ce devis est lié à un chantier et ne peut pas être supprimé.');
   db.deleteQuote(id);
   redirect(req, res, '/devis');
 });

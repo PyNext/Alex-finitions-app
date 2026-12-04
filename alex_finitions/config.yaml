@@ -1,7 +1,7 @@
 name: Batibot
-version: "1.7.5"
+version: "1.8.0"
 slug: alex_finitions
-description: Devis et factures pour Alex Finitions SRL
+description: Devis, factures et chantiers pour Alex Finitions SRL
 arch:
   - aarch64
   - amd64

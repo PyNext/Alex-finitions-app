@@ -1,7 +1,10 @@
 <%- include('partials/head') %>
 <div class="page-head">
   <h1><%= fiche.id ? fiche.name : 'Nouveau client' %></h1>
-  <a class="btn secondary" href="<%= base %>/clients">Liste</a>
+  <div class="actions">
+    <% if (fiche.id) { %><a class="btn secondary" href="<%= base %>/clients/<%= fiche.id %>/chantiers">Chantiers</a><% } %>
+    <a class="btn secondary" href="<%= base %>/clients">Liste</a>
+  </div>
 </div>
 <%- include('partials/alerts') %>
 <form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack">

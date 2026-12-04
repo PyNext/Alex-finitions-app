@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Nouveau chantier</h1><a class="btn secondary" href="<%= base %>/chantiers">Liste</a></div>
+<%- include('partials/alerts') %>
+<% if (clients.length) { %>
+<form method="get" action="<%= base %>/chantiers/nouveau" class="card stack">
+  <label>Fiche client
+    <select name="client" required>
+      <option value="">Choisir un client</option>
+      <% for (const c of clients) { %><option value="<%= c.id %>" <%= c.id === fields.client ? 'selected' : '' %>><%= c.name %></option><% } %>
+    </select>
+  </label>
+  <div class="actions"><button type="submit" class="secondary"><%= fields.client ? 'Changer ou recharger le client' : 'Continuer' %></button>
+    <a href="<%= base %>/clients/nouveau?retour=/chantiers/nouveau">Créer une fiche client</a></div>
+</form>
+<% } else { %>
+<p>Crée d’abord la fiche client et indique l’adresse du chantier.</p>
+<a class="btn" href="<%= base %>/clients/nouveau?retour=/chantiers/nouveau">Créer une fiche client</a>
+<% } %>
+<% if (fields.client && clients.some(c => c.id === fields.client)) { const client = clients.find(c => c.id === fields.client); %>
+  <% if (!client.jobsite_address.trim()) { %>
+  <p class="card">Renseigne l’adresse du chantier sur la <a href="<%= base %>/clients/<%= client.id %>">fiche de <%= client.name %></a> avant de continuer.</p>
+  <% } else { %>
+  <form method="post" action="<%= base %>/chantiers" class="card stack">
+    <input type="hidden" name="client" value="<%= client.id %>">
+    <label>Nom du chantier<input name="name" maxlength="120" required value="<%= fields.name %>"></label>
+    <label>Adresse du chantier<textarea name="address" maxlength="500" required rows="2"><%= fields.address %></textarea></label>
+    <label>Devis <span class="hint">facultatif</span>
+      <select name="quote">
+        <option value="">Sans devis · suivi direct du client</option>
+        <% for (const q of quotes) { %><option value="<%= q.id %>" <%= q.id === fields.quote ? 'selected' : '' %>><%= q.number %><%= q.reference ? ' · ' + q.reference : '' %></option><% } %>
+      </select>
+    </label>
+    <label>Nom exact de la zone Home Assistant<input name="zone" required maxlength="120" value="<%= fields.zone %>"><small>Exemple : le nom « Chantier test » affiché dans Home Assistant.</small></label>
+    <button type="submit">Créer le chantier</button>
+  </form>
+  <% } %>
+<% } %>
+<%- include('partials/foot') %>

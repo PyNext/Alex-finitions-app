@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
+const { createChantierStore } = require('./chantier');
 const { reducedVatNoticeFromQuote } = require('./invoice');
 
 const DEFAULT_SETTINGS = {
@@ -19,6 +20,7 @@ const DEFAULT_SETTINGS = {
 };
 
 let db;
+let chantierStore;
 
 function plain(row) {
   if (!row) return null;
@@ -40,6 +42,7 @@ function openDatabase(dataDir) {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA busy_timeout = 5000');
   migrate();
+  chantierStore = createChantierStore(db, withTransaction);
   return db;
 }
 
@@ -51,6 +54,7 @@ function closeDatabase() {
     /* ignore */
   }
   db = null;
+  chantierStore = null;
 }
 
 function migrate() {
@@ -576,6 +580,7 @@ function updateSettings(input) {
 
 module.exports = {
   DEFAULT_SETTINGS,
+  chantiers: () => chantierStore,
   openDatabase,
   closeDatabase,
   withTransaction,
