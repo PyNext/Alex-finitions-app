@@ -132,7 +132,7 @@ npm test
 DATA_DIR="$(mktemp -d)" INGRESS_MODE=1 HOST=127.0.0.1 PORT=8085 npm start
 ```
 
-1. Sur `http://127.0.0.1:8085`, crée un client fictif avec une adresse de chantier. Ouvre **Menu → Chantiers** (sur ordinateur : barre latérale), puis **Nouveau chantier**. Choisis cette fiche. Tu peux sélectionner l’un de ses devis ou laisser **Sans devis**. Tu peux aussi partir du devis enregistré ou de la fiche du client.
+1. Sur `http://127.0.0.1:8085`, crée un client fictif avec son adresse de facturation. Ouvre **Menu → Chantiers** (sur ordinateur : barre latérale), puis **Nouveau chantier**. Choisis cette fiche. Tu peux sélectionner l’un de ses devis ou laisser **Sans devis**. Tu peux aussi partir du devis enregistré ou de la fiche du client.
 2. Sur le chantier, déplie **Configurer le pointage Home Assistant**. Copie son chemin et son en-tête Authorization. Dans un terminal, avec un chantier fictif seulement, envoie des événements datés en remplaçant le chemin et la clé. Cet exemple fait une journée de 8 h avec 30 min de pause :
 
    ```sh
@@ -217,11 +217,12 @@ valable pour un chantier créé directement depuis une fiche client.
    `pointage_entite` avec un `person.…` ou un `device_tracker.…` dont la position
    est réellement mise à jour par ton téléphone. En laissant le champ vide,
    aucun pointage automatique par devis ne démarre. Redémarre l’app après ce choix.
-2. Sur un client fictif, saisis l’adresse du chantier et sélectionne une
-   suggestion **avec numéro** pour mémoriser sa position. Si une ancienne adresse
-   est seulement du texte, sélectionne la suggestion dans le devis ou confirme
-   manuellement la latitude et la longitude. Aucun appel de géocodage en arrière-plan
-   ni création de zone sur une adresse approximative.
+2. Sur un client fictif, sélectionne une adresse de facturation **avec numéro**
+   dans les suggestions. Le devis la reprend comme adresse du chantier par défaut.
+   Si le chantier est ailleurs, coche **Adresse de chantier différente** et choisis
+   l’adresse exacte lors du devis. Les coordonnées peuvent aussi être confirmées
+   manuellement. Aucun appel de géocodage en arrière-plan, ni création de zone
+   sur une adresse approximative.
 3. Enregistre le premier **brouillon**. Un chantier lié est créé et l’app programme
    une zone passive de 80 m entourant l’adresse. Ouvre **Voir le chantier** et
    vérifie que le pointage est indiqué comme automatique et que la zone Batibot

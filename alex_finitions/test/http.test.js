@@ -57,7 +57,8 @@ test('fiche client : nouveau et édition répondent 200', async () => {
   assert.match(created.text, /Nouveau client/);
   assert.match(created.text, /name="name"/);
   assert.match(created.text, /name="billing_address" data-address-suggestions/);
-  assert.match(created.text, /name="jobsite_address" id="jobsite"/);
+  assert.doesNotMatch(created.text, /name="jobsite_address"/);
+  assert.match(created.text, /name="billing_address_point"/);
   assert.match(created.text, /address\.js\?v=1\.8\.4/);
 
   const posted = await request('POST', '/clients', {
@@ -353,7 +354,6 @@ test('nouveau client depuis un devis revient avec ce client', async () => {
     email: 'retour@example.com',
     phone: '0470112233',
     billing_address: 'Rue Neuve 4',
-    jobsite_address: 'Chantier 9',
     retour: '/devis/nouveau',
   });
   assert.equal(created.status, 302);
@@ -362,7 +362,7 @@ test('nouveau client depuis un devis revient avec ce client', async () => {
   const back = await request('GET', created.location);
   assert.equal(back.status, 200);
   assert.match(back.text, new RegExp(`<option value="${newId}"[^>]*selected`));
-  assert.match(back.text, /Chantier 9/);
+  assert.match(back.text, /id="jobsite-default-value">Rue Neuve 4/);
 
   const now = new Date().toISOString();
   const quoteId = db.insertQuote({

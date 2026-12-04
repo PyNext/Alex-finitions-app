@@ -2,7 +2,8 @@
   document.querySelectorAll('#jobsite, [data-address-suggestions]').forEach(attachSuggestions);
 
   function attachSuggestions(field) {
-    const gps = field.id === 'jobsite' ? field.form?.elements.namedItem('jobsite_point') : null;
+    const pointName = field.dataset.addressPoint || (field.id === 'jobsite' ? 'jobsite_point' : '');
+    const gps = pointName ? field.form?.elements.namedItem(pointName) : null;
     const list = document.createElement('ul');
     list.className = 'suggestions';
     list.hidden = true;

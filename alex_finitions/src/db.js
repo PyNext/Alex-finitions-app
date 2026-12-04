@@ -184,6 +184,7 @@ function migrate() {
   ensureColumn('quote_lines', 'is_optional', 'is_optional INTEGER NOT NULL DEFAULT 0 CHECK (is_optional IN (0, 1))');
   ensureColumn('quotes', 'sent_to', "sent_to TEXT NOT NULL DEFAULT ''");
   ensureColumn('clients', 'default_vat_rate', 'default_vat_rate INTEGER NOT NULL DEFAULT 21');
+  ensureColumn('clients', 'billing_address_point', "billing_address_point TEXT NOT NULL DEFAULT ''");
   ensureColumn('clients', 'jobsite_point', "jobsite_point TEXT NOT NULL DEFAULT ''");
   ensureColumn('clients', 'client_type', "client_type TEXT NOT NULL DEFAULT '' CHECK (client_type IN ('', 'contact', 'entreprise'))");
 
@@ -248,8 +249,8 @@ function createClient(input) {
   const result = db.prepare(`
     INSERT INTO clients (
       name, vat_number, email, phone, billing_address, jobsite_address,
-      default_vat_rate, client_type, jobsite_point, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      default_vat_rate, client_type, jobsite_point, billing_address_point, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     input.name,
     input.vat_number || '',
@@ -260,6 +261,7 @@ function createClient(input) {
     Number(input.default_vat_rate) === 6 ? 6 : 21,
     input.client_type || '',
     input.jobsite_point || '',
+    input.billing_address_point || '',
     now,
     now,
   );
@@ -270,7 +272,7 @@ function updateClient(id, input) {
   db.prepare(`
     UPDATE clients SET
       name = ?, vat_number = ?, email = ?, phone = ?,
-      billing_address = ?, jobsite_address = ?, default_vat_rate = ?, client_type = COALESCE(?, client_type), jobsite_point = ?, updated_at = ?
+      billing_address = ?, jobsite_address = ?, default_vat_rate = ?, client_type = COALESCE(?, client_type), jobsite_point = ?, billing_address_point = ?, updated_at = ?
     WHERE id = ?
   `).run(
     input.name,
@@ -282,6 +284,7 @@ function updateClient(id, input) {
     Number(input.default_vat_rate) === 6 ? 6 : 21,
     input.client_type ?? null,
     input.jobsite_point || '',
+    input.billing_address_point || '',
     nowIso(),
     id,
   );

@@ -213,3 +213,39 @@ test('point GPS : seulement l’adresse correspondante ; l’API HA utilise son 
   assert.deepEqual(r.result, []);
   con.close();
 });
+
+test('fiche client sans chantier : le devis utilise la facturation localisée ou une autre adresse choisie', async () => {
+  const facturation = 'Rue du Test Facturation 1';
+  const autre = 'Rue du Test Chantier 2';
+  const pointBilling = { address: facturation, lat: 50.701, lon: 4.431 };
+  const pointOther = { address: autre, lat: 50.791, lon: 4.521 };
+  const created = await request('/clients', {
+    name: 'Fictif deux adresses', billing_address: facturation, billing_address_point: JSON.stringify(pointBilling),
+    retour: '/devis/nouveau',
+  });
+  const cid = Number(new URL(created.headers.get('location'), url).searchParams.get('client'));
+  assert.ok(cid);
+  assert.equal(db.getClient(cid).jobsite_address, '');
+  assert.deepEqual(JSON.parse(db.getClient(cid).billing_address_point), pointBilling);
+  const markup = await request('/devis/nouveau?client=' + cid).then(r => r.text());
+  assert.match(markup, /Adresse de chantier différente/);
+  assert.match(markup, /id="jobsite-editor" hidden/);
+  const baseForm = { ...quoteForm(cid, 'brouillon', 'Texte dans le champ masqué'), jobsite_mode: '1' };
+  const r1 = await request('/devis', baseForm);
+  assert.equal(r1.status, 302);
+  const q1 = idFrom(r1);
+  assert.equal(db.getQuote(q1).jobsite_address, facturation);
+  assert.equal(db.chantiers().managed(db.chantiers().forQuote(q1).id).lat, pointBilling.lat);
+  const r2 = await request('/devis', { ...baseForm, jobsite_different: '1', jobsite_address: autre, jobsite_point: JSON.stringify(pointOther) });
+  assert.equal(r2.status, 302);
+  const q2 = idFrom(r2);
+  assert.equal(db.getQuote(q2).jobsite_address, autre);
+  assert.equal(db.getQuote(q2).client_billing_address, facturation);
+  assert.equal(db.chantiers().managed(db.chantiers().forQuote(q2).id).lat, pointOther.lat);
+  assert.match(await request('/devis/' + q2).then(r => r.text()), /name="jobsite_different"[^>]+checked/);
+  const blank = await request('/devis', { ...baseForm, jobsite_different: '1', jobsite_address: '' });
+  assert.equal(blank.status, 400);
+  const legacy = db.createClient({ name: 'Fictif historique', jobsite_address: autre, jobsite_point: JSON.stringify(pointOther) });
+  assert.equal((await request('/clients/' + legacy, { name: 'Fictif historique modifié' })).status, 302);
+  assert.equal(db.getClient(legacy).jobsite_address, autre);
+});

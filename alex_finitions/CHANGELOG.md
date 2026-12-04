@@ -1,5 +1,6 @@
 ## 1.8.4
 
+- L’adresse du chantier se choisit sur le devis : adresse de facturation par défaut, autre adresse sur demande.
 - Suggestions d’adresses dans le champ Adresse de facturation des fiches clients.
 - Le formulaire Nouveau devis ne demande plus de statut : un nouveau devis démarre toujours en brouillon.
 

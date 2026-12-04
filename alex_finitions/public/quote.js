@@ -283,6 +283,27 @@
     if (client && jobsite) {
       let previous = client.value;
       let last = client.selectedOptions[0] ? (client.selectedOptions[0].dataset.jobsite || '') : '';
+      const different = document.getElementById('jobsite-different');
+      const editor = document.getElementById('jobsite-editor');
+      const defaultLine = document.getElementById('jobsite-default');
+      const defaultValue = document.getElementById('jobsite-default-value');
+      const clearPoint = () => {
+        const gps = form.querySelector('[name=jobsite_point]');
+        if (gps) gps.value = '';
+        const status = document.getElementById('pointage-confirmation');
+        if (status) status.textContent = '';
+      };
+      different?.addEventListener('change', function () {
+        editor.hidden = !different.checked;
+        defaultLine.classList.toggle('is-alternate', different.checked);
+        if (!different.checked) {
+          if (jobsite.value !== last) clearPoint();
+          jobsite.value = last;
+        } else if (jobsite.value === last) {
+          jobsite.value = '';
+          clearPoint();
+        }
+      });
       client.addEventListener('change', function () {
         if (client.value === 'nouveau') {
           const dirty = [...form.querySelectorAll('.line')].some(function (line) {
@@ -299,7 +320,15 @@
         }
         const chosen = client.selectedOptions[0];
         const next = chosen ? (chosen.dataset.jobsite || '') : '';
-        if (!jobsite.value.trim() || jobsite.value === last) jobsite.value = next;
+        if (different) {
+          defaultValue.textContent = next || 'adresse de facturation du client';
+          if (!different.checked) {
+            if (jobsite.value !== next) clearPoint();
+            jobsite.value = next;
+          }
+        } else if (!jobsite.value.trim() || jobsite.value === last) {
+          jobsite.value = next;
+        }
         last = next;
         if (isNew && vatSelect && chosen && (chosen.dataset.vat === '6' || chosen.dataset.vat === '21')) {
           vatSelect.value = chosen.dataset.vat;

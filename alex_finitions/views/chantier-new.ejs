@@ -13,13 +13,10 @@
     <a href="<%= base %>/clients/nouveau?retour=/chantiers/nouveau">Créer une fiche client</a></div>
 </form>
 <% } else { %>
-<p>Crée d’abord la fiche client et indique l’adresse du chantier.</p>
+<p>Crée d’abord la fiche client.</p>
 <a class="btn" href="<%= base %>/clients/nouveau?retour=/chantiers/nouveau">Créer une fiche client</a>
 <% } %>
 <% if (fields.client && clients.some(c => c.id === fields.client)) { const client = clients.find(c => c.id === fields.client); %>
-  <% if (!client.jobsite_address.trim()) { %>
-  <p class="card">Renseigne l’adresse du chantier sur la <a href="<%= base %>/clients/<%= client.id %>">fiche de <%= client.name %></a> avant de continuer.</p>
-  <% } else { %>
   <form method="post" action="<%= base %>/chantiers" class="card stack">
     <input type="hidden" name="client" value="<%= client.id %>">
     <label>Nom du chantier<input name="name" maxlength="120" required value="<%= fields.name %>"></label>
@@ -33,6 +30,5 @@
     <label>Nom exact de la zone Home Assistant<input name="zone" required maxlength="120" value="<%= fields.zone %>"><small>Exemple : le nom « Chantier test » affiché dans Home Assistant.</small></label>
     <button type="submit">Créer le chantier</button>
   </form>
-  <% } %>
 <% } %>
 <%- include('partials/foot') %>

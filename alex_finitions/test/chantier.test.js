@@ -61,9 +61,9 @@ test('chantier : fiche et adresse obligatoires, association à un devis du même
   const absent = await page('/chantiers', project(''));
   assert.equal(absent.status, 400);
   const noAddress = fictitiousClient('Sans adresse', '');
-  const invalid = await page('/chantiers', project(noAddress));
+  const invalid = await page('/chantiers', project(noAddress, { address: '' }));
   assert.equal(invalid.status, 400);
-  assert.match(await invalid.text(), /Renseigne/);
+  assert.match(await invalid.text(), /Indique l’adresse du chantier/);
   const guided = await page('/clients', { name: 'Nouveau fictif', jobsite_address: 'Rue Projet 3', default_vat_rate: 21, retour: '/chantiers/nouveau' });
   assert.match(guided.headers.get('location'), /\/chantiers\/nouveau\?client=\d+$/);
   const client = fictitiousClient('Client du devis');

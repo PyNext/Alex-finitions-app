@@ -8,7 +8,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
-const { parsePoint, addressKey, trackedEntity } = require('./chantier-gps');
+const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
@@ -477,7 +477,7 @@ function asArray(value) {
   return Array.isArray(value) ? value : [value];
 }
 
-function readClient(body, currentType = '') {
+function readClient(body, existing = null) {
   const errors = [];
   const client = {
     name: cleanText(body.name),
@@ -485,13 +485,18 @@ function readClient(body, currentType = '') {
     email: cleanText(body.email),
     phone: cleanText(body.phone),
     billing_address: cleanText(body.billing_address),
-    jobsite_address: cleanText(body.jobsite_address),
+    // Keep legacy addresses on existing client records when the new form omits them.
+    jobsite_address: cleanText(body.jobsite_address ?? existing?.jobsite_address),
     default_vat_rate: Number(body.default_vat_rate) === 6 ? 6 : 21,
     jobsite_point: '',
-    client_type: body.client_type === undefined ? currentType : String(body.client_type),
+    billing_address_point: '',
+    client_type: body.client_type === undefined ? (existing?.client_type || '') : String(body.client_type),
   };
-  const point = parsePoint(body.jobsite_point, client.jobsite_address);
+  const point = parsePoint(body.jobsite_point ?? existing?.jobsite_point, client.jobsite_address);
   if (point) client.jobsite_point = JSON.stringify(point);
+  const billingPoint = parsePoint(body.billing_address_point, client.billing_address)
+    || parsePoint(existing?.billing_address_point, client.billing_address);
+  if (billingPoint) client.billing_address_point = JSON.stringify(billingPoint);
   if (!['', 'contact', 'entreprise'].includes(client.client_type)) errors.push('Type de client inconnu.');
   if (!client.name) errors.push('Le nom est obligatoire.');
   if (client.name.length > 200) errors.push('Le nom est trop long.');
@@ -555,7 +560,7 @@ function applyClientToQuote(quote, client) {
     client_email: client.email,
     client_phone: client.phone,
     client_billing_address: client.billing_address,
-    jobsite_address: quote.jobsite_address || client.jobsite_address || '',
+    jobsite_address: quote.jobsite_address || defaultSite(client),
     default_vat_rate: quote.default_vat_rate,
     payment_conditions: quote.payment_conditions,
     remarks: quote.remarks,
@@ -614,7 +619,7 @@ app.post('/clients/:id', (req, res) => {
   const id = Number(req.params.id);
   const existing = db.getClient(id);
   if (!existing) return res.status(404).type('text/plain').send('Client introuvable.');
-  const { errors, client } = readClient(req.body, existing.client_type);
+  const { errors, client } = readClient(req.body, existing);
   if (errors.length) {
     return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors });
   }
@@ -887,7 +892,11 @@ function readHeader(body, existing) {
   if (vat !== 6 && vat !== 21) errors.push('La TVA par défaut doit être 6 % ou 21 %.');
   const reference = cleanText(body.reference);
   const responsable = cleanText(body.responsable);
-  const jobsite = cleanText(body.jobsite_address);
+  const typedSite = cleanText(body.jobsite_address);
+  const siteSwitch = body.jobsite_mode === '1';
+  const siteDifferent = siteSwitch ? body.jobsite_different === '1' : null;
+  const jobsite = siteSwitch ? (siteDifferent ? typedSite : defaultSite(client)) : (typedSite || defaultSite(client));
+  if (siteDifferent && !jobsite) errors.push('Indiquez l’adresse de chantier différente.');
   const payment = cleanText(body.payment_conditions);
   const remarks = cleanText(body.remarks);
   if (reference.length > 200) errors.push('La référence est trop longue.');
@@ -907,6 +916,7 @@ function readHeader(body, existing) {
       responsable,
       jobsite,
       gps: parsePoint(body.jobsite_point, jobsite),
+      siteDifferent,
       payment,
       remarks,
     },
@@ -936,6 +946,7 @@ function quoteViewFromHeader(existing, header) {
     client_id: header.client ? header.client.id : '',
     jobsite_address: header.jobsite,
     gps: header.gps,
+    siteDifferent: header.siteDifferent,
     default_vat_rate: header.vat,
     payment_conditions: header.payment,
     remarks: header.remarks,
@@ -964,7 +975,11 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   const managed = linked && db.chantiers().managed(linked.id);
   const ownPoint = managed && managed.lat !== null && addressKey(managed.address) === addressKey(quote.jobsite_address)
     ? { address: managed.address, lat: managed.lat, lon: managed.lon } : null;
-  const suggestedPoint = parsePoint(db.getClient(Number(quote.client_id))?.jobsite_point, quote.jobsite_address);
+  const client = db.getClient(Number(quote.client_id));
+  const defaultAddress = defaultSite(client);
+  const shownAddress = quote.jobsite_address || defaultAddress;
+  const siteDifferent = quote.siteDifferent ?? Boolean(quote.jobsite_address && addressKey(quote.jobsite_address) !== addressKey(defaultAddress));
+  const suggestedPoint = clientSitePoint(client, shownAddress);
   const gps = quote.gps || ownPoint || suggestedPoint;
   const { dbLines } = linesToDb(formLines);
   const totals = summarize(dbLines);
@@ -978,6 +993,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
     zoneNeedsPoint: req.query.zone === 'adresse',
     zoneOverlap: req.query.zone === 'double',
     pointJSON: gps ? JSON.stringify(gps) : '',
+    siteDifferent, defaultAddress, shownAddress,
     billing: statusCode === 200 && quote.id ? db.invoiceForQuote(quote.id) : null,
     canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte',
     quote,
@@ -1046,9 +1062,9 @@ function handleQuotePost(req, res, existing) {
     if (autoZones && header.status !== 'refuse') {
       const current = db.getQuote(savedId);
       const old = chantier && db.chantiers().managed(chantier.id);
-      if ((!chantier || old) && header.client.jobsite_address && header.jobsite
+      if ((!chantier || old) && header.jobsite
         && !['validee','payee'].includes(db.invoiceForQuote(savedId)?.status)) {
-        const gps = header.gps || parsePoint(header.client.jobsite_point, header.jobsite)
+        const gps = header.gps || clientSitePoint(header.client, header.jobsite)
           || (old?.lat != null && addressKey(old.address) === addressKey(header.jobsite)
             ? { lat: old.lat, lon: old.lon } : null);
         const overlap = gps && db.chantiers().managedList().some(z => z.quote_id !== savedId && !z.closed
@@ -1063,7 +1079,7 @@ function handleQuotePost(req, res, existing) {
           });
           db.chantiers().saveManaged(chantierId, gps, header.jobsite);
         }
-      } else if ((!chantier || old) && (!header.client.jobsite_address || !header.jobsite)) {
+      } else if ((!chantier || old) && !header.jobsite) {
         if (old) db.chantiers().saveManaged(chantier.id, null, header.jobsite);
         zoneMessage = 'adresse';
       }
@@ -1097,7 +1113,7 @@ app.get('/devis/nouveau', (req, res) => {
   const client = clientById(req.query.client);
   if (client) {
     quote.client_id = client.id;
-    quote.jobsite_address = client.jobsite_address || '';
+    quote.jobsite_address = defaultSite(client);
     if (Number(client.default_vat_rate) === 6) quote.default_vat_rate = 6;
   }
   renderQuotePage(req, res, quote, [emptyPoste(quote.default_vat_rate)], []);

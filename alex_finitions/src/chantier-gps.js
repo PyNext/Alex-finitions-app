@@ -18,4 +18,10 @@ function parsePoint(raw, address) {
 function trackedEntity(value) {
   return typeof value === 'string' && /^(?:person|device_tracker)\.[a-z0-9_]+$/.test(value) ? value : '';
 }
-module.exports = { addressKey, parsePoint, trackedEntity };
+function defaultSite(client) {
+  return cleanText(client?.billing_address || client?.jobsite_address);
+}
+function clientSitePoint(client, address) {
+  return parsePoint(client?.billing_address_point, address) || parsePoint(client?.jobsite_point, address);
+}
+module.exports = { addressKey, parsePoint, trackedEntity, defaultSite, clientSitePoint };

@@ -945,3 +945,8 @@ body.login main {
 .chantier-line p { margin: 4px 0 0; }
 .chantier-webhook summary { font-weight: 700; cursor: pointer; }
 .chantier-webhook label { margin-top: 10px; }
+
+.quote-jobsite-default { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.quote-jobsite-default.is-alternate { display: none; }
+.quote-jobsite-choice { flex-direction: row; align-items: center; gap: 8px; }
+.quote-jobsite-choice input { width: auto; margin: 0; }

@@ -39,7 +39,7 @@
   </div>
   <% if (!invoice) { %><%- include('partials/quote-steps', { preview: false }) %><% } %>
   <%- include('partials/alerts') %>
-  <% if (!invoice && zoneNeedsPoint) { %><p class="card" role="status">Devis enregistré. Pour démarrer le pointage, complète l’adresse de chantier sur la fiche client et choisis l’adresse exacte dans les suggestions du devis ou indique ses coordonnées GPS.</p><% } %>
+  <% if (!invoice && zoneNeedsPoint) { %><p class="card" role="status">Devis enregistré. Pour démarrer le pointage, sélectionne l’adresse de facturation sur la fiche client, ou localise l’adresse du chantier sur le devis.</p><% } %>
   <% if (!invoice && zoneOverlap) { %><p class="card" role="status">Devis enregistré. Un autre chantier pointe déjà à cette adresse : pas de deuxième comptage automatique.</p><% } %>
   <% if (sentNotice) { %><p class="saved" role="status"><%= sentNotice %></p><% } %>
   <div class="quote-layout">
@@ -170,7 +170,7 @@
               <option value="nouveau">+ Nouveau client</option>
             <% } %>
             <% clients.filter((client) => !invoice || client.id !== invoice.client_id).forEach(function (client) { %>
-              <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" data-vat="<%= Number(client.default_vat_rate) === 6 ? 6 : 21 %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
+              <option value="<%= client.id %>" data-jobsite="<%= invoice ? client.jobsite_address : (client.billing_address || client.jobsite_address) %>" data-vat="<%= Number(client.default_vat_rate) === 6 ? 6 : 21 %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
             <% }) %>
           </select>
         </label>
@@ -214,13 +214,25 @@
           </label>
         </div>
         <% } %>
+        <% if (invoice) { %>
         <label>Adresse du chantier
           <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off"><%= quote.jobsite_address %></textarea>
-          <% if (!invoice && autoZones) { %>
-            <input type="hidden" name="jobsite_point" value="<%= pointJSON %>">
-            <small>Pointage : choisis l’adresse avec le numéro dans les suggestions. Une adresse déjà localisée sur la fiche client est reprise.</small>
-          <% } %>
         </label>
+        <% } else { %>
+        <input type="hidden" name="jobsite_mode" value="1">
+        <p class="hint quote-jobsite-default<%= siteDifferent ? ' is-alternate' : '' %>" id="jobsite-default"><strong>Adresse du chantier</strong> : <span id="jobsite-default-value"><%= defaultAddress || 'adresse de facturation du client' %></span></p>
+        <label class="quote-jobsite-choice">
+          <input type="checkbox" name="jobsite_different" id="jobsite-different" value="1" aria-controls="jobsite-editor" <%= siteDifferent ? 'checked' : '' %>>
+          Adresse de chantier différente
+        </label>
+        <div id="jobsite-editor" <%= siteDifferent ? '' : 'hidden' %>>
+          <label>Adresse du chantier
+            <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off"><%= shownAddress %></textarea>
+            <% if (autoZones) { %><small>Pour le pointage, choisis une suggestion avec le numéro.</small><% } %>
+          </label>
+        </div>
+        <% if (autoZones) { %><input type="hidden" name="jobsite_point" value="<%= pointJSON %>"><% } %>
+        <% } %>
         <% if (!invoice && autoZones) { %>
           <details class="pointage-manuel">
             <summary>Indiquer les coordonnées GPS manuellement</summary>
@@ -258,8 +270,8 @@
 </form>
 <% } %>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js?v=1.7.1"></script>
-<script src="<%= base %>/address.js?v=1.8.4"></script>
+<script src="<%= base %>/quote.js?v=1.8.4-chantier"></script>
+<script src="<%= base %>/address.js?v=1.8.4-chantier"></script>
 <% } %>
 <% if (!invoice && canBill && !billing) { %>
 <form id="invoice-from-quote" method="post" action="<%= base %>/devis/<%= quote.id %>/facturer"></form>

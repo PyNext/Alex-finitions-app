@@ -2,6 +2,7 @@
 
 const express = require('express');
 const db = require('./db');
+const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
 
@@ -70,7 +71,7 @@ function registerChantierPages(app, { render, redirect }) {
     if (existing) return redirect(req, res, root(existing));
     return createForm(req, res, {
       client: client?.id || 0, quote: quote?.id || null, name: client?.name || '', zone: client?.name || '',
-      address: quote?.jobsite_address || client?.jobsite_address || '',
+      address: quote?.jobsite_address || defaultSite(client),
     });
   });
   app.post('/chantiers', (req, res) => {
@@ -82,7 +83,6 @@ function registerChantierPages(app, { render, redirect }) {
     const quote = fields.quote && db.getQuote(fields.quote);
     const errors = [];
     if (!client) errors.push('Sélectionne d’abord une fiche client.');
-    if (client && !text(client.jobsite_address)) errors.push('Renseigne d’abord une adresse de chantier sur la fiche client.');
     if (fields.quote && (!quote || quote.client_id !== fields.client)) errors.push('Le devis doit appartenir à ce client.');
     if (quote && store().forQuote(quote.id)) errors.push('Ce devis est déjà lié à un chantier.');
     if (!fields.name || fields.name.length > 120) errors.push('Indique un nom de chantier (120 caractères maximum).');
