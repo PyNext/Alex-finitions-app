@@ -21,7 +21,8 @@
     <label>Paiement<input name="payment" value="<%= fields.payment || '' %>" maxlength="120"></label>
   </div>
   <label>Source ou note<input name="source" value="<%= fields.source || '' %>" maxlength="500"><small>Pour le stock, reporte un prix HTVA dans le haut de la fourchette trouvée en ligne et note le lien du produit.</small></label>
-  <fieldset id="justificatifs" class="receipt-photos" data-receipt-photos>
+  <fieldset id="justificatifs" class="receipt-photos" data-receipt-photos
+    data-read-url="<%= base %>/chantiers/<%= p.id %>/depenses/lire-facture" data-expense-id="<%= expense?.id || '' %>">
     <legend>Photos justificatives</legend>
     <p class="hint">Facultatif. Jusqu’à <%= maxPhotos %> photos (8 Mo par photo). Vérifie et complète les champs de la dépense.</p>
     <% if (photos.length) { %>
@@ -43,6 +44,15 @@
         <input type="file" name="receipt_photos" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple>
       </label>
     </div>
+    <div class="actions">
+      <button type="button" class="secondary" data-receipt-read hidden>Lire la facture</button>
+    </div>
+    <p class="hint" data-receipt-status role="status" hidden></p>
+    <div data-receipt-suggestions hidden>
+      <p>Infos détectées à vérifier :</p>
+      <ul data-receipt-values></ul>
+      <button type="button" class="secondary" data-receipt-apply>Utiliser ces infos</button>
+    </div>
   </fieldset>
   <button type="submit">Enregistrer</button>
 </form>
@@ -51,5 +61,5 @@
   <button type="submit" class="danger">Supprimer la dépense</button>
 </form>
 <% } %>
-<script src="<%= base %>/receipt-photos.js?v=1.8.8" defer></script>
+<script src="<%= base %>/receipt-photos.js?v=1.8.8-ocr" defer></script>
 <%- include('partials/foot') %>

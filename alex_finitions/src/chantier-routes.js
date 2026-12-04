@@ -3,6 +3,7 @@
 const express = require('express');
 const db = require('./db');
 const { MAX_PHOTOS, EXTENSIONS, photoType, receiptUpload } = require('./receipt-photos');
+const { readReceiptPhoto } = require('./receipt-ocr');
 const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
@@ -192,6 +193,37 @@ function registerChantierPages(app, { render, redirect }) {
       'X-Content-Type-Options': 'nosniff',
     });
     return res.type(photo.mime).send(Buffer.from(photo.data));
+  });
+  let ocrBusy = false;
+  app.post('/chantiers/:id/depenses/lire-facture', project, receiptUpload, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (req.receiptError) return res.status(400).json({ error: req.receiptError });
+    const files = req.files || [];
+    const storedId = numId(req.body?.photo_id);
+    let photo;
+    if (storedId && files.length === 0) {
+      const row = store().expensePhoto(req.chantier.id, numId(req.body?.expense_id), storedId);
+      if (!row) return res.status(404).json({ error: 'Photo introuvable.' });
+      photo = { mime: row.mime, buffer: Buffer.from(row.data) };
+    } else if (files.length === 1 && !storedId) {
+      const buffer = files[0].buffer;
+      photo = { mime: photoType(buffer), buffer };
+    }
+    if (!photo?.mime) return res.status(400).json({ error: 'Sélectionne une photo JPEG, PNG, WebP ou HEIC.' });
+    if (ocrBusy) return res.status(429).json({ error: 'Une lecture est déjà en cours. Réessaie dans un instant.' });
+    ocrBusy = true;
+    try {
+      const result = await readReceiptPhoto(photo, db.getSettings().company_name);
+      if (result.fields.day && !validDay(result.fields.day)) delete result.fields.day;
+      return res.json(result);
+    } catch (error) {
+      const message = error.code === 'ENOENT'
+        ? 'Le lecteur de factures n’est pas installé sur ce serveur.'
+        : 'Lecture impossible. Essaie une photo nette, bien éclairée, ou complète les champs à la main.';
+      return res.status(error.code === 'ENOENT' ? 503 : 422).json({ error: message });
+    } finally {
+      ocrBusy = false;
+    }
   });
   function saveExpense(req, res) {
     const p = req.chantier;

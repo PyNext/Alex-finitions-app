@@ -1,5 +1,6 @@
 ## 1.8.8
 
+- « Lire la facture » propose des champs à partir des photos, sans envoi externe ni enregistrement automatique.
 - Une dépense de chantier peut conserver jusqu’à cinq photos justificatives prises sur place ou choisies dans la galerie.
 
 ## 1.8.7

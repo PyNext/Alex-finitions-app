@@ -23,9 +23,117 @@ if (receipts) {
       input.remove();
       row.remove();
       list.hidden = !list.children.length;
+      receipts.dispatchEvent(new Event('change'));
     });
     row.append(names, remove);
     list.append(row);
     list.hidden = false;
+  });
+}
+
+if (receipts) {
+  const form = receipts.closest('form');
+  const read = receipts.querySelector('[data-receipt-read]');
+  const apply = receipts.querySelector('[data-receipt-apply]');
+  const status = receipts.querySelector('[data-receipt-status]');
+  const panel = receipts.querySelector('[data-receipt-suggestions]');
+  const values = receipts.querySelector('[data-receipt-values]');
+  const labels = { supplier: 'Fournisseur', day: 'Date de facture', invoice: 'N° de facture', net: 'Montant HTVA' };
+  let suggestions = {};
+  let reading = false;
+  let revision = 0;
+  read.hidden = false;
+
+  function report(message) {
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  function reset() {
+    revision++;
+    panel.hidden = true;
+    suggestions = {};
+    if (!reading) report('');
+  }
+
+  receipts.addEventListener('change', reset);
+  form.elements.kind.addEventListener('change', reset);
+
+  read.addEventListener('click', async () => {
+    if (reading) return;
+    if (form.elements.kind.value !== 'facture') return report('Sélectionne « Facture d’achat » pour lire un justificatif.');
+    const photos = Array.from(receipts.querySelectorAll('input[name=receipt_photos]'))
+      .flatMap(input => Array.from(input.files));
+    const saved = Array.from(receipts.querySelectorAll('input[name=remove_photo]:not(:checked)'));
+    const items = [...photos.map(file => ({ file })), ...saved.map(input => ({ id: input.value }))];
+    reset();
+    if (!items.length) return report('Prends une photo ou choisis-en une avant de lancer la lecture.');
+    if (items.length > 5) return report('Garde 5 photos maximum pour une dépense.');
+    const start = revision;
+    read.disabled = true;
+    reading = true;
+    let unread = 0;
+    let lastError = '';
+    let vatMismatch = false;
+    const matches = Object.fromEntries(Object.keys(labels).map(key => [key, new Set()]));
+    try {
+      for (const [index, item] of items.entries()) {
+        if (start !== revision) break;
+        report('Lecture locale : photo ' + (index + 1) + ' / ' + items.length + '…');
+        const body = new FormData();
+        if (item.file) body.append('receipt_photos', item.file);
+        else {
+          body.append('photo_id', item.id);
+          body.append('expense_id', receipts.dataset.expenseId);
+        }
+        try {
+          const response = await fetch(receipts.dataset.readUrl, { method: 'POST', body });
+          const result = await response.json();
+          if (!response.ok) {
+            unread++;
+            lastError = result.error || '';
+            continue;
+          }
+          vatMismatch ||= Boolean(result.vatMismatch);
+          for (const key of Object.keys(labels)) {
+            const value = result.fields?.[key];
+            if (typeof value === 'string' && value) matches[key].add(value);
+          }
+        } catch {
+          unread++;
+          lastError = 'Connexion à Batibot interrompue.';
+        }
+      }
+      if (start !== revision) return report('Les photos ont changé. Relance la lecture pour les nouveaux justificatifs.');
+      values.replaceChildren();
+      for (const [key, set] of Object.entries(matches)) {
+        if (set.size !== 1) continue;
+        const value = set.values().next().value;
+        suggestions[key] = value;
+        const line = document.createElement('li');
+        line.textContent = labels[key] + ' : ' + (key === 'day' ? value.split('-').reverse().join('/') : value);
+        values.append(line);
+      }
+      if (!values.children.length) {
+        return report(lastError || 'Aucune info suffisamment claire. Vérifie les photos ou remplis les champs à la main.');
+      }
+      panel.hidden = false;
+      const notices = [];
+      if (unread) notices.push('Certaines photos n’ont pas pu être lues.');
+      if (Object.values(matches).some(set => set.size > 1)) notices.push('Les infos qui se contredisent ont été laissées de côté.');
+      if (vatMismatch) notices.push('La TVA repérée ne correspond pas au calcul à 21 % de Batibot. Vérifie la facture.');
+      report(notices.join(' '));
+    } finally {
+      read.disabled = false;
+      reading = false;
+    }
+  });
+
+  apply.addEventListener('click', () => {
+    for (const [key, value] of Object.entries(suggestions)) form.elements[key].value = value;
+    panel.hidden = true;
+    const previousNotice = status.textContent;
+    report('Champs préremplis. Vérifie-les avant d’enregistrer la dépense. ' + previousNotice);
+    suggestions = {};
   });
 }

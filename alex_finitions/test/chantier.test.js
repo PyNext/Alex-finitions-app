@@ -279,3 +279,13 @@ test('photos de dépenses : plusieurs justificatifs privés, remplacement et con
   assert.equal((await page(edit + '/supprimer', {})).status, 302);
   assert.equal((await page(remaining)).status, 404);
 });
+
+test('lecture locale : accès privé et aucun changement sans enregistrement de la dépense', async () => {
+  const S = db.chantiers();
+  const id = S.create(project(fictitiousClient('OCR fictif'), { zone: 'OCR test', quote: null }));
+  const path = '/chantiers/' + id + '/depenses/lire-facture';
+  assert.equal((await fetch(api + path, { method: 'POST', redirect: 'manual' })).status, 401);
+  assert.equal((await page(path, {})).status, 400);
+  assert.equal((await page(path, { photo_id: '999999', expense_id: '999999' })).status, 404);
+  assert.equal(S.expenses(id).length, 0);
+});
