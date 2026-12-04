@@ -621,6 +621,9 @@ test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async
   const chantierPage = await request('GET', chantierLinks[0]);
   assert.equal(chantierPage.status, 200);
   assert.match(chantierPage.text, /Test menu effacer/);
+  assert.ok(chantierPage.text.includes('class="mobile-screen-back" aria-label="Retour" href="/chantiers"'));
+  assert.ok(!chantierPage.text.includes('class="btn secondary" href="/chantiers">Chantiers</a>'));
+  assert.match(chantierPage.text, /Fiche client/);
   assert.equal((await request('POST', '/devis/' + billed + '/supprimer')).status, 409);
   assert.equal((await request('POST', '/devis/' + onSite + '/supprimer')).status, 409);
   assert.equal((await request('POST', '/devis/' + free + '/supprimer')).status, 302);

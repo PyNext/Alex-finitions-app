@@ -2,7 +2,6 @@
 <header class="page-head">
   <div><h1><%= p.name %></h1><p class="chantier-address"><%= p.address %></p></div>
   <div class="actions">
-    <a class="btn secondary" href="<%= base %>/chantiers">Chantiers</a>
     <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>">Fiche client</a>
     <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>">Devis <%= p.quote_number %></a><% } %>
   </div>
