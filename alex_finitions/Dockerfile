@@ -3,7 +3,8 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# PDF.js runs in the browser; its optional native Node canvas is not needed.
+RUN npm ci --omit=dev --omit=optional
 
 COPY src ./src
 COPY views ./views

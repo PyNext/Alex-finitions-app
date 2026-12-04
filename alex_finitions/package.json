@@ -1,6 +1,6 @@
 {
   "name": "alex-finitions",
-  "version": "1.8.5",
+  "version": "1.8.6",
   "private": true,
   "description": "Devis pour Alex Finitions SRL",
   "engines": {
@@ -17,6 +17,7 @@
     "leaflet": "1.9.4",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.3",
+    "pdfjs-dist": "6.5.438",
     "pdfkit": "^0.15.2"
   }
 }

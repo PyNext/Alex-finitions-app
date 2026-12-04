@@ -1,3 +1,7 @@
+## 1.8.6
+
+- Sur mobile, Visualisation affiche directement le PDF du devis, avec les flèches pour passer d’une page à l’autre.
+
 ## 1.8.5
 
 - Une carte permet de placer ou déplacer le point du chantier sans saisir de coordonnées.

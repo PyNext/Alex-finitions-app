@@ -696,3 +696,25 @@ test('prix unitaire : zéro de présentation et saisie en euros sans créer de l
   assert.equal(db.getLines(id).length, 1);
   assert.equal(db.getLines(id)[0].unit_price_cents, 100);
 });
+
+test('visualisation mobile : PDF et moteur servis par le même chemin Home Assistant', async () => {
+  const quote = db.listQuotes()[0];
+  const prefix = '/api/hassio_ingress/batibot_essai123456';
+  const engine = prefix + '/apercu-pdf/' + require('pdfjs-dist/package.json').version;
+  const get = (url) => fetch(base + url, { headers: { 'x-ingress-path': prefix } });
+  const result = await get(prefix + '/devis/' + quote.id + '/apercu');
+  assert.equal(result.status, 200);
+  const html = await result.text();
+  assert.ok(html.includes('data-pdf="' + prefix + '/devis/' + quote.id + '/pdf"'));
+  assert.ok(html.includes('data-engine="' + engine + '"'));
+  assert.ok(html.includes('src="' + prefix + '/quote-preview.js?v=1.8.6"'));
+  assert.match(html, /data-pdf-canvas/);
+  assert.match(html, /Ouvrir le PDF en plein écran/);
+  for (const asset of ['/pdf.min.mjs', '/pdf.worker.min.mjs', '/fonts/LiberationSans-Regular.ttf']) {
+    const response = await get(engine + asset);
+    assert.equal(response.status, 200);
+    if (asset.endsWith('.mjs')) assert.match(response.headers.get('content-type'), /javascript/);
+    await response.arrayBuffer();
+  }
+  assert.equal((await get(engine + '/pdf.sandbox.min.mjs')).status, 404);
+});

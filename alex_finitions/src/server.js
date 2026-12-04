@@ -43,6 +43,9 @@ const {
 const rootDir = path.join(__dirname, '..');
 const publicDir = path.join(rootDir, 'public');
 const leafletDir = path.dirname(require.resolve('leaflet'));
+const pdfJsPackage = require('pdfjs-dist/package.json');
+const pdfJsDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+const pdfJsPath = '/apercu-pdf/' + pdfJsPackage.version;
 const defaultLogoPath = path.join(publicDir, 'logo-alex-finitions.jpg');
 const ingressMode = process.env.INGRESS_MODE === '1';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(rootDir, 'data'));
@@ -357,6 +360,15 @@ for (const extension of ['js', 'css']) {
     res.sendFile(path.join(leafletDir, 'leaflet.' + extension), { maxAge: '1d', immutable: true });
   });
 }
+
+for (const name of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+  app.get(pdfJsPath + '/' + name, (req, res) => {
+    res.sendFile(path.join(pdfJsDir, 'legacy', 'build', name), { maxAge: '1d', immutable: true });
+  });
+}
+app.use(pdfJsPath + '/fonts', express.static(path.join(pdfJsDir, 'standard_fonts'), {
+  index: false, redirect: false, maxAge: '1d', immutable: true,
+}));
 
 app.get('/logo', (req, res) => {
   const file = currentLogoPath();
@@ -1217,7 +1229,7 @@ app.get('/devis/:id/apercu', (req, res) => {
   if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
   const lines = db.getLines(quote.id);
   render(req, res, 'quote-preview', {
-    title: `Devis ${quote.number}`, quote, totals: summarize(lines), optionalTotals: summarizeOptions(lines),
+    title: `Devis ${quote.number}`, quote, totals: summarize(lines), optionalTotals: summarizeOptions(lines), pdfJsPath,
   });
 });
 
