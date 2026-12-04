@@ -292,6 +292,26 @@ function navFor(req) {
   return '';
 }
 
+function mobileBack(view, data) {
+  switch (view) {
+    case 'client-form': return safeLocalPath(data.retour) || '/clients';
+    case 'article-form': return '/articles';
+    case 'settings':
+    case 'articles-list':
+    case 'invoices-list': return '/menu';
+    case 'quote-form': return data.invoice ? '/factures' : '/devis';
+    case 'quote-preview':
+    case 'quote-send': return '/devis/' + data.quote.id;
+    case 'invoice-details': return '/factures';
+    case 'chantiers-list': return data.fiche ? '/clients/' + data.fiche.id : '/menu';
+    case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
+    case 'chantier-detail': return '/chantiers';
+    case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
+    case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
+    default: return '';
+  }
+}
+
 function render(req, res, view, data = {}) {
   res.set('Cache-Control', 'no-store');
   res.render(view, {
@@ -301,6 +321,7 @@ function render(req, res, view, data = {}) {
     direct: Boolean(req.direct),
     nav: navFor(req),
     showNav: isAuthed(req),
+    mobileBackHref: mobileBack(view, data),
     base: req.basePath || '',
     logoVersion: logoStamp(),
     hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),

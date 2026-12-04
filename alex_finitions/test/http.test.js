@@ -639,3 +639,27 @@ test('nouveau devis : pas de sélecteur de statut et toujours un brouillon au pr
     assert.equal(db.getQuote(id).status, 'envoye');
   }
 });
+
+test('flèche mobile : retour à la section, au devis ou au chantier selon l’écran', async () => {
+  const cases = [
+    ['/clients/nouveau', '/clients'],
+    ['/clients/nouveau?retour=/devis/nouveau', '/devis/nouveau'],
+    ['/clients/nouveau?retour=//exemple.invalid', '/clients'],
+    ['/devis/nouveau', '/devis'],
+    ['/factures', '/menu'],
+    ['/chantiers', '/menu'],
+    ['/reglages', '/menu'],
+  ];
+  for (const [route, destination] of cases) {
+    const response = await request('GET', route);
+    assert.equal(response.status, 200);
+    assert.ok(response.text.includes('class="mobile-screen-back" aria-label="Retour" href="' + destination + '"'), route);
+  }
+  const client = db.createClient({ name: 'Test flèche retour', billing_address: 'Rue Test' });
+  const result = await request('POST', '/devis', { date: '2026-12-01', validity_days: 30, client_id: client, default_vat_rate: 21 });
+  assert.equal(result.status, 302);
+  const parent = result.location.split('?')[0];
+  const preview = await request('GET', parent + '/apercu');
+  assert.ok(preview.text.includes('class="mobile-screen-back" aria-label="Retour" href="' + parent + '"'));
+  assert.doesNotMatch((await request('GET', '/devis')).text, /mobile-screen-back/);
+});
