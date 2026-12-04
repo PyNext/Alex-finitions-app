@@ -1,21 +1,47 @@
 <%- include('partials/head') %>
-<div class="page-head">
-  <h1>Clients</h1>
-  <a class="btn" href="<%= base %>/clients/nouveau">Nouveau client</a>
+<div class="page-head client-directory-title">
+  <div><p class="client-directory-kicker">Contacts et entreprises</p><h1>Clients</h1></div>
+  <a class="btn client-directory-add" href="<%= base %>/clients/nouveau">
+    <span class="client-add-text">Nouveau client</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </a>
+</div>
+<div class="client-directory-mobile">
+  <form method="get" action="<%= base %>/clients" class="client-directory-search" role="search">
+    <% if (filter) { %><input type="hidden" name="type" value="<%= filter %>"><% } %>
+    <button type="submit" class="secondary" aria-label="Rechercher un client">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
+    </button>
+    <input type="search" name="q" value="<%= query %>" maxlength="100" placeholder="Nom, société, commune, TVA…" aria-label="Nom, société, commune ou TVA" enterkeyhint="search">
+    <% if (query) { %><a class="client-search-clear" href="<%= base %>/clients<%= filter ? '?type=' + filter : '' %>" aria-label="Effacer la recherche">×</a><% } %>
+  </form>
+  <nav class="client-type-filters" aria-label="Type de client">
+    <% for (const [type, label] of [['', 'Tous'], ['contact', 'Contacts'], ['entreprise', 'Entreprises']]) {
+      const params = new URLSearchParams();
+      if (query) params.set('q', query);
+      if (type) params.set('type', type);
+    %>
+      <a href="<%= base %>/clients<%= params.size ? '?' + params : '' %>"<% if (filter === type) { %> aria-current="true"<% } %>><span><%= label %></span></a>
+    <% } %>
+  </nav>
+  <p class="client-directory-count"><%= clients.length %> <%= clients.length === 1 ? 'client · trié par nom' : 'clients · triés par nom' %></p>
 </div>
 <% if (!clients.length) { %>
-  <p class="empty">Aucun client pour l’instant.</p>
+  <p class="empty"><%= query || filter ? 'Aucun client ne correspond à ta recherche.' : 'Aucun client pour l’instant.' %></p>
 <% } else { %>
-<div class="record-list">
+<ul class="client-directory-mobile client-directory-list">
   <% clients.forEach(function (client) { %>
-    <a class="record" href="<%= base %>/clients/<%= client.id %>">
-      <strong><%= client.name %></strong>
-      <% if (client.phone) { %><p><%= client.phone %></p><% } %>
-      <% if (client.email) { %><p class="hint"><%= client.email %></p><% } %>
-      <% if (client.billing_address) { %><p class="hint"><%= client.billing_address.split('\n')[0] %></p><% } %>
-    </a>
+    <li>
+      <a class="client-directory-row" href="<%= base %>/clients/<%= client.id %>">
+        <span class="client-initials" aria-hidden="true"><%= client.initials %></span>
+        <span class="client-directory-detail">
+          <strong><%= client.name %></strong>
+          <span><%= client.type === 'entreprise' ? 'Entreprise' : 'Contact' %><%= client.town ? ' · ' + client.town : '' %></span>
+        </span>
+      </a>
+    </li>
   <% }) %>
-</div>
+</ul>
 <div class="table-wrap list-table">
   <table>
     <thead>

@@ -524,3 +524,64 @@ test('migration des options : un ancien devis reste intégralement inclus', () =
     fs.rmSync(legacyDir, { recursive: true, force: true });
   }
 });
+
+test('répertoire mobile : recherche par commune/TVA et type déduit ou choisi', async () => {
+  const company = db.createClient({
+    name: 'Électricité Démo', vat_number: 'BE 0123.456.789',
+    billing_address: 'Rue Exemple 1\n1420 Braine-l’Alleud',
+  });
+  const noVatCompany = db.createClient({ name: 'Atelier sans TVA', client_type: 'entreprise' });
+  let response = await request('GET', '/clients?type=entreprise&q=electricite%20braine');
+  assert.equal(response.status, 200);
+  assert.match(response.text, /client-initials[^>]*>ÉD/);
+  assert.match(response.text, /Entreprise · Braine-l’Alleud/);
+  assert.doesNotMatch(response.text, /Atelier sans TVA/);
+  response = await request('GET', '/clients?type=entreprise&q=BE0123456789');
+  assert.match(response.text, /Électricité Démo/);
+  response = await request('GET', '/clients?type=entreprise&q=atelier');
+  assert.match(response.text, /Atelier sans TVA/);
+
+  await request('POST', '/clients/' + noVatCompany, { name: 'Atelier sans TVA' });
+  assert.equal(db.getClient(noVatCompany).client_type, 'entreprise', 'une ancienne fiche ne perd pas le type choisi');
+  await request('POST', '/clients/' + company, { name: 'Électricité Démo', vat_number: 'BE 0123.456.789', client_type: 'contact' });
+  response = await request('GET', '/clients?type=contact&q=electricite');
+  assert.match(response.text, /Électricité Démo/);
+  response = await request('GET', '/clients?type=entreprise&q=electricite');
+  assert.match(response.text, /Aucun client ne correspond/);
+});
+
+test('menu mobile : raccourcis vers les écrans existants et groupe À encaisser', async () => {
+  const response = await request('GET', '/menu');
+  assert.equal(response.status, 200);
+  assert.match(response.text, /id="mobile-menu-search"/);
+  assert.match(response.text, /Documents et argent/);
+  assert.match(response.text, /href="\/factures\?statut=validee" data-menu-link/);
+  assert.match(response.text, /Ma bibliothèque/);
+  assert.match(response.text, /mobile-menu-icon-compte/);
+  assert.doesNotMatch(response.text, /Toutes les commandes/);
+});
+
+test('profil mobile : photo indépendante du logo et retour possible aux initiales', async () => {
+  const page = await request('GET', '/');
+  assert.match(page.text, /class="mobile-home-avatar"/);
+  assert.match(page.text, /class="page-blueprint"/);
+  assert.doesNotMatch(page.text, /src="\/photo-profil"/);
+  const oldLogo = await (await fetch(base + '/logo')).arrayBuffer();
+  const invalid = new FormData();
+  invalid.append('profile_photo', new Blob(['not a PNG'], { type: 'image/png' }), 'fake.png');
+  assert.equal((await fetch(base + '/reglages/photo-profil', { method: 'POST', body: invalid, redirect: 'manual' })).status, 400);
+  const avatar = fs.readFileSync(path.join(__dirname, '../public/icon-192.png'));
+  const form = new FormData();
+  form.append('profile_photo', new Blob([avatar], { type: 'image/png' }), 'profil.png');
+  const saved = await fetch(base + '/reglages/photo-profil', { method: 'POST', body: form, redirect: 'manual' });
+  assert.equal(saved.status, 302);
+  const image = await fetch(base + '/photo-profil');
+  assert.equal(image.headers.get('content-type'), 'image/png');
+  assert.equal(image.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), avatar);
+  assert.match((await request('GET', '/')).text, /src="\/photo-profil"/);
+  assert.match((await request('GET', '/menu')).text, /src="\/photo-profil"/);
+  assert.deepEqual(await (await fetch(base + '/logo')).arrayBuffer(), oldLogo);
+  assert.equal((await request('POST', '/reglages/photo-profil/retirer')).status, 302);
+  assert.equal((await request('GET', '/photo-profil')).status, 404);
+});

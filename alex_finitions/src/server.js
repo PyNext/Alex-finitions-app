@@ -42,6 +42,7 @@ const publicDir = path.join(rootDir, 'public');
 const defaultLogoPath = path.join(publicDir, 'logo-alex-finitions.jpg');
 const ingressMode = process.env.INGRESS_MODE === '1';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(rootDir, 'data'));
+const profilePhotoPath = path.join(dataDir, 'uploads', 'profile-photo');
 const port = Number(process.env.PORT || 4789);
 const host = process.env.HOST || '0.0.0.0';
 
@@ -288,7 +289,9 @@ function render(req, res, view, data = {}) {
     showNav: isAuthed(req),
     base: req.basePath || '',
     logoVersion: logoStamp(),
+    hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),
     bodyClass: '',
+    profileMessage: '',
     saved: false,
     errors: [],
     notice: '',
@@ -432,8 +435,12 @@ app.get('/', (req, res) => {
   const invoices = db.listInvoices();
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
+  const company = db.getSettings().company_name || 'Batibot';
   render(req, res, 'home', {
     title: 'Accueil',
+    bodyClass: 'batibot-home',
+    company,
+    profileInitials: nameInitials(company),
     todayLabel: formatTodayLabel(),
     home: homeSummary(quotes, today),
     finance: {
@@ -445,7 +452,8 @@ app.get('/', (req, res) => {
 });
 
 app.get('/menu', (req, res) => {
-  render(req, res, 'menu', { title: 'Menu' });
+  const company = db.getSettings().company_name || 'Batibot';
+  render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company) });
 });
 
 function asArray(value) {
@@ -453,7 +461,7 @@ function asArray(value) {
   return Array.isArray(value) ? value : [value];
 }
 
-function readClient(body) {
+function readClient(body, currentType = '') {
   const errors = [];
   const client = {
     name: cleanText(body.name),
@@ -463,7 +471,9 @@ function readClient(body) {
     billing_address: cleanText(body.billing_address),
     jobsite_address: cleanText(body.jobsite_address),
     default_vat_rate: Number(body.default_vat_rate) === 6 ? 6 : 21,
+    client_type: body.client_type === undefined ? currentType : String(body.client_type),
   };
+  if (!['', 'contact', 'entreprise'].includes(client.client_type)) errors.push('Type de client inconnu.');
   if (!client.name) errors.push('Le nom est obligatoire.');
   if (client.name.length > 200) errors.push('Le nom est trop long.');
   if (client.vat_number.length > 32) errors.push('Le numéro de TVA est trop long.');
@@ -474,8 +484,30 @@ function readClient(body) {
   return { errors, client };
 }
 
+const clientNameOrder = new Intl.Collator('fr-BE', { sensitivity: 'base', numeric: true });
+
+function nameInitials(name) {
+  const words = name.match(/[\p{L}\p{N}]+/gu) || [];
+  return words.slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase('fr-BE') || '•';
+}
+
+function clientListEntry(client) {
+  const townMatch = String(client.billing_address || '').match(/(?:^|[\s,])(?:BE?[- ]?)?\d{4}[ \t]+([\p{L}][^,;\n\r]*)/iu);
+  const town = townMatch ? townMatch[1].replace(/\s+(?:Belgique|Belgium)\s*$/iu, '').trim() : '';
+  const type = client.client_type || (String(client.vat_number || '').trim() ? 'entreprise' : 'contact');
+  return { ...client, town, initials: nameInitials(client.name), type };
+}
+
 app.get('/clients', (req, res) => {
-  render(req, res, 'clients-list', { title: 'Clients', clients: db.listClients() });
+  const { query, matches } = listSearch(req);
+  const filter = ['contact', 'entreprise'].includes(req.query.type) ? req.query.type : '';
+  const clients = db.listClients()
+    .map(clientListEntry)
+    .filter((entry) => (!filter || entry.type === filter) && matches(
+      entry.name, entry.town, entry.billing_address, entry.vat_number, entry.vat_number.replace(/[^\p{L}\p{N}]/gu, ''),
+    ))
+    .sort((a, b) => clientNameOrder.compare(a.name, b.name) || a.id - b.id);
+  render(req, res, 'clients-list', { title: 'Clients', bodyClass: 'clients-directory', clients, query, filter });
 });
 
 function safeLocalPath(value) {
@@ -560,8 +592,9 @@ app.get('/clients/:id', (req, res) => {
 
 app.post('/clients/:id', (req, res) => {
   const id = Number(req.params.id);
-  if (!db.getClient(id)) return res.status(404).type('text/plain').send('Client introuvable.');
-  const { errors, client } = readClient(req.body);
+  const existing = db.getClient(id);
+  if (!existing) return res.status(404).type('text/plain').send('Client introuvable.');
+  const { errors, client } = readClient(req.body, existing.client_type);
   if (errors.length) {
     return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors });
   }
@@ -1241,6 +1274,54 @@ app.get('/factures/:id/pdf', async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+function profilePhotoMime(buffer) {
+  if (buffer?.length > 24 && buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (buffer?.length > 4 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255 &&
+      buffer.at(-2) === 255 && buffer.at(-1) === 217) return 'image/jpeg';
+  return '';
+}
+
+const profileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, parts: 2 } });
+
+app.get('/photo-profil', (req, res, next) => {
+  try {
+    const buffer = fs.readFileSync(profilePhotoPath);
+    const mime = profilePhotoMime(buffer);
+    if (!mime) return res.sendStatus(404);
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.type(mime).send(buffer);
+  } catch (error) {
+    if (error.code === 'ENOENT') return res.sendStatus(404);
+    return next(error);
+  }
+});
+
+app.post('/reglages/photo-profil', (req, res, next) => {
+  profileUpload.single('profile_photo')(req, res, (error) => {
+    const buffer = req.file?.buffer;
+    if (error || !profilePhotoMime(buffer)) {
+      return render(req, res.status(400), 'settings', {
+        title: 'Réglages', settings: settingsForView(db.getSettings()),
+        profileMessage: error?.code === 'LIMIT_FILE_SIZE' ? 'La photo dépasse 2 Mo.' : 'Choisissez une image PNG ou JPEG.',
+      });
+    }
+    const temp = profilePhotoPath + '.' + crypto.randomBytes(8).toString('hex');
+    try {
+      fs.writeFileSync(temp, buffer, { flag: 'wx', mode: 0o600 });
+      fs.renameSync(temp, profilePhotoPath);
+    } catch (writeError) {
+      try { fs.rmSync(temp, { force: true }); } catch (_) { /* ne pas masquer l’erreur d’origine */ }
+      return next(writeError);
+    }
+    return redirect(req, res, '/?profil=ok');
+  });
+});
+
+app.post('/reglages/photo-profil/retirer', (req, res, next) => {
+  try { fs.rmSync(profilePhotoPath, { force: true }); } catch (error) { return next(error); }
+  return redirect(req, res, '/');
 });
 
 app.get('/reglages', (req, res) => {

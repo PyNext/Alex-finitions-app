@@ -17,6 +17,21 @@
 <% if (typeof mailError !== 'undefined' && mailError === 'no-password') { %>
   <p class="errors">Le mot de passe d’application Gmail n’est pas renseigné.</p>
 <% } %>
+<section id="photo-profil" class="card mobile-profile-settings">
+  <h2>Photo de profil</h2>
+  <% if (profileMessage) { %><p role="alert" class="errors"><%= profileMessage %></p><% } %>
+  <form method="post" action="<%= base %>/reglages/photo-profil" enctype="multipart/form-data" class="stack">
+    <label>Choisir une photo (PNG ou JPEG, 2 Mo maximum)
+      <input type="file" name="profile_photo" accept="image/png,image/jpeg" required>
+    </label>
+    <button type="submit">Enregistrer la photo</button>
+  </form>
+  <% if (hasProfilePhoto) { %>
+  <form method="post" action="<%= base %>/reglages/photo-profil/retirer">
+    <button type="submit" class="secondary">Revenir aux initiales</button>
+  </form>
+  <% } %>
+</section>
 <form method="post" action="<%= base %>/reglages" enctype="multipart/form-data" id="societe" class="card stack">
   <h2 class="desktop-only">Informations générales</h2>
   <label>Raison sociale

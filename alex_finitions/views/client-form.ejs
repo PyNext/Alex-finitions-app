@@ -9,6 +9,13 @@
   <label>Nom / société
     <input name="name" required value="<%= fiche.name %>" autocomplete="organization">
   </label>
+  <label class="client-type-mobile">Type de client
+    <select name="client_type">
+      <option value="" <%= !fiche.client_type ? 'selected' : '' %>>Automatique selon la TVA</option>
+      <option value="contact" <%= fiche.client_type === 'contact' ? 'selected' : '' %>>Contact</option>
+      <option value="entreprise" <%= fiche.client_type === 'entreprise' ? 'selected' : '' %>>Entreprise</option>
+    </select>
+  </label>
   <div class="grid-2">
     <label>Numéro de TVA <span class="hint">facultatif</span>
       <input name="vat_number" value="<%= fiche.vat_number %>">

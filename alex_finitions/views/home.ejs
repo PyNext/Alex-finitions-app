@@ -1,4 +1,38 @@
 <%- include('partials/head') %>
+<div class="mobile-home">
+  <%- include('partials/plan-lines', { planClass: 'page-blueprint' }) %>
+  <header class="mobile-home-profile">
+    <a class="mobile-home-avatar" href="<%= base %>/reglages#photo-profil" aria-label="Modifier la photo de profil">
+      <% if (hasProfilePhoto) { %><img src="<%= base %>/photo-profil" alt=""><% } else { %><span aria-hidden="true"><%= profileInitials %></span><% } %>
+    </a>
+    <div>
+      <p class="mobile-home-identity"><strong><%= company %></strong> <span id="mobile-connection" hidden></span></p>
+      <h1><%= todayLabel %></h1>
+    </div>
+  </header>
+  <section class="mobile-home-section" aria-label="À faire">
+    <h2>À faire</h2>
+    <a class="mobile-home-task" href="<%= base %>/devis?statut=a_envoyer">
+      <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'devis' }) %></span>
+      <span><strong>Devis à envoyer</strong><small><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></small></span>
+      <b><%= home.toSend %></b>
+    </a>
+  </section>
+  <section class="mobile-home-section" aria-label="Devis envoyés">
+    <h2>Devis envoyés</h2>
+    <a class="mobile-home-amount" href="<%= base %>/devis?statut=envoye">
+      <strong><%= formatMoney(home.sentTvac) %></strong>
+      <small><%= home.recent %> devis · <%= home.acceptedPercent %> % acceptés sur 90 jours</small>
+    </a>
+  </section>
+  <section class="mobile-home-section" aria-label="À encaisser">
+    <h2>À encaisser</h2>
+    <a class="mobile-home-amount" href="<%= base %>/factures?statut=validee">
+      <strong><%= formatMoney(finance.unpaidTotal) %></strong>
+      <small><%= finance.unpaid %> <%= finance.unpaid === 1 ? 'facture validée non payée' : 'factures validées non payées' %></small>
+    </a>
+  </section>
+</div>
 <header class="today-head desktop-hide">
   <img class="today-logo" src="<%= base %>/logo-alex-finitions-header.png" alt="Alex Finitions">
   <p class="today-date"><%= todayLabel %></p>
@@ -28,4 +62,5 @@
     <p class="today-sub">Échéance dépassée</p>
   </a>
 </div>
+<script src="<%= base %>/mobile-home.js?v=1.7.4" defer></script>
 <%- include('partials/foot') %>

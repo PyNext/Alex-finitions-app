@@ -96,3 +96,16 @@ est accessible dans le menu **⋯**. La liste sur ordinateur ne change pas.
 En 1.7.3, Batibot affiche une courte animation à la première ouverture
 sur un écran mobile. Elle ne se rejoue pas en naviguant dans le même onglet
 et respecte le réglage de réduction des animations de l’appareil.
+
+En 1.7.4, la liste Clients du téléphone affiche les initiales, le type et la
+commune si elle figure dans l’adresse. La recherche fonctionne par nom,
+commune et numéro de TVA. Un client sans type explicite est classé
+automatiquement selon la présence d’un numéro de TVA ; ce choix peut être
+corrigé dans sa fiche mobile. Les anciennes fiches ne sont pas réécrites.
+Le menu mobile regroupe les raccourcis existants sous Documents et argent,
+Matériel et Compte, avec une recherche locale.
+
+L’accueil mobile reprend les lignes du plan d’ouverture et affiche les
+indicateurs réels du tableau de bord. Une photo peut être ajoutée depuis
+l’avatar ; sans photo, les initiales de la société s’affichent. Cette photo
+est séparée du logo utilisé dans les PDF.

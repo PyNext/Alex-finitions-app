@@ -1,15 +1,46 @@
 <%- include('partials/head') %>
-<div class="page-head">
-  <h1>Menu</h1>
+<div class="mobile-main-menu">
+  <%- include('partials/plan-lines', { planClass: 'page-blueprint' }) %>
+  <header class="mobile-menu-profile">
+    <span class="client-initials" aria-hidden="true"><% if (hasProfilePhoto) { %><img src="<%= base %>/photo-profil" alt=""><% } else { %><%= menuInitials %><% } %></span>
+    <div><h1><%= company %></h1><p>Espace Batibot</p></div>
+    <a class="mobile-menu-close" href="<%= base %>/" aria-label="Fermer le menu et revenir à l’accueil"><%- include('partials/mobile-icon', { icon: 'fermer' }) %></a>
+  </header>
+  <label class="mobile-menu-search">
+    <%- include('partials/mobile-icon', { icon: 'chercher' }) %>
+    <input type="search" aria-label="Rechercher dans le menu" placeholder="Rechercher…" id="mobile-menu-search" maxlength="80">
+  </label>
+  <nav aria-label="Menu Batibot" id="mobile-menu-groups">
+    <% for (const [section, items] of [
+      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent']]],
+      ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
+      ['Compte', [['Profil et réglages', '/reglages', 'compte']]],
+    ]) { %>
+      <section class="mobile-menu-group">
+        <h2><%= section %></h2>
+        <% for (const [label, url, icon] of items) { %>
+          <a href="<%= base %><%= url %>" data-menu-link>
+            <span class="mobile-menu-icon mobile-menu-icon-<%= icon %>"><%- include('partials/mobile-icon', { icon }) %></span>
+            <span><%= label %></span>
+          </a>
+        <% } %>
+      </section>
+    <% } %>
+    <p id="mobile-menu-empty" class="empty" role="status" hidden>Aucun raccourci ne correspond.</p>
+  </nav>
 </div>
-<nav class="menu-list" aria-label="Menu">
-  <a href="<%= base %>/factures">Factures</a>
-  <a href="<%= base %>/articles">Articles</a>
-  <a href="<%= base %>/reglages">Réglages</a>
-</nav>
+<div class="desktop-page-menu">
+  <div class="page-head"><h1>Menu</h1></div>
+  <nav class="menu-list" aria-label="Menu">
+    <a href="<%= base %>/factures">Factures</a>
+    <a href="<%= base %>/articles">Articles</a>
+    <a href="<%= base %>/reglages">Réglages</a>
+  </nav>
+</div>
 <% if (direct || !ingress) { %>
 <form method="post" action="<%= base %>/logout" class="menu-logout">
   <button type="submit" class="secondary">Déconnexion</button>
 </form>
 <% } %>
+<script src="<%= base %>/mobile-menu.js?v=1.7.4" defer></script>
 <%- include('partials/foot') %>

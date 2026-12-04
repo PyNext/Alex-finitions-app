@@ -756,3 +756,138 @@ body.login main {
   0%, 74% { visibility: visible; opacity: 1; }
   100% { visibility: hidden; opacity: 0; }
 }
+
+.client-directory-mobile, .client-directory-kicker, .client-directory-add svg, .client-type-mobile,
+.mobile-main-menu { display: none; }
+
+@media (max-width: 699px) {
+  .clients-directory main {
+    background-image:
+      linear-gradient(to right, #8990711a 1px, transparent 1px),
+      linear-gradient(to bottom, #8990711a 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .client-directory-title { gap: 8px; align-items: flex-end; }
+  .client-directory-kicker { display: block; margin: 0 0 3px; color: var(--muted); font-size: .86rem; }
+  .client-directory-add {
+    display: grid; place-items: center; padding: 0; width: 44px; height: 44px; min-height: 44px;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 50%;
+  }
+  .client-add-text {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .client-directory-add svg, .client-directory-search svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+  .client-directory-mobile, .client-type-mobile { display: block; }
+  .client-directory-search, .mobile-menu-search {
+    display: flex; align-items: center; gap: 2px; min-width: 0;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .client-directory-search button, .client-search-clear {
+    display: grid; place-items: center; flex: 0 0 44px; min-width: 44px; min-height: 44px;
+    margin: 0; padding: 0; background: transparent; border: 0; color: var(--muted); text-decoration: none;
+  }
+  .client-directory-search input, .mobile-menu-search input {
+    flex: 1; width: 0; min-height: 44px; margin: 0; padding: 0 8px 0 0;
+    border: 0; background: transparent; color: var(--ink); font-size: 16px;
+  }
+  .client-directory-search input::placeholder, .mobile-menu-search input::placeholder { color: var(--muted); opacity: 1; }
+  .client-type-filters { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .client-type-filters a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px;
+    color: var(--ink); text-decoration: none; font-size: .84rem; font-weight: 650;
+  }
+  .client-type-filters a span { background: var(--paper); border-radius: 999px; padding: 4px 11px; }
+  .client-type-filters a[aria-current] span { color: var(--accent-ink); background: var(--accent); }
+  .client-directory-count { color: var(--muted); font-size: .83rem; margin: 0 0 7px; }
+  .client-directory-list {
+    list-style: none; padding: 0 11px; margin: 0;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 15px;
+  }
+  .client-directory-list li + li { border-top: 1px solid var(--line); }
+  .client-directory-row { display: flex; gap: 10px; align-items: center; min-height: 54px; padding: 5px 0; text-decoration: none; color: var(--ink); }
+  .client-initials {
+    display: grid; place-items: center; flex: 0 0 35px; width: 35px; height: 35px; border-radius: 50%;
+    color: var(--accent-ink); background: var(--accent); font-size: .79rem; font-weight: 750;
+  }
+  .client-directory-detail { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .client-directory-detail > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .client-directory-detail span { color: var(--muted); font-size: .82rem; }
+
+  .batibot-menu :is(.top, .tabbar, .desktop-page-menu) { display: none; }
+  .batibot-menu.has-nav main { padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: 30px; }
+  .mobile-main-menu { display: block; }
+  .mobile-menu-profile { display: flex; gap: 11px; align-items: center; margin: 0 0 13px; }
+  .mobile-menu-profile h1 { font-size: 1.15rem; overflow-wrap: anywhere; }
+  .mobile-menu-profile p { margin: 0; color: var(--muted); font-size: .83rem; }
+  .mobile-menu-profile .client-initials { flex-basis: 43px; width: 43px; height: 43px; }
+  .mobile-menu-close { margin-left: auto; flex: 0 0 44px; min-height: 44px; display: grid; place-items: center; color: var(--ink); }
+  .mobile-menu-close svg, .mobile-menu-search svg { width: 22px; height: 22px; }
+  .mobile-menu-search { flex-direction: row; padding: 0 10px; gap: 8px; margin-bottom: 16px; }
+  .mobile-menu-search svg { flex: 0 0 22px; color: var(--muted); }
+  .mobile-menu-group { margin: 0 0 12px; }
+  .mobile-menu-group h2 {
+    margin: 0 0 4px; color: var(--muted); font-size: .68rem; letter-spacing: .19em; text-transform: uppercase;
+  }
+  .mobile-menu-group > a {
+    display: flex; align-items: center; gap: 11px; color: var(--ink); min-height: 48px; text-decoration: none; font-weight: 650;
+  }
+  .mobile-menu-icon {
+    display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px;
+    background: var(--paper); color: var(--accent); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .mobile-menu-icon-argent { background: #394b35; color: #b7d0ac; }
+  .mobile-menu-icon-articles { background: #4a4332; color: #dec69c; }
+  .mobile-menu-icon svg { width: 19px; height: 19px; }
+}
+
+.mobile-home, .mobile-profile-settings, .page-blueprint { display: none; }
+
+@media (max-width: 699px) {
+  .batibot-home :is(.top, .today-head, .today-cards) { display: none; }
+  .batibot-home main { padding-top: max(20px, env(safe-area-inset-top)); }
+  .mobile-home, .mobile-main-menu { display: block; position: relative; isolation: isolate; }
+  .page-blueprint {
+    display: block; position: absolute; z-index: -1; top: -30px; left: -16px;
+    pointer-events: none; width: calc(100% + 32px); height: calc(100% + 70px);
+    opacity: .14; color: var(--accent);
+    mask-image: linear-gradient(black 16%, transparent 98%);
+  }
+  .page-blueprint :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .page-blueprint .launch-plan-marks { opacity: .55; }
+  .mobile-home-profile { display: flex; align-items: center; gap: 10px; margin-bottom: 19px; }
+  .mobile-home-avatar {
+    display: grid; place-items: center; width: 43px; height: 43px; flex: 0 0 43px;
+    overflow: hidden; border-radius: 50%; border: 2px solid var(--accent);
+    background: var(--paper); color: var(--accent); text-decoration: none; font-weight: 750;
+  }
+  .mobile-home-avatar img, .mobile-menu-profile .client-initials img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .mobile-home-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 2px; color: var(--muted); font-size: .79rem; }
+  #mobile-connection { color: #b7d0ac; white-space: nowrap; }
+  #mobile-connection[data-online="false"] { color: var(--muted); }
+  #mobile-connection::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; border-radius: 50%; margin: 0 5px 1px 0; }
+  .mobile-home-profile h1 { font-size: 1.12rem; }
+  .mobile-home-profile h1::first-letter { text-transform: uppercase; }
+  .mobile-home-section { margin: 0 0 16px; }
+  .mobile-home-section h2 { margin: 0 0 7px; font-size: .98rem; }
+  .mobile-home-task, .mobile-home-amount {
+    display: flex; text-decoration: none; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--line); border-radius: 13px;
+    padding: 10px; gap: 9px;
+  }
+  .mobile-home-task { align-items: center; min-height: 58px; }
+  .mobile-home-task b {
+    margin-left: auto; display: grid; place-items: center; min-width: 27px; height: 27px; padding: 0 5px;
+    border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  }
+  .mobile-home-task small, .mobile-home-amount small { display: block; color: var(--muted); font-size: .82rem; }
+  .mobile-home-amount { flex-direction: column; gap: 5px; }
+  .mobile-home-amount strong { display: flex; align-items: center; gap: 8px; font-size: 1.24rem; font-variant-numeric: tabular-nums; }
+  .mobile-home-amount strong::before, .mobile-home-amount strong::after {
+    content: ''; height: 7px; flex: 1; background: linear-gradient(var(--accent), var(--accent)) center / 100% 1px no-repeat;
+  }
+  .mobile-home-amount strong::before { border-left: 1px solid var(--accent); }
+  .mobile-home-amount strong::after { border-right: 1px solid var(--accent); }
+  .mobile-profile-settings { display: block; margin-bottom: 12px; }
+  .mobile-profile-settings form + form { margin-top: 8px; }
+}
