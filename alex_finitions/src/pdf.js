@@ -15,6 +15,10 @@ const {
 
 const LEFT = 34;
 const BOTTOM_GAP = 52;
+const QUOTE_INK = '#1f2925';
+const QUOTE_GREEN = '#284638';
+const QUOTE_LINE = '#b6beba';
+const QUOTE_SHADE = '#edf0ee';
 
 function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
   return new Promise((resolve, reject) => {
@@ -37,7 +41,7 @@ function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
       const range = doc.bufferedPageRange();
       for (let i = 0; i < range.count; i += 1) {
         doc.switchToPage(range.start + i);
-        drawFooter(doc, settings, i + 1, range.count);
+        drawFooter(doc, settings, i + 1, range.count, !invoice);
       }
       doc.end();
     } catch (error) {
@@ -66,10 +70,12 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   }
 
   let metaY = y;
-  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(16);
+  doc.fillColor(invoice ? '#111111' : QUOTE_INK).font('Helvetica-Bold').fontSize(invoice ? 16 : 24);
   const documentLabel = `${invoice ? 'FACTURE' : 'DEVIS'} N° ${quote.number}`;
-  doc.text(documentLabel, rightX, metaY, { width: rightColW, lineBreak: false });
-  metaY += 22;
+  doc.text(documentLabel, rightX, metaY, {
+    width: rightColW, align: invoice ? 'left' : 'right', lineBreak: false,
+  });
+  metaY += invoice ? 22 : 31;
   const meta = [];
   if (invoice) {
     meta.push(['Date', formatDate(quote.date)]);
@@ -82,7 +88,13 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     meta.push(['Responsable', quote.responsable || '—']);
   }
   for (const [label, value] of meta) {
-    metaY = labelValue(doc, rightX, metaY, rightColW, label, value, 8.5);
+    if (invoice) {
+      metaY = labelValue(doc, rightX, metaY, rightColW, label, value, 8.5);
+    } else {
+      doc.font('Helvetica').fontSize(9).fillColor(QUOTE_INK)
+        .text(`${label} : ${value || '—'}`, rightX, metaY, { width: rightColW, align: 'right', lineGap: 1 });
+      metaY = doc.y;
+    }
     metaY += 2;
   }
 
@@ -94,24 +106,26 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   const companyH = measureLines(doc, company, leftW);
   const clientInnerW = rightColW - 16;
   const clientH = measureLines(doc, client, clientInnerW) + 16;
-  const blockH = Math.max(companyH, clientH);
+  const companyY = invoice ? y : logoBottom + 9;
+  const clientTop = invoice ? y : metaY + 10;
 
-  let cy = y;
+  let cy = companyY;
   for (const line of company) {
     doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
     doc.text(line.text, LEFT, cy, { width: leftW });
     cy = doc.y + 1;
   }
 
-  doc.lineWidth(1).strokeColor('#222222').rect(rightX, y, rightColW, clientH).stroke();
-  let clientY = y + 8;
+  doc.lineWidth(invoice ? 1 : 0.6).strokeColor(invoice ? '#222222' : QUOTE_LINE)
+    .rect(rightX, clientTop, rightColW, clientH).stroke();
+  let clientY = clientTop + 8;
   for (const line of client) {
     doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
     doc.text(line.text, rightX + 8, clientY, { width: clientInnerW });
     clientY = doc.y + 1;
   }
 
-  y += blockH + 12;
+  y = Math.max(companyY + companyH, clientTop + clientH) + 12;
   const chantier = String(quote.jobsite_address || '').replace(/\s*\n\s*/g, ', ').trim();
   y = labelValue(doc, LEFT, y, contentWidth, 'Adresse du chantier', chantier || '—', 9.5);
   if (!invoice) {
@@ -136,7 +150,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     }
   }
 
-  const state = { y, contentWidth, documentLabel };
+  const state = { y, contentWidth, documentLabel, quoteStyle: !invoice };
   let index = 0;
   while (index < prepared.length) {
     const line = prepared[index];
@@ -154,12 +168,16 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     state.y += 8;
   }
 
-  drawTotals(doc, state, summarize(lines), !invoice, invoice ? null : summarizeOptions(lines));
+  const totals = summarize(lines);
   if (invoice) {
+    drawInvoiceTotals(doc, state, totals);
     drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
     drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
   } else {
+    drawQuoteTotals(doc, state, totals, summarizeOptions(lines));
     drawWrappedSection(doc, state, 'Conditions de paiement', quote.payment_conditions);
+    drawWrappedSection(doc, state, 'Acomptes',
+      `Acompte 30 % : ${formatMoney(totals.acompte)} TVAC\nReste à payer après acompte : ${formatMoney(totals.tvac - totals.acompte)} TVAC`);
     drawWrappedSection(doc, state, 'Remarques', quote.remarks);
     drawSignature(doc, state);
   }
@@ -277,8 +295,12 @@ function drawTable(doc, state, rows) {
       text: cell.text,
       align: cell.align,
       font: 'Helvetica-Bold',
-      fill: '#f2f2f2',
-    })), height);
+      fill: state.quoteStyle ? null : '#f2f2f2',
+    })), height, state.quoteStyle);
+    if (state.quoteStyle) {
+      doc.save().lineWidth(0.7).strokeColor(QUOTE_LINE)
+        .moveTo(LEFT, state.y + height).lineTo(LEFT + state.contentWidth, state.y + height).stroke().restore();
+    }
     state.y += height;
   };
   drawHeader();
@@ -289,7 +311,7 @@ function drawTable(doc, state, rows) {
       state.y = continuation(doc, state.documentLabel);
       drawHeader();
     }
-    drawCells(doc, state.y, widths, cells, height);
+    drawCells(doc, state.y, widths, cells, height, state.quoteStyle);
     state.y += height;
   }
 }
@@ -320,15 +342,15 @@ function rowHeight(doc, widths, cells) {
   return height;
 }
 
-function drawCells(doc, y, widths, cells, height) {
+function drawCells(doc, y, widths, cells, height, quoteStyle) {
   let x = LEFT;
   cells.forEach((cell, index) => {
     const w = widths[index];
     if (cell.fill) doc.save().rect(x, y, w, height).fill(cell.fill).restore();
-    doc.save();
-    doc.lineWidth(0.4).strokeColor('#bdbdbd').rect(x, y, w, height).stroke();
-    doc.restore();
-    doc.font(cell.font || 'Helvetica').fontSize(8).fillColor('#111111');
+    if (!quoteStyle) {
+      doc.save().lineWidth(0.4).strokeColor('#bdbdbd').rect(x, y, w, height).stroke().restore();
+    }
+    doc.font(cell.font || 'Helvetica').fontSize(8).fillColor(quoteStyle ? QUOTE_INK : '#111111');
     doc.text(cell.text || '', x + 3, y + 3, {
       width: w - 6,
       height: height - 4,
@@ -339,15 +361,13 @@ function drawCells(doc, y, widths, cells, height) {
   });
 }
 
-function drawTotals(doc, state, totals, showDeposit, options) {
+function drawInvoiceTotals(doc, state, totals) {
   const rows = [
     ['Total HTVA', formatMoney(totals.htva), false],
     [`TVA 6 % sur ${formatMoney(totals.base6)}`, formatMoney(totals.vat6), false],
     [`TVA 21 % sur ${formatMoney(totals.base21)}`, formatMoney(totals.vat21), false],
     ['Total TVAC', formatMoney(totals.tvac), true],
   ];
-  if (options && options.count) rows.unshift(['Total des options HTVA (hors devis)', `(${formatMoney(options.htva)})`, false]);
-  if (showDeposit) rows.push(['Acompte 30 %', formatMoney(totals.acompte), true]);
   const rowH = 16;
   const boxH = rows.length * rowH + 4;
   if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
@@ -370,6 +390,53 @@ function drawTotals(doc, state, totals, showDeposit, options) {
   state.y += boxH + 8;
 }
 
+function drawQuoteTotals(doc, state, totals, options) {
+  const vatRows = [['Taux TVA', 'Base HTVA', 'Montant TVA']];
+  if (totals.base6 || !totals.base21) vatRows.push(['6 %', formatMoney(totals.base6), formatMoney(totals.vat6)]);
+  if (totals.base21) vatRows.push(['21 %', formatMoney(totals.base21), formatMoney(totals.vat21)]);
+  vatRows.push(['Total TVA', formatMoney(totals.htva), formatMoney(totals.vat6 + totals.vat21)]);
+
+  const amounts = [];
+  if (options.count) amounts.push(['Total des options HTVA (hors devis)', `(${formatMoney(options.htva)})`]);
+  amounts.push(['Total HTVA du devis', formatMoney(totals.htva)]);
+  amounts.push(['TVA', formatMoney(totals.vat6 + totals.vat21)]);
+  amounts.push(['Total TVAC à payer', formatMoney(totals.tvac)]);
+
+  const rowH = 17;
+  const leftW = 219;
+  const rightW = 248;
+  const rightX = LEFT + state.contentWidth - rightW;
+  const height = rowH * Math.max(vatRows.length, amounts.length);
+  if (state.y + height > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
+
+  function band(x, y, width, color) {
+    if (color) doc.save().rect(x, y, width, rowH).fill(color).restore();
+  }
+  function cell(text, x, y, width, { bold, inverse, right } = {}) {
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(inverse ? '#ffffff' : QUOTE_INK)
+      .text(text, x + 5, y + 4, { width: width - 10, lineBreak: false, align: right ? 'right' : 'left' });
+  }
+  vatRows.forEach((row, i) => {
+    const y = state.y + i * rowH;
+    const end = i === vatRows.length - 1;
+    band(LEFT, y, leftW, end ? QUOTE_GREEN : i === 0 ? QUOTE_SHADE : null);
+    const widths = [62, 78, 79];
+    let x = LEFT;
+    row.forEach((value, col) => {
+      cell(value, x, y, widths[col], { inverse: end, bold: end || i === 0, right: col !== 0 });
+      x += widths[col];
+    });
+  });
+  amounts.forEach(([label, amount], i) => {
+    const y = state.y + i * rowH;
+    const end = i === amounts.length - 1;
+    band(rightX, y, rightW, end ? QUOTE_GREEN : label === 'TVA' || label.startsWith('Total HTVA') ? QUOTE_SHADE : null);
+    cell(label, rightX, y, 158, { bold: end, inverse: end });
+    cell(amount, rightX + 158, y, rightW - 158, { bold: end, inverse: end, right: true });
+  });
+  state.y += height + 17;
+}
+
 function drawWrappedSection(doc, state, title, text) {
   const body = String(text || '').trim();
   if (!body) return;
@@ -385,31 +452,40 @@ function drawWrappedSection(doc, state, title, text) {
 }
 
 function drawSignature(doc, state) {
-  const boxH = 96;
-  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
-  doc.lineWidth(0.9).strokeColor('#222222').rect(LEFT, state.y, state.contentWidth, boxH).stroke();
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
-  doc.text('Lu et approuvé', LEFT + 12, state.y + 10, { lineBreak: false });
-  doc.font('Helvetica').fontSize(9);
-  doc.text('Date :', LEFT + 12, state.y + 44, { lineBreak: false });
-  doc.strokeColor('#222222').lineWidth(0.6)
-    .moveTo(LEFT + 50, state.y + 56)
-    .lineTo(LEFT + 210, state.y + 56)
-    .stroke();
-  const signX = LEFT + state.contentWidth / 2;
-  doc.text('Signature du client :', signX, state.y + 44, { lineBreak: false });
-  doc.moveTo(signX, state.y + 80)
-    .lineTo(LEFT + state.contentWidth - 16, state.y + 80)
-    .stroke();
-  state.y += boxH + 8;
+  const boxW = 265;
+  const boxH = 86;
+  if (state.y + boxH + 20 > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(QUOTE_INK)
+    .text('Pour le client', LEFT, state.y, { lineBreak: false });
+  const boxY = state.y + 15;
+  doc.lineWidth(0.6).strokeColor(QUOTE_LINE).rect(LEFT, boxY, boxW, boxH).stroke();
+  doc.font('Helvetica').fontSize(9).fillColor(QUOTE_INK)
+    .text('Mention « Lu et approuvé », date et signature', LEFT + 8, boxY + 8, { width: boxW - 16 });
+  state.y += boxH + 23;
 }
 
-function drawFooter(doc, settings, page, count) {
+function drawFooter(doc, settings, page, count, quoteStyle) {
   const width = doc.page.width;
   const y = doc.page.height - 36;
   const city = [settings.postal_code, settings.city].filter(Boolean).join(' ');
   const place = [settings.street, city].filter(Boolean).join(', ');
   doc.save();
+  if (quoteStyle) {
+    doc.font('Helvetica').fontSize(7.5).fillColor('#4a5350');
+    doc.text(`${settings.company_name} — ${place}`, LEFT, y - 6, {
+      width: width - LEFT * 2, align: 'center', height: 10, ellipsis: true,
+    });
+    if (settings.vat_number) {
+      doc.text(`TVA N° ${settings.vat_number}`, LEFT, y + 5, {
+        width: width - LEFT * 2, align: 'center', lineBreak: false,
+      });
+    }
+    doc.text(`Page ${page}/${count}`, width - LEFT - 70, y + 5, {
+      width: 70, align: 'right', lineBreak: false,
+    });
+    doc.restore();
+    return;
+  }
   doc.strokeColor('#cccccc').lineWidth(0.6)
     .moveTo(LEFT, y - 8)
     .lineTo(width - LEFT, y - 8)

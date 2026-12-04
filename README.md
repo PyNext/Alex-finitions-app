@@ -73,3 +73,9 @@ DATA_DIR="$(mktemp -d)" INGRESS_MODE=1 HOST=127.0.0.1 PORT=8085 npm start
 4. Cliquer sur **Visualisation** pour enregistrer le devis et afficher son PDF, sans envoyer d’e-mail. Le PDF garde le poste optionnel visible, avec un total des options à part.
 5. Pour inclure une option acceptée, choisir **⋯ → Retirer de l’option**, puis enregistrer **avant** de comptabiliser le devis accepté. Un poste toujours en option ne passe pas dans le brouillon de facture.
 6. Sur téléphone, le menu d’option et les onglets ne sont pas proposés. Un devis enregistré garde ses options, même si on le modifie ensuite sur téléphone.
+
+Le devis PDF utilise la présentation Batibot : coordonnées en tête, détail des
+postes, ventilation de la TVA à gauche et total à payer à droite. Les options
+restent visibles sans entrer dans le total, puis viennent les conditions de
+paiement, l’acompte et le cadre de signature. L’aperçu, le téléchargement et
+l’envoi utilisent le même PDF. Le modèle de facture est inchangé.
