@@ -19,14 +19,13 @@
       <% } %>
     </div>
     <div class="actions">
-      <button type="submit" name="action" value="save">Enregistrer</button>
       <% if (invoice) { %>
+        <button type="submit" name="action" value="save">Enregistrer</button>
         <button type="submit" name="action" value="validate" onclick="return confirm('Valider cette facture ? Elle ne pourra plus être modifiée.');">Valider la facture</button>
       <% } else { %>
         <button type="submit" name="action" value="pdf" class="secondary">PDF</button>
         <% if (quote.id) { %>
           <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
-          <button type="submit" name="action" value="duplicate" class="secondary">Dupliquer</button>
         <% } %>
         <% if (billing) { %><a class="btn secondary" href="<%= base %>/factures/<%= billing.id %>">Voir la facture<%= billing.number ? ' ' + billing.number : ' en brouillon' %></a>
         <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>
@@ -196,6 +195,11 @@
       </section>
     </aside>
   </div>
+  <% if (!invoice) { %>
+  <div class="quote-save">
+    <button type="submit" name="action" value="save">Enregistrer</button>
+  </div>
+  <% } %>
 </form>
 <% if (!invoice && quote.id && !billing) { %>
 <form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" class="danger-row" onsubmit="return confirm('Supprimer ce devis ?');">

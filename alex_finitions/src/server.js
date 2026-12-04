@@ -945,24 +945,6 @@ function handleQuotePost(req, res, existing) {
   const quote = quoteViewFromHeader(existing, header);
   if (errors.length) return renderQuotePage(req, res, quote, formLines, errors, 400);
   const id = persistQuote(existing && existing.id, header, dbLines);
-  if (action === 'duplicate') {
-    const copyId = db.withTransaction(() => {
-      const source = db.getQuote(id);
-      const lines = db.getLines(id);
-      const today = todayISO();
-      const copy = db.insertQuote({
-        ...source,
-        number: db.nextNumber(Number(today.slice(0, 4))),
-        date: today,
-        status: 'brouillon',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
-      db.replaceLines(copy, lines);
-      return copy;
-    });
-    return redirect(req, res, `/devis/${copyId}?ok=1`);
-  }
   if (action === 'pdf') return redirect(req, res, `/devis/${id}/apercu`);
   let hash = '';
   if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
@@ -975,6 +957,7 @@ app.get('/devis', (req, res) => {
   const quotes = db.listQuotes(filter || null).map((quote) => ({
     ...quote,
     totals: summarize(db.getLines(quote.id)),
+    billing: db.invoiceForQuote(quote.id),
   }));
   render(req, res, 'quotes-list', { title: 'Devis', quotes, filter });
 });
@@ -1005,6 +988,37 @@ app.post('/devis/:id', (req, res) => {
   const existing = db.getQuote(Number(req.params.id));
   if (!existing) return res.status(404).type('text/plain').send('Devis introuvable.');
   handleQuotePost(req, res, existing);
+});
+
+app.post('/devis/:id/dupliquer', (req, res) => {
+  const id = Number(req.params.id);
+  const copyId = db.withTransaction(() => {
+    const source = db.getQuote(id);
+    if (!source) return null;
+    const today = todayISO();
+    const now = new Date().toISOString();
+    const copy = db.insertQuote({
+      ...source,
+      number: db.nextNumber(Number(today.slice(0, 4))),
+      date: today,
+      status: 'brouillon',
+      created_at: now,
+      updated_at: now,
+    });
+    db.replaceLines(copy, db.getLines(id));
+    return copy;
+  }, true);
+  if (!copyId) return res.status(404).type('text/plain').send('Devis introuvable.');
+  return redirect(req, res, `/devis/${copyId}?ok=1`);
+});
+
+app.post('/devis/:id/accepter', (req, res) => {
+  const quote = db.getQuote(Number(req.params.id));
+  if (!quote) return res.status(404).type('text/plain').send('Devis introuvable.');
+  if (quote.status !== 'accepte' && !db.acceptSentQuote(quote.id)) {
+    return res.status(409).type('text/plain').send('Seul un devis envoyé peut être accepté depuis la liste.');
+  }
+  return redirect(req, res, '/devis');
 });
 
 app.post('/devis/:id/supprimer', (req, res) => {

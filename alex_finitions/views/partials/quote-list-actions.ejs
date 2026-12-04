@@ -1,0 +1,23 @@
+<div class="quote-list-actions">
+  <a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a>
+  <details class="quote-actions">
+    <summary class="btn secondary" aria-label="Actions du devis <%= quote.number %>">⋯</summary>
+    <div class="quote-actions-options">
+      <form method="post" action="<%= base %>/devis/<%= quote.id %>/dupliquer">
+        <button class="secondary" type="submit">Dupliquer</button>
+      </form>
+      <% if (quote.status === 'envoye') { %>
+      <form method="post" action="<%= base %>/devis/<%= quote.id %>/accepter">
+        <button class="secondary" type="submit">Accepter</button>
+      </form>
+      <% } %>
+      <% if (quote.billing) { %>
+      <a class="btn secondary" href="<%= base %>/factures/<%= quote.billing.id %>">Voir la facture</a>
+      <% } else if (quote.status === 'accepte') { %>
+      <form method="post" action="<%= base %>/devis/<%= quote.id %>/facturer">
+        <button class="secondary" type="submit">Comptabiliser</button>
+      </form>
+      <% } %>
+    </div>
+  </details>
+</div>

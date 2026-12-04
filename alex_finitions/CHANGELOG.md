@@ -1,5 +1,9 @@
 # Changements
 
+## 1.5.1
+
+Enregistrement en bas du devis et menu d’actions dans la liste : dupliquer, accepter ou comptabiliser selon le statut.
+
 ## 1.5.0
 
 Facturation des devis acceptés : brouillon modifiable, numéro définitif à la validation, PDF et suivi du paiement.

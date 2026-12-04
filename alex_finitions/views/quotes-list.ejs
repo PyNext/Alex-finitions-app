@@ -26,7 +26,7 @@
           <span><%= formatMoney(quote.totals.tvac) %></span>
         </p>
       </a>
-      <a class="record-more" href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a>
+      <%- include('partials/quote-list-actions', { quote }) %>
     </article>
   <% }) %>
 </div>
@@ -50,7 +50,7 @@
           <td><%= quote.client_name %></td>
           <td class="num"><%= formatMoney(quote.totals.tvac) %></td>
           <td><span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span></td>
-          <td><a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a></td>
+          <td><%- include('partials/quote-list-actions', { quote }) %></td>
         </tr>
       <% }) %>
     </tbody>

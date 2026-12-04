@@ -217,3 +217,60 @@ test('réutilise une mention légale complète sortie des remarques, pas une men
   assert.equal(reducedVatNoticeFromQuote({ remarks: 'Note interne.\n' + withStraightApostrophes }), withStraightApostrophes);
   assert.equal(reducedVatNoticeFromQuote({ remarks: 'TVA 6 % : logement de plus de dix ans.' }), '');
 });
+
+test('liste des devis : les raccourcis respectent le statut et les enregistrements existants', async () => {
+  const draftId = quote('brouillon');
+  const sentId = quote('envoye');
+  const rejectedId = quote('refuse');
+  const original = db.getQuote(sentId);
+  const oldLines = db.getLines(sentId);
+  async function list() { return (await get('/devis')).text(); }
+
+  let html = await list();
+  assert.ok(html.includes('Actions du devis ' + original.number));
+  assert.ok(html.includes(`/devis/${draftId}/dupliquer`));
+  assert.ok(html.includes(`/devis/${sentId}/accepter`));
+  assert.ok(!html.includes(`/devis/${sentId}/facturer`));
+  assert.ok(!html.includes(`/devis/${draftId}/accepter`));
+  assert.ok(!html.includes(`/devis/${rejectedId}/accepter`));
+  assert.equal((await post(`/devis/${draftId}/accepter`)).status, 409);
+  assert.equal((await post(`/devis/${rejectedId}/accepter`)).status, 409);
+
+  const copy = await post(`/devis/${sentId}/dupliquer`);
+  assert.equal(copy.status, 302);
+  const copyId = Number(copy.headers.get('location').match(/\/devis\/(\d+)/)[1]);
+  const duplicate = db.getQuote(copyId);
+  assert.equal(duplicate.status, 'brouillon');
+  assert.equal(duplicate.client_id, original.client_id);
+  assert.equal(duplicate.jobsite_address, original.jobsite_address);
+  assert.notEqual(duplicate.number, original.number);
+  assert.deepEqual(db.getLines(copyId).map(({ id, quote_id, ...line }) => line),
+    oldLines.map(({ id, quote_id, ...line }) => line));
+  assert.deepEqual(db.getQuote(sentId), original);
+  assert.equal(db.invoiceForQuote(copyId), null);
+
+  const accepted = await post(`/devis/${sentId}/accepter`);
+  assert.equal(accepted.status, 302);
+  assert.equal(accepted.headers.get('location'), '/devis');
+  assert.equal(db.getQuote(sentId).status, 'accepte');
+  assert.deepEqual(db.getLines(sentId), oldLines);
+  html = await list();
+  assert.ok(!html.includes(`/devis/${sentId}/accepter`));
+  assert.ok(html.includes(`/devis/${sentId}/facturer`));
+
+  const invoiceLink = await draft(sentId);
+  html = await list();
+  assert.ok(!html.includes(`/devis/${sentId}/facturer`));
+  assert.ok(html.includes(`href="${invoiceLink}">Voir la facture</a>`));
+  assert.equal(await draft(sentId), invoiceLink);
+});
+
+test('fiche devis : le seul Enregistrer visible est en bas, sans Dupliquer', async () => {
+  const html = await (await get(`/devis/${quote('envoye')}`)).text();
+  const top = html.slice(html.indexOf('<div class="page-head">'), html.indexOf('<div class="quote-layout">'));
+  assert.ok(!top.includes('>Enregistrer</button>'));
+  assert.ok(!html.includes('>Dupliquer</button>'));
+  const save = html.indexOf('<div class="quote-save">');
+  assert.ok(save > html.indexOf('name="remarks"'));
+  assert.match(html.slice(save), /name="action" value="save">Enregistrer<\/button>/);
+});

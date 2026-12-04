@@ -417,6 +417,11 @@ function updateQuote(id, input) {
   );
 }
 
+function acceptSentQuote(id) {
+  return db.prepare("UPDATE quotes SET status = 'accepte', updated_at = ? WHERE id = ? AND status = 'envoye'")
+    .run(nowIso(), id).changes === 1;
+}
+
 function replaceLines(quoteId, lines) {
   db.prepare('DELETE FROM quote_lines WHERE quote_id = ?').run(quoteId);
   const insert = db.prepare(`
@@ -585,6 +590,7 @@ module.exports = {
   nextNumber,
   insertQuote,
   updateQuote,
+  acceptSentQuote,
   replaceLines,
   deleteQuote,
   markQuoteSent,

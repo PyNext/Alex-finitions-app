@@ -304,6 +304,15 @@ a.record { color: inherit; }
 
 .record-more { align-self: flex-start; font-size: 13px; }
 
+.quote-list-actions { display: flex; align-items: flex-start; gap: 12px; }
+.quote-list-actions > a { margin-top: 9px; }
+.quote-actions { margin-left: auto; text-align: right; }
+.quote-actions > summary { display: inline-flex; cursor: pointer; min-width: 44px; min-height: 44px; padding: 4px 10px; font-size: 1.35rem; }
+.quote-actions > summary::-webkit-details-marker { display: none; }
+.quote-actions-options { display: grid; gap: 6px; margin-top: 6px; text-align: left; }
+.quote-actions-options button, .quote-actions-options .btn { width: 100%; }
+.quote-save { display: flex; margin-top: 14px; justify-content: flex-end; }
+
 .quote-layout { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .quote-lines { order: 2; }
 .quote-side { order: 1; }
