@@ -110,6 +110,7 @@ indicateurs réels du tableau de bord. Une photo peut être ajoutée depuis
 l’avatar ; sans photo, les initiales de la société s’affichent. Cette photo
 est séparée du logo utilisé dans les PDF.
 
-Les écrans mobiles utilisent [Inter](https://rsms.me/inter/), fourni localement
-depuis le paquet Fontsource Variable 5.3.0. La licence accompagne les fichiers
-dans `public/fonts/Inter-OFL.txt`. La police Montserrat des PDF ne change pas.
+Les écrans mobiles utilisent [Montserrat](https://github.com/JulietaUla/Montserrat),
+fourni localement depuis le paquet Fontsource Variable 5.3.0. La licence
+accompagne les fichiers dans `public/fonts/Montserrat-OFL.txt`. Les PDF
+conservent leurs propres polices et leur mise en page.
