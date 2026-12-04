@@ -164,7 +164,8 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
       group.push(prepared[index]);
       index += 1;
     }
-    drawTable(doc, state, group);
+    if (invoice) drawTable(doc, state, group);
+    else drawQuoteTable(doc, state, group);
     state.y += 8;
   }
 
@@ -175,11 +176,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
   } else {
     drawQuoteTotals(doc, state, totals, summarizeOptions(lines));
-    drawWrappedSection(doc, state, 'Conditions de paiement', quote.payment_conditions);
-    drawWrappedSection(doc, state, 'Acomptes',
-      `Acompte 30 % : ${formatMoney(totals.acompte)} TVAC\nReste à payer après acompte : ${formatMoney(totals.tvac - totals.acompte)} TVAC`);
-    drawWrappedSection(doc, state, 'Remarques', quote.remarks);
-    drawSignature(doc, state);
+    drawQuoteClosing(doc, state, quote, totals);
   }
 }
 
@@ -295,12 +292,8 @@ function drawTable(doc, state, rows) {
       text: cell.text,
       align: cell.align,
       font: 'Helvetica-Bold',
-      fill: state.quoteStyle ? null : '#f2f2f2',
-    })), height, state.quoteStyle);
-    if (state.quoteStyle) {
-      doc.save().lineWidth(0.7).strokeColor(QUOTE_LINE)
-        .moveTo(LEFT, state.y + height).lineTo(LEFT + state.contentWidth, state.y + height).stroke().restore();
-    }
+      fill: '#f2f2f2',
+    })), height, false);
     state.y += height;
   };
   drawHeader();
@@ -311,8 +304,108 @@ function drawTable(doc, state, rows) {
       state.y = continuation(doc, state.documentLabel);
       drawHeader();
     }
-    drawCells(doc, state.y, widths, cells, height, state.quoteStyle);
+    drawCells(doc, state.y, widths, cells, height, false);
     state.y += height;
+  }
+}
+
+// Calculate visual lines before emitting PDF text: PDFKit never clips or repeats
+// the description, and the financial columns only belong to the first fragment.
+function quoteDescriptionLines(doc, description, width) {
+  const visual = [];
+  const paragraphs = String(description || '').split('\n');
+  paragraphs.forEach((value, index) => {
+    const text = value.trim();
+    if (!text) {
+      if (visual.length) visual.push({ text: '', height: 5, indent: 0 });
+      return;
+    }
+    const bullet = /^[•▪◦‣*–-]\s+/.exec(text);
+    const heading = /^\d+[.)]\s+/.test(text);
+    const font = heading || (index === 0 && paragraphs.length > 1 && !bullet)
+      ? 'Helvetica-Bold' : 'Helvetica';
+    const baseIndent = Math.min(20, (value.match(/^\s*/) || [''])[0].length * 2);
+    const bodyIndent = baseIndent + (bullet ? 12 : 0);
+    const available = width - bodyIndent;
+    doc.font(font).fontSize(9);
+    const words = (bullet ? text.slice(bullet[0].length) : text).split(/\s+/);
+    let line = '';
+    let first = true;
+    function flush() {
+      if (!line) return;
+      visual.push({
+        text: line, height: 10.7, indent: bodyIndent, font,
+        bullet: Boolean(bullet && first), keepWithNext: heading && first,
+      });
+      line = '';
+      first = false;
+    }
+    for (const word of words) {
+      const proposed = line ? line + ' ' + word : word;
+      if (doc.widthOfString(proposed) <= available) {
+        line = proposed;
+        continue;
+      }
+      flush();
+      // Also wrap long uninterrupted references or URLs.
+      for (const char of word) {
+        if (line && doc.widthOfString(line + char) > available) flush();
+        line += char;
+      }
+    }
+    flush();
+  });
+  while (visual.length && visual[visual.length - 1].text === '') visual.pop();
+  return visual.length ? visual : [{ text: '', height: 10.7, indent: 0 }];
+}
+
+function drawQuoteTable(doc, state, rows) {
+  const fixed = [27, 44, 37, 66, 31, 65];
+  const descriptionWidth = state.contentWidth - fixed.reduce((sum, value) => sum + value, 0);
+  const widths = [fixed[0], descriptionWidth, ...fixed.slice(1)];
+  const headerH = 17;
+  function header() {
+    drawCells(doc, state.y, widths, HEADERS.map((cell) => ({
+      ...cell, font: 'Helvetica',
+    })), headerH, true);
+    state.y += headerH;
+    doc.save().lineWidth(0.6).strokeColor(QUOTE_LINE)
+      .moveTo(LEFT, state.y).lineTo(LEFT + state.contentWidth, state.y).stroke().restore();
+  }
+  function nextPage() {
+    doc.addPage();
+    state.y = 28;
+    header();
+  }
+  if (state.y + headerH + 26 > pageLimit(doc)) {
+    nextPage();
+  } else {
+    header();
+  }
+  const x = LEFT + widths[0] + 3;
+  for (const row of rows) {
+    const visual = quoteDescriptionLines(doc, row.description, descriptionWidth - 8);
+    const cells = rowCells(row);
+    cells[1] = { text: '' };
+    const numberHeight = rowHeight(doc, widths, cells);
+    const minimum = Math.max(numberHeight, visual[0].height + (visual[1] ? visual[1].height : 0) + 6);
+    if (state.y + minimum > pageLimit(doc)) nextPage();
+    drawCells(doc, state.y, widths, cells, numberHeight, true);
+    let y = state.y + 3;
+    visual.forEach((line, index) => {
+      const next = visual[index + 1];
+      if (y + line.height + (line.keepWithNext && next ? next.height : 0) + 3 > pageLimit(doc)) {
+        nextPage();
+        y = state.y + 4;
+      }
+      if (line.text) {
+        doc.font(line.font).fontSize(9).fillColor(QUOTE_INK);
+        if (line.bullet) doc.text('•', x + line.indent - 9, y, { lineBreak: false });
+        doc.text(line.text, x + line.indent, y, { lineBreak: false });
+      }
+      y += line.height;
+    });
+    state.y = Math.max(state.y + numberHeight, y + 5);
   }
 }
 
@@ -399,13 +492,16 @@ function drawQuoteTotals(doc, state, totals, options) {
   const amounts = [];
   if (options.count) amounts.push(['Total des options HTVA (hors devis)', `(${formatMoney(options.htva)})`]);
   amounts.push(['Total HTVA du devis', formatMoney(totals.htva)]);
-  amounts.push(['TVA', formatMoney(totals.vat6 + totals.vat21)]);
+  if (totals.base6) amounts.push(['TVA 6 %', formatMoney(totals.vat6)]);
+  if (totals.base21) amounts.push(['TVA 21 %', formatMoney(totals.vat21)]);
+  amounts.push(['Total TVA', formatMoney(totals.vat6 + totals.vat21)]);
   amounts.push(['Total TVAC à payer', formatMoney(totals.tvac)]);
 
   const rowH = 17;
-  const leftW = 219;
-  const rightW = 248;
+  const leftW = 184;
+  const rightW = 226;
   const rightX = LEFT + state.contentWidth - rightW;
+  const vatX = rightX - 10 - leftW;
   const height = rowH * Math.max(vatRows.length, amounts.length);
   if (state.y + height > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
 
@@ -419,9 +515,9 @@ function drawQuoteTotals(doc, state, totals, options) {
   vatRows.forEach((row, i) => {
     const y = state.y + i * rowH;
     const end = i === vatRows.length - 1;
-    band(LEFT, y, leftW, end ? QUOTE_GREEN : i === 0 ? QUOTE_SHADE : null);
-    const widths = [62, 78, 79];
-    let x = LEFT;
+    band(vatX, y, leftW, end ? QUOTE_GREEN : i === 0 ? QUOTE_SHADE : null);
+    const widths = [53, 65, 66];
+    let x = vatX;
     row.forEach((value, col) => {
       cell(value, x, y, widths[col], { inverse: end, bold: end || i === 0, right: col !== 0 });
       x += widths[col];
@@ -430,11 +526,40 @@ function drawQuoteTotals(doc, state, totals, options) {
   amounts.forEach(([label, amount], i) => {
     const y = state.y + i * rowH;
     const end = i === amounts.length - 1;
-    band(rightX, y, rightW, end ? QUOTE_GREEN : label === 'TVA' || label.startsWith('Total HTVA') ? QUOTE_SHADE : null);
+    band(rightX, y, rightW, end ? QUOTE_GREEN : label === 'Total TVA' || label.startsWith('Total HTVA') ? QUOTE_SHADE : null);
     cell(label, rightX, y, 158, { bold: end, inverse: end });
     cell(amount, rightX + 158, y, rightW - 158, { bold: end, inverse: end, right: true });
   });
   state.y += height + 17;
+}
+
+function drawQuoteClosing(doc, state, quote, totals) {
+  const payment = String(quote.payment_conditions || '').trim();
+  const notes = String(quote.remarks || '').trim();
+  const intro = 'Conditions de paiement';
+  doc.font('Helvetica-Bold').fontSize(9);
+  const labelW = doc.widthOfString(intro + ' : ');
+  doc.font('Helvetica');
+  const paymentH = payment ? doc.heightOfString(payment, { width: state.contentWidth - labelW }) + 5 : 0;
+  const notesH = notes ? doc.heightOfString(notes, { width: state.contentWidth, lineGap: 1 }) + 28 : 0;
+  const closingH = paymentH + notesH + 158;
+  // Keep the terms and the signature together when they fit on a single page.
+  if (state.y + closingH > pageLimit(doc) && closingH <= pageLimit(doc) - 48) {
+    state.y = continuation(doc, state.documentLabel);
+  }
+  if (payment) {
+    if (paymentH < pageLimit(doc) - 48) {
+      if (state.y + paymentH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
+      state.y = labelValue(doc, LEFT, state.y, state.contentWidth, intro, payment, 9) + 5;
+    } else {
+      drawWrappedSection(doc, state, intro, payment);
+    }
+  }
+  drawWrappedSection(doc, state, 'Acomptes',
+    `• Acompte 30 % : ${formatMoney(totals.acompte)} TVAC\nReste à facturer : ${formatMoney(totals.tvac - totals.acompte)} TVAC`);
+  drawWrappedSection(doc, state, 'Conditions particulières', notes);
+  state.y += 15;
+  drawSignature(doc, state);
 }
 
 function drawWrappedSection(doc, state, title, text) {
