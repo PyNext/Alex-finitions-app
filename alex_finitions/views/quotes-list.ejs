@@ -7,21 +7,20 @@
 <% if (!quotes.length) { %>
   <p class="empty">Aucun devis<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce statut' : '') %>.</p>
 <% } else { %>
-<div class="record-list">
+<div class="record-list quote-compact-list">
   <% quotes.forEach(function (quote) { %>
     <article class="record">
       <a class="record-main" href="<%= base %>/devis/<%= quote.id %>">
         <div class="record-top">
-          <strong><%= quote.number %></strong>
+          <span class="quote-record-id"><strong><%= quote.number %></strong> <time datetime="<%= quote.date %>"><%= formatDate(quote.date) %></time></span>
+          <strong class="quote-record-amount" aria-label="Total TVAC <%= formatMoney(quote.totals.tvac) %>"><%= formatMoney(quote.totals.tvac) %></strong>
+        </div>
+        <div class="record-top">
+          <p class="record-client"><%= quote.client_name %></p>
           <span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span>
         </div>
-        <p class="record-client"><%= quote.client_name %></p>
-        <p class="record-meta">
-          <span><%= formatDate(quote.date) %></span>
-          <span><%= formatMoney(quote.totals.tvac) %></span>
-        </p>
       </a>
-      <%- include('partials/quote-list-actions', { quote }) %>
+      <%- include('partials/quote-list-actions', { quote, compact: true }) %>
     </article>
   <% }) %>
 </div>

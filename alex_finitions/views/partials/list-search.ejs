@@ -1,18 +1,23 @@
-<form method="get" action="<%= base %><%= path %>" class="mobile-list-toolbar card" role="search" aria-label="Recherche et filtres">
+<% const compactQuoteSearch = path === '/devis'; %>
+<form method="get" action="<%= base %><%= path %>" class="mobile-list-toolbar card<%= compactQuoteSearch ? ' quote-quick-search' : '' %>" role="search" aria-label="Recherche et filtres">
   <label class="mobile-list-query">
     <span>Rechercher</span>
-    <input name="q" type="search" value="<%= query %>" maxlength="100" placeholder="<%= placeholder %>">
+    <input name="q" type="search" enterkeyhint="search" value="<%= query %>" maxlength="100" placeholder="<%= placeholder %>">
   </label>
   <label class="mobile-list-status">
     <span>Statut</span>
-    <select name="statut">
-      <option value="">Tous les statuts</option>
+    <select name="statut" aria-label="Statut">
+      <option value=""><%= compactQuoteSearch ? 'Statut' : 'Tous les statuts' %></option>
       <% for (const [key, label] of options) { %>
       <option value="<%= key %>" <%= filter === key ? 'selected' : '' %>><%= label %></option>
       <% } %>
     </select>
   </label>
-  <button type="submit" class="secondary">Appliquer</button>
+  <% if (compactQuoteSearch) { %>
+  <button type="submit" class="secondary quote-quick-submit" aria-label="Appliquer la recherche et le statut">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
+  </button>
+  <% } else { %><button type="submit" class="secondary">Appliquer</button><% } %>
   <% if (filter || query) { %><a class="mobile-list-reset" href="<%= base %><%= path %>">Tout effacer</a><% } %>
 </form>
 <div class="desktop-only desktop-toolbar">

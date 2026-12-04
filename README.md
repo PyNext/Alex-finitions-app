@@ -88,3 +88,7 @@ Vérifier le total et les options dans **Totaux** et toucher **Visualisation →
 Ouvrir le PDF en plein écran** pour lire toutes les pages. Dans les listes
 **Devis** et **Factures**, on peut combiner une recherche et un statut.
 L’interface ordinateur et les données de l’application ne sont pas modifiées.
+
+En 1.7.2, la liste des devis sur téléphone est plus compacte : numéro,
+date, client, montant et statut sont visibles en deux lignes. Le PDF
+est accessible dans le menu **⋯**. La liste sur ordinateur ne change pas.

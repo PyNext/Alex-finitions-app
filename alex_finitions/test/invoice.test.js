@@ -328,10 +328,10 @@ test('interface mobile : recherche et statuts dans les deux listes, lien PDF nat
   const quoteId = quote('envoye');
   for (const route of ['/devis', '/factures']) {
     const html = await (await get(route + '?q=Client')).text();
-    const mobile = html.match(/<form[^>]+class="mobile-list-toolbar card"[\s\S]*?<\/form>/)?.[0];
+    const mobile = html.match(/<form[^>]+class="mobile-list-toolbar card(?: quote-quick-search)?"[\s\S]*?<\/form>/)?.[0];
     assert.ok(mobile, route);
-    assert.match(mobile, /type="search" value="Client"/);
-    assert.match(mobile, /<select name="statut">/);
+    assert.match(mobile, /type="search" enterkeyhint="search" value="Client"/);
+    assert.match(mobile, /<select name="statut" aria-label="Statut">/);
     assert.match(mobile, /Tout effacer/);
   }
   const editor = await (await get('/devis/' + quoteId)).text();
@@ -340,4 +340,19 @@ test('interface mobile : recherche et statuts dans les deux listes, lien PDF nat
   assert.match(editor, /name="action" value="visualisation"/);
   const preview = await (await get('/devis/' + quoteId + '/apercu')).text();
   assert.ok(preview.includes('class="btn quote-mobile-open-pdf" href="/devis/' + quoteId + '/pdf"'));
+});
+
+test('liste mobile compacte : numéro, date, client, montant et statut, avec le PDF dans le menu', async () => {
+  const id = quote('envoye');
+  const response = await get('/devis?statut=envoye');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const mobile = html.split('<div class="record-list quote-compact-list">')[1].split('<div class="table-wrap list-table">')[0];
+  assert.match(mobile, /<time datetime="2026-01-03">03\/01\/2026<\/time>/);
+  assert.match(mobile, /Total TVAC 130,20\s+€/);
+  assert.match(mobile, /Client fictif/);
+  assert.match(mobile, /Envoyé/);
+  assert.ok(mobile.includes(`href="/devis/${id}/apercu">Voir le PDF`));
+  assert.ok(mobile.includes(`action="/devis/${id}/accepter"`));
+  assert.ok(html.includes(`href="/devis/${id}/apercu">PDF`), 'le raccourci direct reste sur ordinateur');
 });

@@ -658,3 +658,45 @@ body.login main {
   .mobile-list-reset { grid-column: 1 / -1; justify-self: start; padding: 4px 0; }
   .invoice-mobile-late { color: var(--accent); font-weight: 700; }
 }
+
+@media (max-width: 999px) {
+  .quote-quick-search {
+    grid-template-columns: minmax(0, 1fr) minmax(86px, 30%) 44px;
+    align-items: center; gap: 5px; padding: 6px; margin-bottom: 8px;
+  }
+  .quote-quick-search .mobile-list-query { grid-column: auto; }
+  .quote-quick-search label { min-width: 0; }
+  .quote-quick-search label > span {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .quote-quick-search :is(input, select) { margin: 0; padding-inline: 8px; }
+  .quote-quick-submit { display: grid; place-items: center; width: 44px; padding: 0; }
+  .quote-quick-submit svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+}
+
+@media (max-width: 699px) {
+  .quote-compact-list { gap: 5px; }
+  .quote-compact-list .record {
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: center;
+    border-radius: 12px; padding: 5px 7px 5px 10px;
+  }
+  .quote-compact-list .record-main { min-width: 0; min-height: 48px; justify-content: center; gap: 2px; }
+  .quote-compact-list .record-top { gap: 5px; }
+  .quote-compact-list .record-top strong { font-size: .85rem; }
+  .quote-compact-list .quote-record-id { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; }
+  .quote-compact-list time { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+  .quote-compact-list .quote-record-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .quote-compact-list .record-client {
+    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .88rem;
+  }
+  .quote-compact-list .badge { flex: 0 0 auto; padding: 2px 6px; font-size: .72rem; }
+  .quote-compact-list .quote-actions { position: relative; }
+  .quote-compact-list .quote-actions > summary { width: 44px; justify-content: center; align-items: center; padding: 0; }
+  .quote-compact-list .quote-actions-options {
+    position: absolute; z-index: 20; right: 0; top: 100%; width: max-content; min-width: 160px;
+    padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 8px 18px #0006;
+  }
+  .quote-compact-list .quote-actions:not([open]) .quote-actions-options { display: none; }
+}

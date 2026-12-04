@@ -1,8 +1,10 @@
+<% const flat = typeof compact === 'boolean' && compact; %>
 <div class="quote-list-actions">
-  <a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a>
+  <% if (!flat) { %><a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a><% } %>
   <details class="quote-actions">
     <summary class="btn secondary" aria-label="Actions du devis <%= quote.number %>">⋯</summary>
     <div class="quote-actions-options">
+      <% if (flat) { %><a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/apercu">Voir le PDF</a><% } %>
       <form method="post" action="<%= base %>/devis/<%= quote.id %>/dupliquer">
         <button class="secondary" type="submit">Dupliquer</button>
       </form>
