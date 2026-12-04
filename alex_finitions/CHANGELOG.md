@@ -1,3 +1,7 @@
+## 1.8.10
+
+- La lecture locale propose aussi la référence et la mention « Payé » quand elles sont lisibles, et le calcul du HTVA à 21 % reste une action volontaire.
+
 ## 1.8.9
 
 - Lecture locale plus lisible sur les captures de facture et meilleure distinction entre vendeur et acheteur dans les mises en page à deux colonnes.

@@ -30,6 +30,10 @@ function receiptAmount(input) {
   return Number.isSafeInteger(cents) && cents <= 1000000000 ? cents : null;
 }
 
+function hasUnpaidStatus(text) {
+  return /\b(?:niet\s+betaald|non\s+paye|not\s+paid|unpaid|onbetaald|partiellement\s+paye|gedeeltelijk\s+betaald|partially\s+paid)\b/i.test(fold(text));
+}
+
 function readReceiptFields(text, ownCompany) {
   const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 350);
   // Match named fields only. An order number or a due date is not a fallback.
@@ -74,6 +78,12 @@ function readReceiptFields(text, ownCompany) {
   const invoice = labelled(/^(?:facture\s*(?:n(?:[°ºo]|umero)\.?|#)|(?:n(?:[°ºo]|umero)\.?|#)\s*(?:de\s+)?facture|factuurnummer|factuur\s*nr\.?|invoice\s*(?:number|no\.?|#))\s*[:#]?\s*/, s => {
     return /^(?=.*\d)[\p{L}\d][\p{L}\d./_-]{0,49}$/u.test(s) ? s : '';
   });
+  const reference = labelled(/^(?:(?:reference|referentie)(?:\s+(?:de\s+)?facture)?|factuurreferentie|invoice\s+reference)\b\s*[:.-]?\s*/, s => {
+    const value = /^[\p{L}\d][\p{L}\d./_-]{0,59}/u.exec(s)?.[0] || '';
+    return /\d/.test(value) ? value : '';
+  }) || labelled(/^ikea\s+referentie\b\s*[:.-]?\s*/, s => /^(\d{10})(?=\s|$)/.exec(s)?.[1] || '');
+  const markedPaid = lines.some(line => /^(?:(?:btw\s+tarief|tva|vat rate)\s+)?(?:betaald|paye|paid)(?:\s*[/|]\s*(?:betaald|paye|paid))*[.!]?$/i.test(fold(line)))
+    && !hasUnpaidStatus(text);
   const day = labelled(/^(?:date\s+(?:(?:de\s+(?:la\s+)?)?facture|de\s+facturation)|factuurdat(?:um|ue)|invoice\s+date)\s*:?\s*/, receiptDate)
     || labelled(/^date\s*:\s*/, receiptDate);
   const totalHt = labelled(/^(?:total\s+(?:h\.?t\.?v\.?a\.?|h\.?t\.?|hors\s+tva|excl\.?\s*btw|excl\.?\s*vat)|(?:montant|net)\s+(?:htva|hors\s+tva)|(?:totaal|bedrag)\s+excl\.?\s*btw|total\s+before\s+tax)\s*:?\s*/, receiptAmount);
@@ -87,6 +97,8 @@ function readReceiptFields(text, ownCompany) {
   if (supplier || (sellers.size === 0 && headers.length === 1)) fields.supplier = supplier || headers[0];
   if (invoice) fields.invoice = invoice;
   if (day) fields.day = day;
+  if (reference) fields.reference = reference;
+  if (markedPaid) fields.payment = 'Payé';
   if (typeof totalHt === 'number') fields.net = formatFixed(totalHt, 2);
   return { fields, ...(typeof finalGross === 'number' ? { gross: formatFixed(finalGross, 2) } : {}), vatMismatch: typeof totalHt === 'number' && (
     (typeof totalTax === 'number' && Math.abs(totalTax - purchaseVat(totalHt)) > 1)
@@ -174,9 +186,23 @@ async function readReceiptPhoto(photo, ownCompany) {
           '-crop', '100%x28%+0+0', '+repage', footer], { ...opts, timeout: 3000 });
         const sparse = await run('tesseract', [footer, 'stdout', '-l', 'fra+nld+eng', '--psm', '11'],
           { ...opts, timeout: 6000 });
-        const gross = readReceiptFields(sparse.stdout, ownCompany).gross;
-        if (gross) result.gross = gross;
+        const fromFooter = readReceiptFields(sparse.stdout, ownCompany);
+        if (fromFooter.gross) result.gross = fromFooter.gross;
+        if (fromFooter.fields.payment === 'Payé' && !hasUnpaidStatus(stdout)) result.fields.payment = 'Payé';
       } catch { /* The main pass remains available. */ }
+    }
+    if (!result.fields.reference && /referen/i.test(fold(stdout))) {
+      // Re-read the left header when a reference label is visible but its value
+      // is unclear among adjacent invoice columns.
+      try {
+        const header = join(dir, 'reference.png');
+        await run('convert', ['-limit', 'thread', '1', path, '-gravity', 'northwest',
+          '-crop', '55%x49%+0+0', '+repage', '-resize', '1350x3000', header], { ...opts, timeout: 3000 });
+        const head = await run('tesseract', [header, 'stdout', '-l', 'fra+nld+eng', '--psm', '6'],
+          { ...opts, timeout: 6000 });
+        const ref = readReceiptFields(head.stdout, ownCompany).fields.reference;
+        if (ref) result.fields.reference = ref;
+      } catch { /* Leave an unreadable reference blank. */ }
     }
     return result;
   } finally {

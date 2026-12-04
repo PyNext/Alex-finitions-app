@@ -36,10 +36,12 @@ if (receipts) {
   const read = receipts.querySelector('[data-receipt-read]');
   const apply = receipts.querySelector('[data-receipt-apply]');
   const status = receipts.querySelector('[data-receipt-status]');
+  const convertGross = receipts.querySelector('[data-receipt-convert]');
   const panel = receipts.querySelector('[data-receipt-suggestions]');
   const values = receipts.querySelector('[data-receipt-values]');
-  const labels = { supplier: 'Fournisseur', day: 'Date de facture', invoice: 'N° de facture', net: 'Montant HTVA' };
+  const labels = { supplier: 'Fournisseur', day: 'Date de facture', invoice: 'N° de facture', reference: 'Référence', payment: 'Paiement', net: 'Montant HTVA' };
   let suggestions = {};
+  let grossForConversion = null;
   let reading = false;
   let revision = 0;
   read.hidden = false;
@@ -52,6 +54,7 @@ if (receipts) {
   function reset() {
     revision++;
     panel.hidden = true;
+    grossForConversion = null;
     suggestions = {};
     if (!reading) report('');
   }
@@ -121,6 +124,10 @@ if (receipts) {
         line.textContent = 'Total TVAC lu : ' + grossAmounts.values().next().value + ' € (non recopié en HTVA)';
         values.append(line);
       }
+      const grossText = grossAmounts.size === 1 ? grossAmounts.values().next().value : '';
+      grossForConversion = !vatMismatch && !matches.net.size && /^\d+,\d{2}$/.test(grossText)
+        ? Number(grossText.replace(',', '')) : null;
+      convertGross.hidden = grossForConversion === null;
       apply.hidden = Object.keys(suggestions).length === 0;
       if (!values.children.length) {
         return report(lastError || 'Aucune info suffisamment claire. Vérifie les photos ou remplis les champs à la main.');
@@ -135,6 +142,19 @@ if (receipts) {
       read.disabled = false;
       reading = false;
     }
+  });
+
+  convertGross.addEventListener('click', () => {
+    if (grossForConversion === null || !window.confirm(
+      'La totalité de ce montant concerne ce chantier et est facturée à 21 % de TVA ? Vérifie la facture avant de confirmer.'
+    )) return;
+    const net = Math.round(grossForConversion * 100 / 121);
+    suggestions.net = (net / 100).toFixed(2).replace('.', ',');
+    const line = document.createElement('li');
+    line.textContent = 'HTVA calculé à 21 % : ' + suggestions.net + ' € (à vérifier)';
+    values.append(line);
+    convertGross.hidden = true;
+    apply.hidden = false;
   });
 
   apply.addEventListener('click', () => {

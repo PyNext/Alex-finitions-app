@@ -48,3 +48,14 @@ test('facture en deux colonnes : ne mélange pas l’acheteur, la date et le tot
   });
   assert.equal(readReceiptFields('Verkoper: Koper:\nFactuurnummer: FICTIF-777').fields.supplier, undefined);
 });
+
+test('lecture facture : référence libellée et paiement uniquement sur une mention explicite', () => {
+  const mock = 'IKEA Referentie 1234567890\nFactuurnummer: FICTIF-201\nDetail BTW Totaalbedrag € 816,99\nBTW tarief Betaald';
+  assert.deepEqual(readReceiptFields(mock), {
+    fields: { invoice: 'FICTIF-201', reference: '1234567890', payment: 'Payé' },
+    gross: '816,99',
+    vatMismatch: false,
+  });
+  assert.equal(readReceiptFields(mock + '\nNiet betaald').fields.payment, undefined);
+  assert.deepEqual(readReceiptFields('IKEA Referentie 12345\nOrder reference: 5480\nMontant payé'), { fields: {}, vatMismatch: false });
+});
