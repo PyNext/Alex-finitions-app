@@ -39,6 +39,7 @@
       <option value="21" <%= String(fiche.default_vat_rate) === '6' ? '' : 'selected' %>>21 %</option>
     </select>
   </label>
+  <input type="hidden" name="jobsite_point" value="<%= fiche.jobsite_point || '' %>">
   <label>Adresse du chantier
     <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off" placeholder="Si elle diffère de la facturation"><%= fiche.jobsite_address %></textarea>
   </label>
@@ -55,7 +56,8 @@
   copy.addEventListener('click', function () {
     const billing = document.querySelector('[name=billing_address]');
     document.getElementById('jobsite').value = billing.value;
+    document.querySelector('[name=jobsite_point]').value = '';
   });
 </script>
-<script src="<%= base %>/address.js"></script>
+<script src="<%= base %>/address.js?v=1.8.1"></script>
 <%- include('partials/foot') %>

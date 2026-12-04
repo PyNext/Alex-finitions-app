@@ -89,6 +89,14 @@ function createChantierStore(sql, transaction) {
       zone_key TEXT NOT NULL UNIQUE,
       token TEXT NOT NULL UNIQUE
     );
+    CREATE TABLE IF NOT EXISTS chantier_managed_zones (
+      chantier_id INTEGER PRIMARY KEY REFERENCES chantiers(id) ON DELETE CASCADE,
+      lat REAL,
+      lon REAL,
+      remote_id TEXT,
+      attempted INTEGER NOT NULL DEFAULT 0,
+      sync_state TEXT NOT NULL DEFAULT 'pending'
+    );
     CREATE INDEX IF NOT EXISTS idx_chantiers_client ON chantiers(client_id);
     CREATE TABLE IF NOT EXISTS chantier_days (
       chantier_id INTEGER NOT NULL REFERENCES chantiers(id) ON DELETE CASCADE,
@@ -122,8 +130,14 @@ function createChantierStore(sql, transaction) {
   `);
 
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
-      c.name AS client_name, q.number AS quote_number
-    FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id`;
+      c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state
+    FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id
+    LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id`;
+  const managedSQL = `SELECT p.id, p.zone, p.address, p.quote_id, m.lat, m.lon, m.remote_id, m.attempted, m.sync_state,
+      CASE WHEN q.status = 'refuse' OR EXISTS (
+        SELECT 1 FROM invoices i WHERE i.quote_id = p.quote_id AND i.status IN ('validee','payee')
+      ) THEN 1 ELSE 0 END AS closed
+      FROM chantier_managed_zones m JOIN chantiers p ON p.id = m.chantier_id JOIN quotes q ON q.id = p.quote_id`;
   function eventsFor(id, day) {
     return sql.prepare(`SELECT at_ms, event FROM chantier_events WHERE chantier_id = ? AND day = ?
       ORDER BY at_ms, event`).all(id, day);
@@ -143,6 +157,14 @@ function createChantierStore(sql, transaction) {
     const row = sql.prepare('SELECT * FROM chantier_days WHERE chantier_id = ? AND day = ?').get(id, key);
     return dayView(row || { day: key, edits: '{}' }, eventsFor(id, key));
   }
+  function writeEvent(id, kind, at) {
+    const key = dayKey(at);
+    return transaction(() => {
+      sql.prepare('INSERT OR IGNORE INTO chantier_days (chantier_id, day) VALUES (?, ?)').run(id, key);
+      const { changes } = sql.prepare('INSERT OR IGNORE INTO chantier_events VALUES (?, ?, ?, ?)').run(id, key, at, kind);
+      return { status: 200, day: key, duplicate: changes === 0 };
+    }, true);
+  }
   function expense(id, expenseId) {
     return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? AND id = ?').get(id, expenseId);
   }
@@ -156,6 +178,19 @@ function createChantierStore(sql, transaction) {
       return Number(sql.prepare(`INSERT INTO chantiers (client_id, quote_id, name, address, zone, zone_key, token)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.client, p.quote, p.name, p.address, p.zone, zoneKey(p.zone), randomBytes(32).toString('hex')).lastInsertRowid);
     },
+    managed: (id) => sql.prepare(managedSQL + ' WHERE p.id = ?').get(id),
+    managedList: () => sql.prepare(managedSQL).all(),
+    saveManaged(id, point, address) {
+      sql.prepare(`INSERT INTO chantier_managed_zones (chantier_id, lat, lon) VALUES (?, ?, ?)
+        ON CONFLICT(chantier_id) DO UPDATE SET
+          sync_state = CASE WHEN lat IS NOT excluded.lat OR lon IS NOT excluded.lon THEN 'pending' ELSE sync_state END,
+          lat = excluded.lat, lon = excluded.lon`).run(id, point?.lat ?? null, point?.lon ?? null);
+      if (address) sql.prepare('UPDATE chantiers SET address = ? WHERE id = ?').run(address, id);
+    },
+    managedState(id, state, remoteId, attempted) {
+      sql.prepare('UPDATE chantier_managed_zones SET sync_state = ?, remote_id = ?, attempted = ? WHERE chantier_id = ?')
+        .run(state, remoteId, Number(attempted), id);
+    },
     token: (id) => sql.prepare('SELECT token FROM chantiers WHERE id = ?').get(id)?.token,
     event(id, token, body, now = Date.now()) {
       const row = sql.prepare('SELECT token, zone_key FROM chantiers WHERE id = ?').get(id);
@@ -166,12 +201,19 @@ function createChantierStore(sql, transaction) {
       if (body.event !== 'enter' && body.event !== 'leave') return { status: 400, error: 'Utilise enter ou leave.' };
       const at = readEventTime(body.at, now);
       if (at == null) return { status: 400, error: 'Heure invalide ou future. Utilise ISO 8601 avec fuseau.' };
-      const key = dayKey(at);
-      return transaction(() => {
-        sql.prepare('INSERT OR IGNORE INTO chantier_days (chantier_id, day) VALUES (?, ?)').run(id, key);
-        const { changes } = sql.prepare('INSERT OR IGNORE INTO chantier_events VALUES (?, ?, ?, ?)').run(id, key, at, body.event);
-        return { status: 200, day: key, duplicate: changes === 0 };
-      }, true);
+      const managed = sql.prepare(managedSQL + ' WHERE p.id = ?').get(id);
+      if (managed && (managed.closed || managed.lat === null || managed.lon === null)) {
+        return { status: 409, error: 'Le pointage est arrêté pour ce chantier.' };
+      }
+      return writeEvent(id, body.event, at);
+    },
+    managedEvent(id, type, at, now = Date.now()) {
+      if (type !== 'enter' && type !== 'leave') return false;
+      const timestamp = readEventTime(at, now);
+      const managed = sql.prepare(managedSQL + ' WHERE p.id = ?').get(id);
+      if (!managed || managed.closed || managed.sync_state !== 'active' || timestamp == null) return false;
+      writeEvent(id, type, timestamp);
+      return true;
     },
     day,
     days(id) {

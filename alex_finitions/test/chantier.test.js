@@ -189,7 +189,7 @@ test('migration additive et réexécutable avec un client et un devis historique
   fs.copyFileSync(active, clone);
   const { DatabaseSync } = require('node:sqlite');
   const old = new DatabaseSync(clone);
-  old.exec('DROP TABLE chantier_expenses; DROP TABLE chantier_events; DROP TABLE chantier_days; DROP TABLE chantiers;');
+  old.exec('DROP TABLE chantier_expenses; DROP TABLE chantier_events; DROP TABLE chantier_days; DROP TABLE chantier_managed_zones; DROP TABLE chantiers;');
   old.close();
   db.openDatabase(paths);
   assert.equal(db.getClient(client).name, 'Ancien client');

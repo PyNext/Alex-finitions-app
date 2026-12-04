@@ -54,6 +54,21 @@
     <% } %>
   </div>
 </section>
+<% if (managed) { %>
+<section class="card">
+  <h2>Pointage Home Assistant</h2>
+  <% if (managed.closed) { %>
+    <p>Pointage arrêté. Les heures et dépenses sont conservées.</p>
+    <% if (managed.sync_state !== 'closed') { %><p class="hint">Retrait de la zone à vérifier dans Home Assistant.</p><% } %>
+  <% } else if (managed.sync_state === 'active') { %>
+    <p>Automatique, dès le devis. Zone : <code><%= p.zone %></code></p>
+  <% } else if (managed.lat === null || managed.lon === null) { %>
+    <p>Pointage en pause : confirme l’emplacement sur le devis.</p>
+  <% } else { %>
+    <p>Pointage non confirmé. La zone doit être synchronisée avec Home Assistant.</p>
+  <% } %>
+</section>
+<% } else { %>
 <details class="card chantier-webhook">
   <summary>Configurer le pointage Home Assistant</summary>
   <p>Envoie un POST JSON avec <code>zone</code>, <code>event</code> (enter / leave) et <code>at</code> (facultatif). Ajoute le chemin ci-dessous à l’adresse HTTPS directe de Batibot.</p>
@@ -62,5 +77,6 @@
   <label>En-tête Authorization<input readonly autocomplete="off" value="Bearer <%= token %>"></label>
   <p class="hint">Clé privée pour ce chantier : conserve-la dans les secrets de Home Assistant. Ne partage pas de capture de cet écran ouvert.</p>
 </details>
+<% } %>
 <script src="<%= base %>/chantier.js" defer></script>
 <%- include('partials/foot') %>

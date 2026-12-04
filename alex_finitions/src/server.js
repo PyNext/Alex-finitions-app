@@ -8,6 +8,8 @@ const express = require('express');
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
+const { parsePoint, addressKey, trackedEntity } = require('./chantier-gps');
+const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
@@ -53,6 +55,15 @@ if (!ingressMode && !process.env.APP_PASSWORD) {
 }
 
 db.openDatabase(dataDir);
+let haEntity = '';
+try {
+  const options = JSON.parse(fs.readFileSync(path.join(dataDir, 'options.json'), 'utf8'));
+  haEntity = trackedEntity(options.pointage_entite);
+} catch { /* No automatic pointage outside the configured app. */ }
+const autoZones = Boolean(process.env.SUPERVISOR_TOKEN && haEntity);
+const zoneSync = autoZones && require.main === module ? createZoneSync({
+  store: db.chantiers, entity: haEntity, connect: () => connectSupervisor(process.env.SUPERVISOR_TOKEN),
+}) : null;
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -476,8 +487,11 @@ function readClient(body, currentType = '') {
     billing_address: cleanText(body.billing_address),
     jobsite_address: cleanText(body.jobsite_address),
     default_vat_rate: Number(body.default_vat_rate) === 6 ? 6 : 21,
+    jobsite_point: '',
     client_type: body.client_type === undefined ? currentType : String(body.client_type),
   };
+  const point = parsePoint(body.jobsite_point, client.jobsite_address);
+  if (point) client.jobsite_point = JSON.stringify(point);
   if (!['', 'contact', 'entreprise'].includes(client.client_type)) errors.push('Type de client inconnu.');
   if (!client.name) errors.push('Le nom est obligatoire.');
   if (client.name.length > 200) errors.push('Le nom est trop long.');
@@ -892,6 +906,7 @@ function readHeader(body) {
       reference,
       responsable,
       jobsite,
+      gps: parsePoint(body.jobsite_point, jobsite),
       payment,
       remarks,
     },
@@ -920,6 +935,7 @@ function quoteViewFromHeader(existing, header) {
     responsable: header.responsable,
     client_id: header.client ? header.client.id : '',
     jobsite_address: header.jobsite,
+    gps: header.gps,
     default_vat_rate: header.vat,
     payment_conditions: header.payment,
     remarks: header.remarks,
@@ -944,6 +960,12 @@ function decorateLines(formLines) {
 }
 
 function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
+  const linked = quote.id ? db.chantiers().forQuote(quote.id) : null;
+  const managed = linked && db.chantiers().managed(linked.id);
+  const ownPoint = managed && managed.lat !== null && addressKey(managed.address) === addressKey(quote.jobsite_address)
+    ? { address: managed.address, lat: managed.lat, lon: managed.lon } : null;
+  const suggestedPoint = parsePoint(db.getClient(Number(quote.client_id))?.jobsite_point, quote.jobsite_address);
+  const gps = quote.gps || ownPoint || suggestedPoint;
   const { dbLines } = linesToDb(formLines);
   const totals = summarize(dbLines);
   const year = isValidISODate(quote.date) ? Number(quote.date.slice(0, 4)) : Number(todayISO().slice(0, 4));
@@ -951,7 +973,11 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   render(req, res, 'quote-form', {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
     invoice: null,
-    chantier: statusCode === 200 && quote.id ? db.chantiers().forQuote(quote.id) : null,
+    chantier: statusCode === 200 ? linked : null,
+    autoZones,
+    zoneNeedsPoint: req.query.zone === 'adresse',
+    zoneOverlap: req.query.zone === 'double',
+    pointJSON: gps ? JSON.stringify(gps) : '',
     billing: statusCode === 200 && quote.id ? db.invoiceForQuote(quote.id) : null,
     canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte',
     quote,
@@ -989,20 +1015,18 @@ function persistQuote(existingId, header, dbLines) {
     status: header.status,
     updated_at: now,
   };
-  return db.withTransaction(() => {
-    let id = existingId;
-    if (!id) {
-      id = db.insertQuote({
-        ...record,
-        number: db.nextNumber(Number(header.date.slice(0, 4))),
-        created_at: now,
-      });
-    } else {
-      db.updateQuote(id, record);
-    }
-    db.replaceLines(id, dbLines);
-    return id;
-  });
+  let id = existingId;
+  if (!id) {
+    id = db.insertQuote({
+      ...record,
+      number: db.nextNumber(Number(header.date.slice(0, 4))),
+      created_at: now,
+    });
+  } else {
+    db.updateQuote(id, record);
+  }
+  db.replaceLines(id, dbLines);
+  return id;
 }
 
 function handleQuotePost(req, res, existing) {
@@ -1016,12 +1040,42 @@ function handleQuotePost(req, res, existing) {
   const chantier = existing && db.chantiers().forQuote(existing.id);
   if (chantier && Number(header.client?.id) !== chantier.client_id) errors.push('Ce devis est lié à un chantier : son client ne peut pas être changé.');
   if (errors.length) return renderQuotePage(req, res, quote, formLines, errors, 400);
-  const id = persistQuote(existing && existing.id, header, dbLines);
+  let zoneMessage = '';
+  const id = db.withTransaction(() => {
+    const savedId = persistQuote(existing && existing.id, header, dbLines);
+    if (autoZones && header.status !== 'refuse') {
+      const current = db.getQuote(savedId);
+      const old = chantier && db.chantiers().managed(chantier.id);
+      if ((!chantier || old) && header.client.jobsite_address && header.jobsite
+        && !['validee','payee'].includes(db.invoiceForQuote(savedId)?.status)) {
+        const gps = header.gps || parsePoint(header.client.jobsite_point, header.jobsite)
+          || (old?.lat != null && addressKey(old.address) === addressKey(header.jobsite)
+            ? { lat: old.lat, lon: old.lon } : null);
+        const overlap = gps && db.chantiers().managedList().some(z => z.quote_id !== savedId && !z.closed
+          && z.lat === gps.lat && z.lon === gps.lon);
+        if (!gps || overlap) {
+          if (old) db.chantiers().saveManaged(chantier.id, null, header.jobsite);
+          zoneMessage = overlap ? 'double' : 'adresse';
+        } else {
+          const chantierId = chantier?.id || db.chantiers().create({
+            client: current.client_id, quote: savedId, name: current.client_name.slice(0, 120), address: current.jobsite_address,
+            zone: 'batibot_' + current.number.replace(/[^0-9]/g, '') + '_' + crypto.randomBytes(8).toString('hex'),
+          });
+          db.chantiers().saveManaged(chantierId, gps, header.jobsite);
+        }
+      } else if ((!chantier || old) && (!header.client.jobsite_address || !header.jobsite)) {
+        if (old) db.chantiers().saveManaged(chantier.id, null, header.jobsite);
+        zoneMessage = 'adresse';
+      }
+    }
+    return savedId;
+  }, true);
+  void zoneSync?.kick();
   if (action === 'pdf' || action === 'visualisation') return redirect(req, res, `/devis/${id}/apercu`);
   let hash = '';
   if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
   else if (/^(up|down|delete):/.test(action)) hash = '#lignes';
-  return redirect(req, res, `/devis/${id}?ok=1${hash}`);
+  return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${hash}`);
 }
 
 app.get('/devis', (req, res) => {
@@ -1250,6 +1304,7 @@ app.post('/factures/:id', (req, res) => {
     notice: dbLines.some((line) => line.line_type === 'poste' && line.vat_rate === 6) ? (current.reduced_vat_notice || REDUCED_VAT_NOTICE) : '',
   } : null;
   if (!db.saveInvoice(invoice.id, invoice, dbLines, final)) return lockedInvoice(res);
+  if (final) void zoneSync?.kick();
   return redirect(req, res, `/factures/${invoice.id}${final ? '' : '?ok=1'}`);
 });
 
@@ -1577,8 +1632,10 @@ if (require.main === module) {
     if (ingressMode) console.log('Mode Home Assistant (ingress) : pas de mot de passe sur le port 4789.');
   });
   const directServer = startDirectAccess();
+  zoneSync?.start();
 
   function shutdown() {
+    zoneSync?.stop();
     let pending = 1 + (directServer ? 1 : 0);
     const done = () => {
       pending -= 1;

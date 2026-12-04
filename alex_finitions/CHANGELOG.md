@@ -1,3 +1,8 @@
+## 1.8.1
+
+- Option de pointage automatique dès le premier devis enregistré : zone Home Assistant créée sur une adresse confirmée et retirée au refus ou à la validation de la facture.
+- Les zones manuelles et les historiques existants restent intacts.
+
 ## 1.8.0
 
 - Suivi des chantiers liés à un client ou à un devis : pointage Home Assistant, heures et dépenses modifiables, synthèse HTVA.

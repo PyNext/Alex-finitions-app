@@ -39,6 +39,8 @@
   </div>
   <% if (!invoice) { %><%- include('partials/quote-steps', { preview: false }) %><% } %>
   <%- include('partials/alerts') %>
+  <% if (!invoice && zoneNeedsPoint) { %><p class="card" role="status">Devis enregistré. Pour démarrer le pointage, complète l’adresse de chantier sur la fiche client et choisis l’adresse exacte dans les suggestions du devis ou indique ses coordonnées GPS.</p><% } %>
+  <% if (!invoice && zoneOverlap) { %><p class="card" role="status">Devis enregistré. Un autre chantier pointe déjà à cette adresse : pas de deuxième comptage automatique.</p><% } %>
   <% if (sentNotice) { %><p class="saved" role="status"><%= sentNotice %></p><% } %>
   <div class="quote-layout">
     <section class="quote-lines" id="devis-encoding">
@@ -214,7 +216,22 @@
         <% } %>
         <label>Adresse du chantier
           <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off"><%= quote.jobsite_address %></textarea>
+          <% if (!invoice && autoZones) { %>
+            <input type="hidden" name="jobsite_point" value="<%= pointJSON %>">
+            <small>Pointage : choisis l’adresse avec le numéro dans les suggestions. Une adresse déjà localisée sur la fiche client est reprise.</small>
+          <% } %>
         </label>
+        <% if (!invoice && autoZones) { %>
+          <details class="pointage-manuel">
+            <summary>Indiquer les coordonnées GPS manuellement</summary>
+            <div class="grid-2">
+              <label>Latitude<input id="pointage-lat" inputmode="decimal" placeholder="50.123456"></label>
+              <label>Longitude<input id="pointage-lon" inputmode="decimal" placeholder="4.123456"></label>
+            </div>
+            <button type="button" class="secondary" id="pointage-localiser">Confirmer cet emplacement</button>
+            <p class="hint" id="pointage-confirmation" role="status"><%= pointJSON ? 'Emplacement disponible pour cette adresse.' : '' %></p>
+          </details>
+        <% } %>
         <% if (!invoice) { %>
         <label>Conditions de paiement
           <textarea name="payment_conditions" rows="3"><%= quote.payment_conditions %></textarea>
@@ -242,9 +259,10 @@
 <% } %>
 <script src="<%= base %>/calc.js"></script>
 <script src="<%= base %>/quote.js?v=1.7.1"></script>
-<script src="<%= base %>/address.js"></script>
+<script src="<%= base %>/address.js?v=1.8.1"></script>
 <% } %>
 <% if (!invoice && canBill && !billing) { %>
 <form id="invoice-from-quote" method="post" action="<%= base %>/devis/<%= quote.id %>/facturer"></form>
 <% } %>
+<% if (!invoice && autoZones) { %><script src="<%= base %>/pointage.js" defer></script><% } %>
 <%- include('partials/foot') %>

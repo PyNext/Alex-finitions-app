@@ -2,6 +2,7 @@
   const field = document.getElementById('jobsite');
   if (!field) return;
 
+  const gps = document.querySelector('[name=jobsite_point]');
   const list = document.createElement('ul');
   list.className = 'suggestions';
   list.hidden = true;
@@ -28,9 +29,10 @@
     list.replaceChildren();
   }
 
-  function show(labels) {
+  function show(matches) {
     list.replaceChildren();
-    labels.forEach(function (label) {
+    matches.forEach(function (match) {
+      const label = match.address;
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
@@ -38,12 +40,16 @@
       button.addEventListener('mousedown', function (event) { event.preventDefault(); });
       button.addEventListener('click', function () {
         field.value = label;
+        if (gps) gps.value = Number.isFinite(match.lat) && Number.isFinite(match.lon) ? JSON.stringify(match) : '';
+        window.clearTimeout(timer);
+        seq += 1;
         hide();
+        field.dispatchEvent(new Event('batibot-address-chosen'));
       });
       item.append(button);
       list.append(item);
     });
-    list.hidden = labels.length === 0;
+    list.hidden = matches.length === 0;
   }
 
   async function search(query) {
@@ -55,18 +61,24 @@
       if (!response.ok) throw new Error('photon');
       const data = await response.json();
       if (token !== seq) return;
-      const labels = [];
+      const matches = [];
       (data.features || []).forEach(function (feature) {
-        const label = formatPlace(feature.properties || {});
-        if (label && labels.indexOf(label) === -1) labels.push(label);
+        const props = feature.properties || {};
+        const label = formatPlace(props);
+        if (!label || matches.some(function (match) { return match.address === label; })) return;
+        // Don't activate pointage on the centre of a street or city.
+        const coordinates = props.housenumber && feature.geometry?.type === 'Point' ? feature.geometry.coordinates : [];
+        matches.push({ address: label, lon: coordinates?.[0], lat: coordinates?.[1] });
       });
-      show(labels.slice(0, 5));
+      show(matches.slice(0, 5));
     } catch {
       if (token === seq) hide();
     }
   }
 
   field.addEventListener('input', function () {
+    if (gps) gps.value = '';
+    seq += 1;
     window.clearTimeout(timer);
     const query = field.value.trim();
     if (query.length < 4) {

@@ -113,7 +113,7 @@ function registerChantierPages(app, { render, redirect }) {
     const expenses = store().expenses(p.id);
     return render(req, res, 'chantier-detail', {
       title: p.name, p, days, expenses, summary: totals(days, expenses),
-      today: dayKey(), token: store().token(p.id), purchaseVat, clock, hourFormat,
+      today: dayKey(), token: p.managed_state ? '' : store().token(p.id), managed: store().managed(p.id), purchaseVat, clock, hourFormat,
       rate: RATE_CENTS, margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
     });
   });

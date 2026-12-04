@@ -19,7 +19,7 @@ Home Assistant construit l’image localement à partir du `Dockerfile` de l’a
 
 Augmentez `version` dans `alex_finitions/config.yaml`, puis poussez sur `main`. Dans la boutique, mettez à jour l’application.
 
-La version de cette branche est **1.8.0** (`slug: alex_finitions`).
+La version de cette branche est **1.8.1** (`slug: alex_finitions`).
 
 ## Accès direct
 
@@ -206,3 +206,44 @@ mode: queued
 Un chantier de plus : duplique la commande REST, ses deux secrets et l’automatisation, avec un nom de commande distinct et la nouvelle zone. `at` peut être omis (heure de réception), mais garde-le pour pouvoir renvoyer **le même** horodatage après un échec. La clé ne donne accès qu’au pointage du chantier associé. L’envoi n’inclut ni coordonnées GPS ni identifiant du téléphone. Un événement ne complète que sa journée à Bruxelles. S’il n’y a pas d’arrivée ce jour-là, une sortie seule initialise arrivée et départ à la même heure ; corrige la journée manuellement si nécessaire.
 
 Références : [RESTful Command](https://www.home-assistant.io/integrations/rest_command/) et [déclencheur Zone](https://www.home-assistant.io/docs/automation/trigger/#zone-trigger).
+
+### Zones automatiques dès le devis (1.8.1)
+
+Ce mode est facultatif. Il ne modifie pas les zones créées à la main ni les
+automatisations Google Sheets. La configuration du webhook manuel ci-dessus reste
+valable pour un chantier créé directement depuis une fiche client.
+
+1. Dans la **Configuration** de l’app Batibot dans Home Assistant, renseigne
+   `pointage_entite` avec un `person.…` ou un `device_tracker.…` dont la position
+   est réellement mise à jour par ton téléphone. En laissant le champ vide,
+   aucun pointage automatique par devis ne démarre. Redémarre l’app après ce choix.
+2. Sur un client fictif, saisis l’adresse du chantier et sélectionne une
+   suggestion **avec numéro** pour mémoriser sa position. Si une ancienne adresse
+   est seulement du texte, sélectionne la suggestion dans le devis ou confirme
+   manuellement la latitude et la longitude. Aucun appel de géocodage en arrière-plan
+   ni création de zone sur une adresse approximative.
+3. Enregistre le premier **brouillon**. Un chantier lié est créé et l’app programme
+   une zone passive de 80 m entourant l’adresse. Ouvre **Voir le chantier** et
+   vérifie que le pointage est indiqué comme automatique et que la zone Batibot
+   apparaît dans HA. Aucune automatisation par chantier ni ouverture de port
+   supplémentaire : Batibot demande les événements au Supervisor local.
+4. Teste une entrée et une sortie **après** synchronisation sur un emplacement
+   fictif. Vérifie la date, les heures et la pause dans **Chantiers → Heures**.
+   Les événements manqués quand le lien avec HA est indisponible ne sont pas
+   reconstitués. L’arrivée déjà passée au moment de créer la zone ne l’est pas non
+   plus ; saisis-la à la main si nécessaire.
+5. Pour annuler, mets le devis en **Refusé**. Après validation d’une facture
+   liée, le suivi s’arrête aussi. Une facture encore en brouillon ne ferme rien.
+   Vérifie que seule la zone Batibot est retirée et que les heures et dépenses
+   sont conservées. Si une zone gérée a entre-temps été renommée dans HA, Batibot
+   n’efface rien et affiche une synchronisation à vérifier.
+6. Si un autre devis utilise exactement le même point GPS et que son chantier
+   pointe déjà, aucun deuxième chantier automatique n’est créé sur ce point.
+   Une adresse modifiée sans emplacement confirmé laisse le pointage en pause.
+
+L’app utilise le [proxy interne du Supervisor](https://contributors.home-assistant.io/apps/guides/communication/#home-assistant-core),
+une permission d’administration requise par l’API de gestion des zones. Le code
+n’utilise cette permission que pour les zones Batibot, leurs abonnements de présence
+et la vérification d’entités de zone. Il ne conserve ni coordonnées du téléphone,
+ni états Home Assistant complets dans la base. Il ne crée ni facture ni numéro de
+facture à partir des passages.
