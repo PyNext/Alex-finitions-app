@@ -1,3 +1,7 @@
+## 1.8.7
+
+- La suppression d’un devis se fait uniquement depuis le menu ⋯ de la liste des devis.
+
 ## 1.8.6
 
 - Visualisation affiche le PDF dans le devis, sans quitter ses onglets ni enregistrer les changements.

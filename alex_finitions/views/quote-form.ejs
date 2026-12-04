@@ -269,11 +269,6 @@
   </div>
   <% } %>
 </form>
-<% if (!invoice && quote.id && !billing) { %>
-<form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" class="danger-row" onsubmit="return confirm('Supprimer ce devis ?');">
-  <button type="submit" class="danger">Supprimer le devis</button>
-</form>
-<% } %>
 <script src="<%= base %>/calc.js"></script>
 <script src="<%= base %>/quote.js?v=1.8.6"></script>
 <% if (!invoice) { %><script type="module" src="<%= base %>/quote-preview.js?v=1.8.6"></script><% } %>

@@ -599,6 +599,12 @@ test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async
   }
   const free = quote('brouillon');
   const billed = quote('accepte');
+  for (const suffix of ['', '?vue=infos', '?vue=totals', '?vue=preview', '/apercu']) {
+    const page = await request('GET', '/devis/' + free + suffix);
+    assert.equal(page.status, 200);
+    assert.ok(!page.text.includes('/devis/' + free + '/supprimer'));
+    assert.doesNotMatch(page.text, /Supprimer le devis/);
+  }
   assert.ok(db.createInvoiceFromQuote(billed, '2028-01-03', '2028-01-18').id);
   const onSite = quote('brouillon');
   db.chantiers().create({ client, quote: onSite, name, address: 'Rue Exemple', zone: 'Test blocage effacer' });
