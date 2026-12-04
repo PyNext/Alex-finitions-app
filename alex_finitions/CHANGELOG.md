@@ -1,3 +1,7 @@
+## 1.8.9
+
+- Lecture locale plus lisible sur les captures de facture et meilleure distinction entre vendeur et acheteur dans les mises en page à deux colonnes.
+
 ## 1.8.8
 
 - « Lire la facture » propose des champs à partir des photos, sans envoi externe ni enregistrement automatique.

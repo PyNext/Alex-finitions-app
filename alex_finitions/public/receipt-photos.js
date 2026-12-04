@@ -75,6 +75,7 @@ if (receipts) {
     let unread = 0;
     let lastError = '';
     let vatMismatch = false;
+    const grossAmounts = new Set();
     const matches = Object.fromEntries(Object.keys(labels).map(key => [key, new Set()]));
     try {
       for (const [index, item] of items.entries()) {
@@ -95,6 +96,7 @@ if (receipts) {
             continue;
           }
           vatMismatch ||= Boolean(result.vatMismatch);
+          if (typeof result.gross === 'string') grossAmounts.add(result.gross);
           for (const key of Object.keys(labels)) {
             const value = result.fields?.[key];
             if (typeof value === 'string' && value) matches[key].add(value);
@@ -114,6 +116,12 @@ if (receipts) {
         line.textContent = labels[key] + ' : ' + (key === 'day' ? value.split('-').reverse().join('/') : value);
         values.append(line);
       }
+      if (grossAmounts.size === 1) {
+        const line = document.createElement('li');
+        line.textContent = 'Total TVAC lu : ' + grossAmounts.values().next().value + ' € (non recopié en HTVA)';
+        values.append(line);
+      }
+      apply.hidden = Object.keys(suggestions).length === 0;
       if (!values.children.length) {
         return report(lastError || 'Aucune info suffisamment claire. Vérifie les photos ou remplis les champs à la main.');
       }

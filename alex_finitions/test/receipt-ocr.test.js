@@ -13,6 +13,7 @@ test('lecture facture : champs nommés, montant HTVA belge et contrôle TVA', ()
   ].join('\n');
   assert.deepEqual(readReceiptFields(mock, 'Alex Finitions SRL'), {
     fields: { supplier: 'Quincaillerie Démo SRL', day: '2026-12-04', invoice: 'F-2026/981', net: '1234,50' },
+    gross: '1493,75',
     vatMismatch: false,
   });
   assert.equal(readReceiptFields(mock.replace('259,25', '74,07'), 'Alex Finitions SRL').vatMismatch, true);
@@ -25,8 +26,25 @@ test('lecture facture : néerlandais, à payer ignoré et ambiguïté préservé
   ].join('\n');
   assert.deepEqual(readReceiptFields(mock), {
     fields: { supplier: 'Groothandel Voorbeeld BV', invoice: '566-21', day: '2026-12-04', net: '40,00' },
+    gross: '48,40',
     vatMismatch: false,
   });
   assert.equal(readReceiptFields(mock + '\nTotaal excl. btw: EUR 45,00').fields.net, undefined);
   assert.deepEqual(readReceiptFields('Alex Finitions SRL\nDate d’échéance : 04/12/2026\nTotal TVAC : 121,00 €\nTotal HTVA : 100,00 USD').fields, {});
+});
+
+
+test('facture en deux colonnes : ne mélange pas l’acheteur, la date et le total TTC', () => {
+  const mock = [
+    'FACTUUR', 'Verkoper: Koper:', 'Marchand Fictif NV Client Particulier',
+    'Factuurdatue 02/12/2026 Belgique', 'Factuurnummer: FICTIF-777',
+    'Totaalbedrag incl. BTW', '€ 29,00',
+    'Detail BTW Totaalbedrag € 816,99',
+  ].join('\n');
+  assert.deepEqual(readReceiptFields(mock), {
+    fields: { supplier: 'Marchand Fictif NV', invoice: 'FICTIF-777', day: '2026-12-02' },
+    gross: '816,99',
+    vatMismatch: false,
+  });
+  assert.equal(readReceiptFields('Verkoper: Koper:\nFactuurnummer: FICTIF-777').fields.supplier, undefined);
 });
