@@ -69,8 +69,10 @@
           const label = formatPlace(props);
           if (!label || matches.some(function (match) { return match.address === label; })) return;
           // Don't activate pointage on the centre of a street or city.
-          const coordinates = props.housenumber && feature.geometry?.type === 'Point' ? feature.geometry.coordinates : [];
-          matches.push({ address: label, lon: coordinates?.[0], lat: coordinates?.[1] });
+          const exact = Boolean(props.housenumber);
+          const allowApproximate = field.dataset.addressApproximate === 'true';
+          const coordinates = (exact || allowApproximate) && feature.geometry?.type === 'Point' ? feature.geometry.coordinates : [];
+          matches.push({ address: label, lon: coordinates?.[0], lat: coordinates?.[1], ...(allowApproximate ? { approximate: !exact } : {}) });
         });
         show(matches.slice(0, 5));
       } catch {

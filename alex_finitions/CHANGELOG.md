@@ -1,5 +1,7 @@
 ## 1.8.5
 
+- Une carte permet de placer ou déplacer le point du chantier sans saisir de coordonnées.
+- Encodage : le prix vide affiche 0,00 €, se dégage au toucher et prend deux décimales en sortant du champ.
 - Le grand + sur mobile ouvre un panneau de création avec les raccourcis chantier, client, devis, facturation et bibliothèque.
 
 ## 1.8.4

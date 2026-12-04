@@ -112,7 +112,7 @@
                 </select>
               </label>
               <label>Prix U.
-                <input name="line_price" class="price" inputmode="decimal" value="<%= line.price %>">
+                <input name="line_price" class="price" inputmode="decimal" placeholder="0,00 €" value="<%= line.price %>">
               </label>
             </div>
           <% } %>
@@ -234,15 +234,11 @@
         <% if (autoZones) { %><input type="hidden" name="jobsite_point" value="<%= pointJSON %>"><% } %>
         <% } %>
         <% if (!invoice && autoZones) { %>
-          <details class="pointage-manuel">
-            <summary>Indiquer les coordonnées GPS manuellement</summary>
-            <div class="grid-2">
-              <label>Latitude<input id="pointage-lat" inputmode="decimal" placeholder="50.123456"></label>
-              <label>Longitude<input id="pointage-lon" inputmode="decimal" placeholder="4.123456"></label>
-            </div>
-            <button type="button" class="secondary" id="pointage-localiser">Confirmer cet emplacement</button>
+          <div class="chantier-map-choice">
+            <button type="button" class="secondary" id="pointage-carte" aria-haspopup="dialog" aria-controls="chantier-map-dialog"
+              data-clients-url="<%= base %>/clients">Choisir sur la carte</button>
             <p class="hint" id="pointage-confirmation" role="status"><%= pointJSON ? 'Emplacement disponible pour cette adresse.' : '' %></p>
-          </details>
+          </div>
         <% } %>
         <% if (!invoice) { %>
         <label>Conditions de paiement
@@ -270,11 +266,15 @@
 </form>
 <% } %>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js?v=1.8.4-chantier"></script>
-<script src="<%= base %>/address.js?v=1.8.4-chantier"></script>
+<script src="<%= base %>/quote.js?v=1.8.5"></script>
+<script src="<%= base %>/address.js?v=1.8.5" defer></script>
 <% } %>
 <% if (!invoice && canBill && !billing) { %>
 <form id="invoice-from-quote" method="post" action="<%= base %>/devis/<%= quote.id %>/facturer"></form>
 <% } %>
-<% if (!invoice && autoZones) { %><script src="<%= base %>/pointage.js" defer></script><% } %>
+<% if (!invoice && autoZones && clients.length) { %>
+<%- include('partials/chantier-map') %>
+<script src="<%= base %>/cartes/leaflet-1.9.4.js" defer></script>
+<script src="<%= base %>/pointage.js?v=1.8.5" defer></script>
+<% } %>
 <%- include('partials/foot') %>

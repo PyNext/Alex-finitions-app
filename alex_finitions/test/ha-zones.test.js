@@ -249,3 +249,26 @@ test('fiche client sans chantier : le devis utilise la facturation localisée ou
   assert.equal((await request('/clients/' + legacy, { name: 'Fictif historique modifié' })).status, 302);
   assert.equal(db.getClient(legacy).jobsite_address, autre);
 });
+
+test('la carte du devis utilise des assets locaux et le point du client sélectionné', async () => {
+  const facturation = 'Rue du Point de Carte 1';
+  const point = { address: facturation, lat: 50.812, lon: 4.712 };
+  const cid = db.createClient({ name: 'Fictif carte', billing_address: facturation, billing_address_point: JSON.stringify(point) });
+  const reply = await request('/devis/nouveau?client=' + cid);
+  assert.equal(reply.status, 200);
+  const html = await reply.text();
+  assert.match(html, /Choisir sur la carte/);
+  assert.match(html, /<dialog id="chantier-map-dialog"/);
+  assert.doesNotMatch(html, /Indiquer les coordonnées GPS manuellement/);
+  assert.match(html, /\/cartes\/leaflet-1\.9\.4\.js/);
+  assert.equal((await request('/cartes/leaflet-1.9.4.js')).status, 200);
+  assert.equal((await request('/cartes/leaflet-1.9.4.css')).status, 200);
+  const scoped = await request('/clients/' + cid + '/emplacement-devis');
+  assert.equal(scoped.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await scoped.json(), { point });
+  const moved = { ...point, lat: 50.813, lon: 4.714 };
+  const r = await request('/devis', { ...quoteForm(cid, 'brouillon', ''), jobsite_mode: '1', jobsite_point: JSON.stringify(moved) });
+  const project = db.chantiers().forQuote(idFrom(r));
+  assert.equal(db.chantiers().managed(project.id).lat, moved.lat);
+  assert.deepEqual(JSON.parse(db.getClient(cid).billing_address_point), point);
+});

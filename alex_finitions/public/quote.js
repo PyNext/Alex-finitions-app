@@ -131,6 +131,7 @@
     price.name = 'line_price';
     price.className = 'price';
     price.inputMode = 'decimal';
+    price.placeholder = '0,00 €';
     price.value = '';
     quarters.append(
       field('Qté', qty),
@@ -269,12 +270,31 @@
     form.addEventListener('change', function (event) {
       if (event.target.closest('.line[data-type="poste"]')) recalc();
     });
+    const priceFields = '.price[name=line_price]';
+    function formatPrice(input) {
+      const raw = input.value.trim();
+      if (!raw) return;
+      const cents = calc.parseDecimal(raw, 2);
+      if (cents !== null && cents >= 0 && /\d/.test(raw)) input.value = calc.formatMoney(cents);
+    }
+    form.querySelectorAll(priceFields).forEach(formatPrice);
     form.addEventListener('focusin', function (event) {
       const input = event.target;
-      if (!input.matches('[name=line_qty], [name=line_price]')) return;
-      const normalized = input.value.trim().replace(/\s/g, '').replace(',', '.');
-      if (normalized === '' || Number(normalized) === 0) input.value = '';
-      else input.select();
+      if (input.matches(priceFields)) {
+        const cents = calc.parseDecimal(input.value, 2);
+        if (cents === 0) input.value = '';
+        else {
+          if (cents !== null && cents > 0) input.value = calc.formatFixed(cents, 2, true).replace(/\s/g, '');
+          input.select();
+        }
+      } else if (input.matches('[name=line_qty]')) {
+        const normalized = input.value.trim().replace(/\s/g, '').replace(',', '.');
+        if (normalized === '' || Number(normalized) === 0) input.value = '';
+        else input.select();
+      }
+    });
+    form.addEventListener('focusout', function (event) {
+      if (event.target.matches(priceFields)) formatPrice(event.target);
     });
 
     const client = document.getElementById('client_id');

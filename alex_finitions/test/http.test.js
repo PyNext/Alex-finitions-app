@@ -681,3 +681,18 @@ test('grand plus mobile : panneau Créer et raccourcis opérationnels', async ()
   }
   assert.doesNotMatch(panel, /Avenant|Commande/);
 });
+
+test('prix unitaire : zéro de présentation et saisie en euros sans créer de ligne vide', async () => {
+  const client = db.createClient({ name: 'Test prix en euros' });
+  const form = await request('GET', '/devis/nouveau?client=' + client);
+  assert.match(form.text, /name="line_price" class="price" inputmode="decimal" placeholder="0,00 €"/);
+  const saved = await request('POST', '/devis', {
+    date: '2026-12-01', validity_days: 30, client_id: client, default_vat_rate: 21,
+    line_type: ['poste','poste'], line_description: ['Peinture',''],
+    line_qty: ['1','1'], line_price: ['1,00 €',''], line_unit: ['u','u'], line_vat: ['21','21'],
+  });
+  assert.equal(saved.status, 302);
+  const id = Number(/\/devis\/(\d+)/.exec(saved.location)[1]);
+  assert.equal(db.getLines(id).length, 1);
+  assert.equal(db.getLines(id)[0].unit_price_cents, 100);
+});

@@ -1008,3 +1008,6 @@ body.login main {
   .quick-create[open] { animation: quick-create-rise .19s ease-out; }
   @keyframes quick-create-rise { from { transform: translateY(28px); opacity: .75; } to { transform: none; opacity: 1; } }
 }
+
+/* An untouched price stays empty in the form, even when zero is displayed. */
+input.price[name="line_price"]:focus::placeholder { color: transparent; opacity: 0; }

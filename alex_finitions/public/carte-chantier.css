@@ -1,0 +1,30 @@
+.chantier-map-choice > button { min-height: 44px; }
+.chantier-map-choice > p:empty { display: none; }
+.chantier-map-dialog {
+  color: var(--ink); background: var(--bg); box-sizing: border-box;
+  width: min(94vw, 680px); max-width: none; max-height: 92dvh;
+  border: 1px solid var(--line); border-radius: 17px; padding: 0;
+  overscroll-behavior: contain;
+}
+.chantier-map-dialog::backdrop { background: #101409a3; }
+.chantier-map-content { padding: 12px; }
+.chantier-map-content > p { margin: 6px 0 10px; }
+.chantier-map-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chantier-map-header h2 { margin: 0; }
+#chantier-map-close { min-width: 44px; min-height: 44px; font-size: 1.4rem; }
+.chantier-map-search { display: flex; align-items: end; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.chantier-map-search label { flex: 1 1 170px; }
+.chantier-map-search .suggestions { flex: 1 0 100%; order: 2; }
+#chantier-map-view { height: min(48dvh, 430px); min-height: 180px; border-radius: 10px; background: #e8e4da; isolation: isolate; }
+.chantier-map-marker { background: transparent; }
+.chantier-map-marker::before {
+  content: ''; position: absolute; top: 3px; left: 1px; width: 23px; height: 23px;
+  transform: rotate(-45deg); border-radius: 50% 50% 50% 1px;
+  background: #445b36; border: 2px solid #fff; box-shadow: 0 1px 5px #0008;
+}
+.chantier-map-marker::after {
+  content: ''; position: absolute; top: 11px; left: 9px; width: 8px; height: 8px;
+  background: #fff; border-radius: 50%;
+}
+.chantier-map-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.chantier-map-actions button { min-height: 44px; }

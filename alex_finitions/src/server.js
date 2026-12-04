@@ -42,6 +42,7 @@ const {
 
 const rootDir = path.join(__dirname, '..');
 const publicDir = path.join(rootDir, 'public');
+const leafletDir = path.dirname(require.resolve('leaflet'));
 const defaultLogoPath = path.join(publicDir, 'logo-alex-finitions.jpg');
 const ingressMode = process.env.INGRESS_MODE === '1';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(rootDir, 'data'));
@@ -351,6 +352,12 @@ app.use((req, res, next) => {
 
 registerChantierPages(app, { render, redirect });
 
+for (const extension of ['js', 'css']) {
+  app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {
+    res.sendFile(path.join(leafletDir, 'leaflet.' + extension), { maxAge: '1d', immutable: true });
+  });
+}
+
 app.get('/logo', (req, res) => {
   const file = currentLogoPath();
   if (!fs.existsSync(file)) return res.status(404).end();
@@ -624,6 +631,13 @@ app.post('/clients', (req, res) => {
   if (retour === '/chantiers/nouveau') return redirect(req, res, `/chantiers/nouveau?client=${id}`);
   if (retour) return redirect(req, res, retour);
   redirect(req, res, '/clients');
+});
+
+app.get('/clients/:id/emplacement-devis', (req, res) => {
+  const client = db.getClient(Number(req.params.id));
+  res.set('Cache-Control', 'no-store');
+  if (!client) return res.status(404).json({ point: null });
+  return res.json({ point: clientSitePoint(client, defaultSite(client)) });
 });
 
 app.get('/clients/:id', (req, res) => {

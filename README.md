@@ -220,8 +220,8 @@ valable pour un chantier créé directement depuis une fiche client.
 2. Sur un client fictif, sélectionne une adresse de facturation **avec numéro**
    dans les suggestions. Le devis la reprend comme adresse du chantier par défaut.
    Si le chantier est ailleurs, coche **Adresse de chantier différente** et choisis
-   l’adresse exacte lors du devis. Les coordonnées peuvent aussi être confirmées
-   manuellement. Aucun appel de géocodage en arrière-plan, ni création de zone
+   l’adresse exacte lors du devis. **Choisir sur la carte** permet de déplacer ou
+   poser le repère sans saisir de coordonnées. Aucun appel de géocodage en arrière-plan, ni création de zone
    sur une adresse approximative.
 3. Enregistre le premier **brouillon**. Un chantier lié est créé et l’app programme
    une zone passive de 80 m entourant l’adresse. Ouvre **Voir le chantier** et

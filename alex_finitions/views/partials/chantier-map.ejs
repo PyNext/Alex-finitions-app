@@ -1,0 +1,22 @@
+<dialog id="chantier-map-dialog" class="chantier-map-dialog" aria-labelledby="chantier-map-title">
+  <div class="chantier-map-content">
+    <header class="chantier-map-header">
+      <h2 id="chantier-map-title">Emplacement du chantier</h2>
+      <button type="button" class="secondary" id="chantier-map-close" aria-label="Fermer la carte">×</button>
+    </header>
+    <p class="hint">Zoome, puis touche le bon endroit ou déplace le repère.</p>
+    <form class="chantier-map-search" id="chantier-map-search-form">
+      <input type="hidden" name="map_search_point">
+      <label>Rechercher un lieu
+        <input type="search" id="chantier-map-query" placeholder="Rue, numéro, commune" autocomplete="off" data-address-suggestions data-address-point="map_search_point" data-address-approximate="true">
+      </label>
+      <button type="submit" class="secondary">Rechercher</button>
+    </form>
+    <div id="chantier-map-view" aria-label="Carte du chantier" role="region"></div>
+    <p class="hint" id="chantier-map-hint" role="status"></p>
+    <div class="chantier-map-actions">
+      <button type="button" class="secondary" id="chantier-map-center">Placer au centre</button>
+      <button type="button" id="chantier-map-apply" disabled>Confirmer cet emplacement</button>
+    </div>
+  </div>
+</dialog>
