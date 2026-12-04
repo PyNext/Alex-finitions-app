@@ -356,3 +356,41 @@ test('liste mobile compacte : numéro, date, client, montant et statut, avec le 
   assert.ok(mobile.includes(`action="/devis/${id}/accepter"`));
   assert.ok(html.includes(`href="/devis/${id}/apercu">PDF`), 'le raccourci direct reste sur ordinateur');
 });
+
+test('liste des factures compacte : Effacer un brouillon conserve le devis et protège les factures numérotées', async () => {
+  const source = quote('accepte', '2026-910');
+  const billSource = quote('accepte', '2026-911');
+  const paidSource = quote('accepte', '2026-912');
+  const unissued = await draft(source);
+  const numbered = await draft(billSource);
+  const paid = await draft(paidSource);
+  assert.equal((await post(numbered, form({ action: 'validate' }))).status, 302);
+  assert.equal((await post(paid, form({ action: 'validate' }))).status, 302);
+  const paidId = Number(paid.split('/').pop());
+  assert.equal(db.markInvoicePaid(paidId, '2026-12-03'), true);
+  const list = await (await get('/factures')).text();
+  assert.match(list, /invoice-compact-list/);
+  assert.ok(list.includes('Actions de la facture en brouillon, devis 2026-910'));
+  assert.ok(list.includes('Facture numérotée'));
+  assert.equal(list.split(unissued + '/supprimer"').length - 1, 2, 'mobile et ordinateur');
+  for (const route of [numbered, paid]) {
+    assert.ok(!list.includes(route + '/supprimer"'));
+    const existing = db.getInvoice(Number(route.split('/').pop()));
+    assert.equal((await post(route + '/supprimer')).status, 409);
+    assert.deepEqual(db.getInvoice(existing.id), existing);
+  }
+  const lines = db.getLines(source);
+  const original = db.getQuote(source);
+  const id = Number(unissued.split('/').pop());
+  assert.ok(db.getInvoiceLines(id).length > 0);
+  assert.equal((await post(unissued + '/supprimer')).status, 302);
+  assert.equal((await get(unissued)).status, 404);
+  assert.equal((await post(unissued + '/supprimer')).status, 404);
+  assert.equal(db.invoiceForQuote(source), null);
+  assert.deepEqual(db.getInvoiceLines(id), []);
+  assert.deepEqual(db.getQuote(source), original);
+  assert.deepEqual(db.getLines(source), lines);
+  assert.match(await (await get('/devis/' + source)).text(), /Comptabiliser pour la facturation/);
+  const newPath = await draft(source);
+  assert.equal(db.getInvoice(Number(newPath.split('/').pop())).number, null);
+});

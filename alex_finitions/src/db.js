@@ -463,6 +463,10 @@ function invoiceForQuote(quoteId) {
   return plain(db.prepare('SELECT id, number, status FROM invoices WHERE quote_id = ?').get(quoteId));
 }
 
+function deleteDraftInvoice(id) {
+  return db.prepare("DELETE FROM invoices WHERE id = ? AND status = 'brouillon' AND number IS NULL").run(id).changes === 1;
+}
+
 function listInvoices() {
   return db.prepare(`
     SELECT id, number, quote_number, client_name, jobsite_address, status, date, due_date
@@ -610,6 +614,7 @@ module.exports = {
   getInvoice,
   invoiceForQuote,
   listInvoices,
+  deleteDraftInvoice,
   getInvoiceLines,
   createInvoiceFromQuote,
   saveInvoice,

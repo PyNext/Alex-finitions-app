@@ -1,3 +1,7 @@
+## 1.8.3
+
+- Liste des factures compacte comme les devis, avec un menu ⋯ sur mobile et ordinateur. Seules les factures en brouillon peuvent être effacées ; le devis d’origine est conservé.
+
 ## 1.8.2
 
 - Ajout de « Effacer » au menu des devis sur mobile et ordinateur, avec confirmation. Un devis lié à une facture ou à un chantier reste protégé.

@@ -1252,6 +1252,14 @@ app.get('/factures/:id', (req, res) => {
   return renderInvoiceDetails(req, res, invoice);
 });
 
+app.post('/factures/:id/supprimer', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return missingInvoice(res);
+  if (db.deleteDraftInvoice(id)) return redirect(req, res, '/factures');
+  if (!db.getInvoice(id)) return missingInvoice(res);
+  return res.status(409).type('text/plain').send('Seule une facture en brouillon peut être effacée.');
+});
+
 app.post('/factures/:id', (req, res) => {
   const current = db.getInvoice(Number(req.params.id));
   if (!current) return missingInvoice(res);

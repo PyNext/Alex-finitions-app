@@ -4,26 +4,29 @@
 <% if (!invoices.length) { %>
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>
 <% } else { %>
-<div class="record-list">
+<div class="record-list quote-compact-list invoice-compact-list">
   <% invoices.forEach((invoice) => { %>
     <article class="record">
       <a class="record-main" href="<%= base %>/factures/<%= invoice.id %>">
         <div class="record-top">
-          <strong><%= invoice.number || 'Sans numéro' %></strong>
+          <span class="quote-record-id"><strong><%= invoice.number || 'Sans numéro' %></strong> <time datetime="<%= invoice.date %>"><%= formatDate(invoice.date) %></time></span>
+          <strong class="quote-record-amount" aria-label="Total TVAC <%= formatMoney(invoice.total) %>"><%= formatMoney(invoice.total) %></strong>
+        </div>
+        <div class="record-top">
+          <p class="record-client"><%= invoice.client_name %></p>
           <span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span>
         </div>
-        <p class="record-client"><%= invoice.client_name %></p>
-        <p class="record-meta"><%= formatMoney(invoice.total) %> TVAC</p>
-        <% if (invoice.due_date) { %>
+        <% if (invoice.status === 'validee' && invoice.due_date) { %>
           <p class="record-meta">Échéance : <%= formatDate(invoice.due_date) %><% if (invoice.late) { %> · <span class="invoice-mobile-late">En retard</span><% } %></p>
         <% } %>
       </a>
+      <%- include('partials/invoice-list-actions', { invoice, compact: true }) %>
     </article>
   <% }) %>
 </div>
 <div class="table-wrap list-table">
   <table>
-    <thead><tr><th>Numéro</th><th class="desktop-only desktop-col">Date</th><th>Client</th><th class="desktop-only desktop-col">Devis</th><th class="desktop-only desktop-col">Échéance</th><th class="num">Montant TVAC</th><th>Statut</th></tr></thead>
+    <thead><tr><th>Numéro</th><th class="desktop-only desktop-col">Date</th><th>Client</th><th class="desktop-only desktop-col">Devis</th><th class="desktop-only desktop-col">Échéance</th><th class="num">Montant TVAC</th><th>Statut</th><th aria-label="Actions"></th></tr></thead>
     <tbody>
       <% invoices.forEach((invoice) => { %>
         <tr>
@@ -37,6 +40,7 @@
           </td>
           <td class="num"><%= formatMoney(invoice.total) %></td>
           <td><span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span></td>
+          <td><%- include('partials/invoice-list-actions', { invoice, compact: false }) %></td>
         </tr>
       <% }) %>
     </tbody>
