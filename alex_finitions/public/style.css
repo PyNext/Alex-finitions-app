@@ -1057,3 +1057,9 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
     padding-inline: 8px;
   }
 }
+
+.expense-tvac { grid-column: 1 / -1; color: var(--muted); }
+.expense-tvac summary { cursor: pointer; min-height: 36px; display: list-item; padding-block: 6px; }
+.expense-tvac .grid-2 { align-items: end; }
+.expense-tvac .hint { margin-bottom: 0; }
+[data-receipt-manual-gross]:not([hidden]) { display: block; margin-bottom: 12px; }

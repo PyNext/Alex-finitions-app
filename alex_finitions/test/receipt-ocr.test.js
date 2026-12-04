@@ -59,3 +59,11 @@ test('lecture facture : référence libellée et paiement uniquement sur une men
   assert.equal(readReceiptFields(mock + '\nNiet betaald').fields.payment, undefined);
   assert.deepEqual(readReceiptFields('IKEA Referentie 12345\nOrder reference: 5480\nMontant payé'), { fields: {}, vatMismatch: false });
 });
+
+test('total TVAC sur plusieurs lignes : reconnu mais jamais copié dans le HTVA', () => {
+  const mock = 'Totaalbedrag incl. BTW\n55,19\nTotaalbedrag: €\nMontant total/Total amount\n816,99\nBetaald';
+  assert.deepEqual(readReceiptFields(mock), {
+    fields: { payment: 'Payé' }, gross: '816,99', vatMismatch: false,
+  });
+  assert.equal(readReceiptFields(mock + '\nTotaalbedrag: 810,00').gross, undefined);
+});

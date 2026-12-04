@@ -1,5 +1,31 @@
 'use strict';
 
+const confirmGross = () => window.confirm(
+  'La totalité de ce montant concerne ce chantier et est facturée à 21 % de TVA ? Vérifie la facture avant de confirmer.'
+);
+const calculatedNet = (grossCents) => (Math.round(grossCents * 100 / 121) / 100).toFixed(2).replace('.', ',');
+
+const tvac = document.querySelector('[data-expense-tvac]');
+if (tvac) {
+  const field = tvac.querySelector('[data-expense-gross]');
+  const status = tvac.querySelector('[data-expense-gross-status]');
+  const report = (message) => { status.textContent = message; status.hidden = !message; };
+  function calculate() {
+    const raw = field.value.replace(/[\s€]/g, '');
+    const amount = /^\d+(?:[.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
+    if (!Number.isFinite(amount) || amount > 10000000) return report('Indique le montant TVAC, par exemple 816,99.');
+    if (!confirmGross()) return;
+    const value = calculatedNet(Math.round(amount * 100));
+    tvac.closest('form').elements.net.value = value;
+    report('Total HTVA rempli : ' + value + ' €. Vérifie le montant avant d’enregistrer.');
+  }
+  tvac.querySelector('[data-expense-apply-gross]').addEventListener('click', calculate);
+  field.addEventListener('input', () => report(''));
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); calculate(); }
+  });
+}
+
 const receipts = document.querySelector('[data-receipt-photos]');
 if (receipts) {
   const list = receipts.querySelector('[data-receipt-selected]');
@@ -37,6 +63,8 @@ if (receipts) {
   const apply = receipts.querySelector('[data-receipt-apply]');
   const status = receipts.querySelector('[data-receipt-status]');
   const convertGross = receipts.querySelector('[data-receipt-convert]');
+  const manualGross = receipts.querySelector('[data-receipt-manual-gross]');
+  manualGross.addEventListener('click', () => { if (tvac) tvac.open = true; });
   const panel = receipts.querySelector('[data-receipt-suggestions]');
   const values = receipts.querySelector('[data-receipt-values]');
   const labels = { supplier: 'Fournisseur', day: 'Date de facture', invoice: 'N° de facture', reference: 'Référence', payment: 'Paiement', net: 'Montant HTVA' };
@@ -128,6 +156,7 @@ if (receipts) {
       grossForConversion = !vatMismatch && !matches.net.size && /^\d+,\d{2}$/.test(grossText)
         ? Number(grossText.replace(',', '')) : null;
       convertGross.hidden = grossForConversion === null;
+      manualGross.hidden = Boolean(matches.net.size || grossAmounts.size);
       apply.hidden = Object.keys(suggestions).length === 0;
       if (!values.children.length) {
         return report(lastError || 'Aucune info suffisamment claire. Vérifie les photos ou remplis les champs à la main.');
@@ -145,11 +174,8 @@ if (receipts) {
   });
 
   convertGross.addEventListener('click', () => {
-    if (grossForConversion === null || !window.confirm(
-      'La totalité de ce montant concerne ce chantier et est facturée à 21 % de TVA ? Vérifie la facture avant de confirmer.'
-    )) return;
-    const net = Math.round(grossForConversion * 100 / 121);
-    suggestions.net = (net / 100).toFixed(2).replace('.', ',');
+    if (grossForConversion === null || !confirmGross()) return;
+    suggestions.net = calculatedNet(grossForConversion);
     const line = document.createElement('li');
     line.textContent = 'HTVA calculé à 21 % : ' + suggestions.net + ' € (à vérifier)';
     values.append(line);

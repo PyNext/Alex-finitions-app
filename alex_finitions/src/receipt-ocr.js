@@ -89,9 +89,22 @@ function readReceiptFields(text, ownCompany) {
   const totalHt = labelled(/^(?:total\s+(?:h\.?t\.?v\.?a\.?|h\.?t\.?|hors\s+tva|excl\.?\s*btw|excl\.?\s*vat)|(?:montant|net)\s+(?:htva|hors\s+tva)|(?:totaal|bedrag)\s+excl\.?\s*btw|total\s+before\s+tax)\s*:?\s*/, receiptAmount);
   const totalTax = labelled(/^(?:total\s+(?:tva|btw|vat)|totaal\s+btw|(?:tva|btw|vat)\s+total(?:e)?)\s*:?\s*/, receiptAmount);
   const totalGross = labelled(/^(?:total\s+(?:t\.?v\.?a\.?c\.?|t\.?t\.?c\.?|tva\s+comprise|incl\.?\s*(?:btw|vat))|totaal\s+incl\.?\s*btw)\s*:?\s*/, receiptAmount);
-  // Some invoices print the final amount beside the VAT detail heading.
-  const finalGross = totalGross === '' ? labelled(
-    /^(?:detail\s+btw\s*:?\s+)?totaalbedrag\b\s*:?\s*/, receiptAmount) : totalGross;
+  // A bilingual footer sometimes separates the total label, caption and number.
+  const dutchTotals = new Set();
+  for (const [i, line] of lines.entries()) {
+    const label = /^(?:detail\s+btw\s*:?\s+)?totaal[ -]*bedra[gq]\b\s*[:.]?\s*/.exec(fold(line));
+    if (!label) continue;
+    let raw = line.slice(label[0].length).trim();
+    if (!raw || /^(?:eur|€)$/i.test(raw)) {
+      let j = i + 1;
+      if (/^(?:montant total|total amount)(?:\s*[/|]\s*(?:montant total|total amount))?\s*:?$/i.test(fold(lines[j] || ''))) j++;
+      raw = lines[j] || '';
+    }
+    const cents = receiptAmount(raw);
+    if (cents !== null) dutchTotals.add(cents);
+  }
+  const finalGross = typeof totalGross === 'number' ? totalGross
+    : dutchTotals.size === 1 ? dutchTotals.values().next().value : '';
 
   const fields = {};
   if (supplier || (sellers.size === 0 && headers.length === 1)) fields.supplier = supplier || headers[0];
@@ -177,13 +190,14 @@ async function readReceiptPhoto(photo, ownCompany) {
     path = await preparePhoto(path, dir, opts);
     const { stdout } = await run('tesseract', [path, 'stdout', '-l', 'fra+nld+eng', '--psm', '6'], opts);
     const result = readReceiptFields(stdout, ownCompany);
-    if (!result.gross && !result.fields.net && path === join(dir, 'lecture.png')) {
+    if (!result.gross && !result.fields.net) {
       // A totals box can be sparse even when the main invoice is a dense table.
       // Keep only the explicitly labelled TVAC from the footer pass; never turn it into HTVA.
       try {
         const footer = join(dir, 'totaux.png');
-        await run('convert', ['-limit', 'thread', '1', path, '-gravity', 'south',
-          '-crop', '100%x28%+0+0', '+repage', footer], { ...opts, timeout: 3000 });
+        await run('convert', ['-limit', 'thread', '1', '-limit', 'memory', '96MiB', '-limit', 'map', '192MiB',
+          '-limit', 'width', '12000', '-limit', 'height', '12000', path, '-gravity', 'southeast',
+          '-crop', '76%x30%+0+0', '+repage', '-resize', '1400x1250', footer], { ...opts, timeout: 3500 });
         const sparse = await run('tesseract', [footer, 'stdout', '-l', 'fra+nld+eng', '--psm', '11'],
           { ...opts, timeout: 6000 });
         const fromFooter = readReceiptFields(sparse.stdout, ownCompany);

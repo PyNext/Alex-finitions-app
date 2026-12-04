@@ -1,3 +1,7 @@
+## 1.8.11
+
+- Le total en bas de facture est relu séparément. Si la photo ne suffit pas, un montant TVAC peut être saisi à la main pour calculer le HTVA après confirmation du taux de 21 %.
+
 ## 1.8.10
 
 - Sur mobile, le formulaire de dépense regroupe la date et l’origine, la quantité et le total, puis les informations de facture sur deux colonnes.
