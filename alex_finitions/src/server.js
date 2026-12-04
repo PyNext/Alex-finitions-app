@@ -1034,7 +1034,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   res.status(statusCode);
   render(req, res, 'quote-form', {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
-    invoice: null,
+    invoice: null, pdfJsPath,
     chantier: statusCode === 200 ? linked : null,
     autoZones,
     zoneNeedsPoint: req.query.zone === 'adresse',
@@ -1057,10 +1057,9 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   });
 }
 
-function persistQuote(existingId, header, dbLines) {
-  const now = new Date().toISOString();
+function quoteRecordFromHeader(header) {
   const client = header.client;
-  const record = {
+  return {
     date: header.date,
     validity_days: header.validity,
     reference: header.reference,
@@ -1076,8 +1075,12 @@ function persistQuote(existingId, header, dbLines) {
     payment_conditions: header.payment,
     remarks: header.remarks,
     status: header.status,
-    updated_at: now,
   };
+}
+
+function persistQuote(existingId, header, dbLines) {
+  const now = new Date().toISOString();
+  const record = { ...quoteRecordFromHeader(header), updated_at: now };
   let id = existingId;
   if (!id) {
     id = db.insertQuote({
@@ -1167,6 +1170,33 @@ app.get('/devis/nouveau', (req, res) => {
 });
 
 app.post('/devis', (req, res) => handleQuotePost(req, res, null));
+
+async function previewQuote(req, res, next) {
+  const existing = req.params.id ? db.getQuote(Number(req.params.id)) : null;
+  if (req.params.id && !existing) return res.status(404).json({ errors: ['Devis introuvable.'] });
+  const { header, errors } = readHeader(req.body, existing);
+  const { dbLines, errors: lineErrors } = linesToDb(parseFormLines(req.body, true));
+  errors.push(...lineErrors);
+  const chantier = existing && db.chantiers().forQuote(existing.id);
+  if (chantier && Number(header.client?.id) !== chantier.client_id) {
+    errors.push('Ce devis est lié à un chantier : son client ne peut pas être changé.');
+  }
+  if (errors.length) return res.status(400).json({ errors });
+  try {
+    const pdf = await renderPdf({
+      quote: { ...quoteRecordFromHeader(header), number: existing?.number || 'BROUILLON' },
+      lines: dbLines,
+      settings: db.getSettings(),
+      logoPath: currentLogoPath(),
+    });
+    res.set('Cache-Control', 'no-store').type('application/pdf').send(pdf);
+  } catch (error) {
+    next(error);
+  }
+}
+
+app.post('/devis/previsualisation', previewQuote);
+app.post('/devis/:id/previsualisation', previewQuote);
 
 app.get('/devis/:id', (req, res) => {
   const quote = db.getQuote(Number(req.params.id));

@@ -197,10 +197,17 @@
   if (workspace) {
     const steps = [...form.querySelectorAll('[data-quote-step]')];
     const goToTotals = form.querySelector('[data-jump-to-totals]');
+    const layout = form.querySelector('.quote-layout');
+    const preview = document.getElementById('devis-preview');
+    const pdfShortcut = form.querySelector('.mobile-quote-pdf');
     const isNewQuote = /\/devis$/.test(form.getAttribute('action') || '');
     function selectPane(pane) {
       if (!steps.some((step) => step.dataset.quoteStep === pane)) return;
       form.dataset.activePane = pane;
+      if (preview) {
+        preview.hidden = pane !== 'preview';
+        layout.hidden = pane === 'preview';
+      }
       for (const step of steps) {
         if (step.dataset.quoteStep === pane) step.setAttribute('aria-current', 'location');
         else step.removeAttribute('aria-current');
@@ -216,6 +223,11 @@
         selectPane(step.dataset.quoteStep);
       });
     }
+    pdfShortcut?.addEventListener('click', function (event) {
+      if (!preview) return;
+      event.preventDefault();
+      selectPane('preview');
+    });
     if (goToTotals) {
       goToTotals.addEventListener('click', function (event) {
         event.preventDefault();

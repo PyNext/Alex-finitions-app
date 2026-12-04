@@ -718,3 +718,37 @@ test('visualisation mobile : PDF et moteur servis par le même chemin Home Assis
   }
   assert.equal((await get(engine + '/pdf.sandbox.min.mjs')).status, 404);
 });
+
+test('Visualisation est un onglet du devis et rend les modifications sans enregistrer', async () => {
+  const quote = db.listQuotes().find(q => q.client_id && db.getClient(q.client_id));
+  assert.ok(quote);
+  const route = '/devis/' + quote.id;
+  const editor = await request('GET', route);
+  assert.match(editor.text, /data-quote-step="preview"/);
+  assert.match(editor.text, /id="devis-preview"[^>]+hidden/);
+  assert.ok(editor.text.includes('data-pdf-post="' + route + '/previsualisation"'));
+  assert.doesNotMatch(editor.text, /Retour au devis/);
+
+  const before = db.getQuote(quote.id);
+  const originalLines = db.getLines(quote.id);
+  const count = db.listQuotes().length;
+  const form = {
+    client_id: quote.client_id, date: quote.date, validity_days: 30, default_vat_rate: 21,
+    reference: 'Aperçu sans écriture', line_type: 'poste', line_description: 'Ligne non enregistrée',
+    line_qty: '2', line_unit: 'm²', line_vat: '21', line_price: '16,50',
+  };
+  for (const root of [route, '/devis']) {
+    const response = await fetch(base + root + '/previsualisation', { method: 'POST', body: formBody(form) });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-type'), /application\/pdf/);
+    const pdf = Buffer.from(await response.arrayBuffer());
+    assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  }
+  const bad = await request('POST', route + '/previsualisation', { ...form, line_price: 'abc' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.text, /prix invalide/);
+  assert.deepEqual(db.getQuote(quote.id), before);
+  assert.deepEqual(db.getLines(quote.id), originalLines);
+  assert.equal(db.listQuotes().length, count);
+});

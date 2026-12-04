@@ -1,6 +1,6 @@
 ## 1.8.6
 
-- Sur mobile, Visualisation affiche directement le PDF du devis, avec les flèches pour passer d’une page à l’autre.
+- Visualisation affiche le PDF dans le devis, sans quitter ses onglets ni enregistrer les changements.
 
 ## 1.8.5
 

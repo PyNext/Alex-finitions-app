@@ -18,13 +18,7 @@
 </section>
 <section class="quote-mobile-pdf" aria-label="Aperçu du PDF"
   data-pdf="<%= base %>/devis/<%= quote.id %>/pdf" data-engine="<%= base + pdfJsPath %>">
-  <div class="quote-pdf-controls" data-pdf-controls hidden>
-    <button class="btn secondary" type="button" aria-label="Page précédente" data-pdf-prev>←</button>
-    <span data-pdf-page aria-live="polite"></span>
-    <button class="btn secondary" type="button" aria-label="Page suivante" data-pdf-next>→</button>
-  </div>
-  <p class="hint" data-pdf-message role="status" hidden></p>
-  <canvas data-pdf-canvas role="img" aria-label="Page du devis" hidden></canvas>
+  <%- include('partials/quote-pdf-canvas') %>
 </section>
 <iframe class="pdf-view" loading="lazy" src="<%= base %>/devis/<%= quote.id %>/pdf" title="Aperçu du devis <%= quote.number %>"></iframe>
 </div>
