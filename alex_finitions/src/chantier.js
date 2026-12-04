@@ -127,6 +127,13 @@ function createChantierStore(sql, transaction) {
       source TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_chantier_expenses ON chantier_expenses(chantier_id, day);
+    CREATE TABLE IF NOT EXISTS chantier_expense_photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      expense_id INTEGER NOT NULL REFERENCES chantier_expenses(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp','image/heic')),
+      data BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_chantier_expense_photos ON chantier_expense_photos(expense_id);
   `);
 
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
@@ -232,7 +239,8 @@ function createChantierStore(sql, transaction) {
     },
     expense,
     expenses(id) {
-      return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? ORDER BY day DESC, id DESC').all(id);
+      return sql.prepare(`SELECT e.*, (SELECT count(*) FROM chantier_expense_photos p WHERE p.expense_id = e.id) AS photo_count
+        FROM chantier_expenses e WHERE e.chantier_id = ? ORDER BY e.day DESC, e.id DESC`).all(id);
     },
     saveExpense(id, expenseId, e) {
       const fields = [e.day, e.description, e.quantity, e.supplier, e.invoice, e.reference, e.net, e.payment, e.kind, e.source];
@@ -240,7 +248,23 @@ function createChantierStore(sql, transaction) {
         supplier = ?, invoice_number = ?, reference = ?, net_cents = ?, payment = ?, kind = ?, source = ?
         WHERE chantier_id = ? AND id = ?`).run(...fields, id, expenseId).changes;
       return sql.prepare(`INSERT INTO chantier_expenses (day, description, quantity_milli, supplier, invoice_number,
-        reference, net_cents, payment, kind, source, chantier_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...fields, id).changes;
+        reference, net_cents, payment, kind, source, chantier_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...fields, id).lastInsertRowid;
+    },
+    expensePhotos(id, expenseId) {
+      return sql.prepare(`SELECT p.id FROM chantier_expense_photos p JOIN chantier_expenses e ON e.id = p.expense_id
+        WHERE e.chantier_id = ? AND e.id = ? ORDER BY p.id`).all(id, expenseId);
+    },
+    expensePhoto(id, expenseId, photoId) {
+      return sql.prepare(`SELECT p.mime, p.data FROM chantier_expense_photos p JOIN chantier_expenses e ON e.id = p.expense_id
+        WHERE e.chantier_id = ? AND e.id = ? AND p.id = ?`).get(id, expenseId, photoId);
+    },
+    updateExpensePhotos(id, expenseId, remove, photos) {
+      const del = sql.prepare(`DELETE FROM chantier_expense_photos
+        WHERE id = ? AND expense_id = (SELECT id FROM chantier_expenses WHERE id = ? AND chantier_id = ?)`);
+      for (const photoId of remove) del.run(photoId, expenseId, id);
+      const add = sql.prepare(`INSERT INTO chantier_expense_photos (expense_id, mime, data)
+        SELECT id, ?, ? FROM chantier_expenses WHERE id = ? AND chantier_id = ?`);
+      for (const { mime, buffer } of photos) add.run(mime, buffer, expenseId, id);
     },
     deleteExpense: (id, expenseId) => sql.prepare('DELETE FROM chantier_expenses WHERE chantier_id = ? AND id = ?').run(id, expenseId).changes,
   };

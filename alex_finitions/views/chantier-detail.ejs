@@ -45,6 +45,9 @@
     <article class="chantier-line">
       <div><a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>"><strong><%= e.description %></strong></a>
       <span class="hint"><%= formatDate(e.day) %> · <%= e.supplier %> · Qté <%= formatQtyInput(e.quantity_milli) %></span></div>
+      <% if (e.photo_count) { %>
+        <a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>#justificatifs">Voir <%= e.photo_count %> photo<%= e.photo_count > 1 ? 's' : '' %></a>
+      <% } %>
       <p><strong><%= formatMoney(e.net_cents) %> HTVA</strong> · TVA 21 % : <%= formatMoney(vat) %> · <%= formatMoney(e.net_cents + vat) %> TVAC<% if (e.kind === 'stock') { %> <span class="hint">(indicatif)</span><% } %></p>
       <% if (e.invoice_number || e.reference || e.payment || e.source) { %><p class="hint"><%= [
         e.invoice_number ? 'Facture ' + e.invoice_number : '', e.reference, e.payment, e.source,

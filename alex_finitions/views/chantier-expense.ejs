@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="page-head"><div><h1><%= title %></h1><p><%= p.name %></p></div><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>#depenses">Retour</a></div>
 <%- include('partials/alerts') %>
-<form method="post" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack">
+<form method="post" enctype="multipart/form-data" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack">
   <div class="grid-2">
     <label>Date<input type="date" name="day" max="<%= today %>" value="<%= fields.day %>" required></label>
     <label>Origine<select name="kind">
@@ -21,6 +21,29 @@
     <label>Paiement<input name="payment" value="<%= fields.payment || '' %>" maxlength="120"></label>
   </div>
   <label>Source ou note<input name="source" value="<%= fields.source || '' %>" maxlength="500"><small>Pour le stock, reporte un prix HTVA dans le haut de la fourchette trouvée en ligne et note le lien du produit.</small></label>
+  <fieldset id="justificatifs" class="receipt-photos" data-receipt-photos>
+    <legend>Photos justificatives</legend>
+    <p class="hint">Facultatif. Jusqu’à <%= maxPhotos %> photos (8 Mo par photo). Vérifie et complète les champs de la dépense.</p>
+    <% if (photos.length) { %>
+      <ul class="receipt-saved">
+        <% photos.forEach((photo, index) => { %>
+          <li>
+            <a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= expense.id %>/photos/<%= photo.id %>" target="_blank" rel="noopener">Voir la photo <%= index + 1 %></a>
+            <label><input type="checkbox" name="remove_photo" value="<%= photo.id %>"> Retirer à l’enregistrement</label>
+          </li>
+        <% }); %>
+      </ul>
+    <% } %>
+    <ul class="receipt-selected" data-receipt-selected hidden></ul>
+    <div class="grid-2">
+      <label data-receipt-pick>Prendre une photo
+        <input type="file" name="receipt_photos" accept="image/*" capture="environment">
+      </label>
+      <label data-receipt-pick>Choisir des photos
+        <input type="file" name="receipt_photos" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple>
+      </label>
+    </div>
+  </fieldset>
   <button type="submit">Enregistrer</button>
 </form>
 <% if (expense) { %>
@@ -28,4 +51,5 @@
   <button type="submit" class="danger">Supprimer la dépense</button>
 </form>
 <% } %>
+<script src="<%= base %>/receipt-photos.js?v=1.8.8" defer></script>
 <%- include('partials/foot') %>

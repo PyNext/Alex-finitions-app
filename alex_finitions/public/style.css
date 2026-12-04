@@ -1026,3 +1026,12 @@ body.login main {
 
 /* An untouched price stays empty in the form, even when zero is displayed. */
 input.price[name="line_price"]:focus::placeholder { color: transparent; opacity: 0; }
+
+.receipt-photos { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; }
+.receipt-photos legend { padding: 0 5px; font-weight: 700; }
+.receipt-photos .hint { margin: 0 0 10px; }
+.receipt-photos input[type="file"] { width: 100%; }
+.receipt-saved, .receipt-selected { padding: 0; margin: 0 0 12px; list-style: none; }
+.receipt-saved li, .receipt-selected li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
+.receipt-saved label { display: inline-flex; align-items: center; gap: 6px; }
+.receipt-saved input[type="checkbox"] { width: auto; }

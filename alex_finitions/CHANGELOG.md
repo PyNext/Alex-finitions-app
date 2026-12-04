@@ -1,3 +1,7 @@
+## 1.8.8
+
+- Une dépense de chantier peut conserver jusqu’à cinq photos justificatives prises sur place ou choisies dans la galerie.
+
 ## 1.8.7
 
 - La saisie manuelle accepte les heures valides de la journée, même plus tard le même jour, sans modifier le pointage automatique.

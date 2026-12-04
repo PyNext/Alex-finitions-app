@@ -2,6 +2,7 @@
 
 const express = require('express');
 const db = require('./db');
+const { MAX_PHOTOS, EXTENSIONS, photoType, receiptUpload } = require('./receipt-photos');
 const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
@@ -167,7 +168,8 @@ function registerChantierPages(app, { render, redirect }) {
   function expenseForm(req, res, fields, expense, errors = []) {
     return render(req, res.status(errors.length ? 400 : 200), 'chantier-expense', {
       title: expense ? 'Modifier une dépense' : 'Ajouter une dépense',
-      p: req.chantier, fields, expense, errors, today: dayKey(),
+      p: req.chantier, fields, expense, errors, today: dayKey(), maxPhotos: MAX_PHOTOS,
+      photos: expense ? store().expensePhotos(req.chantier.id, expense.id) : [],
     });
   }
   app.get('/chantiers/:id/depenses/nouvelle', project, (req, res) => expenseForm(req, res, {
@@ -180,12 +182,23 @@ function registerChantierPages(app, { render, redirect }) {
       ...e, quantity: formatQtyInput(e.quantity_milli), invoice: e.invoice_number, net: formatFixed(e.net_cents, 2),
     }, e);
   });
+  app.get('/chantiers/:id/depenses/:expense/photos/:photo', project, (req, res) => {
+    const photoId = numId(req.params.photo);
+    const photo = store().expensePhoto(req.chantier.id, numId(req.params.expense), photoId);
+    if (!photo) return missing(res, 'Photo');
+    res.set({
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': 'inline; filename="justificatif-' + photoId + '.' + EXTENSIONS[photo.mime] + '"',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.type(photo.mime).send(Buffer.from(photo.data));
+  });
   function saveExpense(req, res) {
     const p = req.chantier;
     const e = req.params.expense ? store().expense(p.id, numId(req.params.expense)) : null;
     if (req.params.expense && !e) return missing(res, 'Dépense');
     const fields = Object.fromEntries(['day', 'description', 'quantity', 'supplier', 'invoice', 'reference', 'net', 'payment', 'kind', 'source']
-      .map(k => [k, text(req.body[k])]));
+      .map(k => [k, text(req.body?.[k])]));
     const quantity = decimal(fields.quantity, 3, 1, 1000000000);
     const net = decimal(fields.net, 2, 0, 1000000000);
     const errors = [];
@@ -199,13 +212,29 @@ function registerChantierPages(app, { render, redirect }) {
       ['supplier', 'Le fournisseur', 120], ['invoice', 'Le numéro de facture', 120], ['reference', 'La référence', 120],
       ['payment', 'Le paiement', 120], ['source', 'La source', 500],
     ]) if (fields[k].length > max) errors.push(label + ' dépasse ' + max + ' caractères.');
-    if (errors.length) return expenseForm(req, res, fields, e, errors);
+    const remove = new Set([req.body?.remove_photo].flat().map(numId).filter(Boolean));
+    const existing = e ? store().expensePhotos(p.id, e.id) : [];
+    const photos = (req.files || []).map(({ buffer }) => ({ buffer, mime: photoType(buffer) }));
+    if (req.receiptError) errors.push(req.receiptError);
+    else if (photos.some(photo => !photo.mime)) errors.push('Choisis des photos JPEG, PNG, WebP ou HEIC.');
+    else if (existing.filter(photo => !remove.has(photo.id)).length + photos.length > MAX_PHOTOS) {
+      errors.push('Garde 5 photos maximum par dépense, en comptant les photos déjà enregistrées.');
+    }
+    if (errors.length) {
+      if (photos.length && !req.receiptError) errors.push('Après correction, sélectionne à nouveau les photos à joindre.');
+      return expenseForm(req, res, fields, e, errors);
+    }
     const stock = fields.kind === 'stock';
-    store().saveExpense(p.id, e?.id, { ...fields, quantity, net, supplier: stock ? STOCK : fields.supplier, invoice: stock ? '' : fields.invoice });
+    db.withTransaction(() => {
+      const saved = store().saveExpense(p.id, e?.id, {
+        ...fields, quantity, net, supplier: stock ? STOCK : fields.supplier, invoice: stock ? '' : fields.invoice,
+      });
+      if (remove.size || photos.length) store().updateExpensePhotos(p.id, e?.id || saved, remove, photos);
+    }, true);
     return redirect(req, res, root(p) + '?ok=1#depenses');
   }
-  app.post('/chantiers/:id/depenses', project, saveExpense);
-  app.post('/chantiers/:id/depenses/:expense', project, saveExpense);
+  app.post('/chantiers/:id/depenses', project, receiptUpload, saveExpense);
+  app.post('/chantiers/:id/depenses/:expense', project, receiptUpload, saveExpense);
   app.post('/chantiers/:id/depenses/:expense/supprimer', project, (req, res) => {
     if (!store().deleteExpense(req.chantier.id, numId(req.params.expense))) return missing(res, 'Dépense');
     return redirect(req, res, root(req.chantier) + '?ok=1#depenses');
