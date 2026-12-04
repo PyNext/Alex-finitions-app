@@ -585,3 +585,32 @@ test('profil mobile : photo indépendante du logo et retour possible aux initial
   assert.equal((await request('POST', '/reglages/photo-profil/retirer')).status, 302);
   assert.equal((await request('GET', '/photo-profil')).status, 404);
 });
+
+test('menu devis : Effacer avec confirmation, sans effacer un devis lié', async () => {
+  const name = 'Test menu effacer';
+  const client = db.createClient({ name, jobsite_address: 'Rue Exemple' });
+  function quote(status) {
+    return db.insertQuote({ number: db.nextNumber(2028), date: '2028-01-03', validity_days: 30,
+      client_name: name, client_id: client, default_vat_rate: 21, status,
+      created_at: '2028-01-03T08:00:00Z', updated_at: '2028-01-03T08:00:00Z' });
+  }
+  const free = quote('brouillon');
+  const billed = quote('accepte');
+  assert.ok(db.createInvoiceFromQuote(billed, '2028-01-03', '2028-01-18').id);
+  const onSite = quote('brouillon');
+  db.chantiers().create({ client, quote: onSite, name, address: 'Rue Exemple', zone: 'Test blocage effacer' });
+  const list = await request('GET', '/devis?q=' + encodeURIComponent(name));
+  assert.equal(list.status, 200);
+  assert.match(list.text, new RegExp('/devis/' + free + '/supprimer" onsubmit="return confirm'));
+  assert.equal((list.text.match(/>Effacer<\/button>/g) ?? []).length, 6);
+  assert.ok(!list.text.includes('/devis/' + billed + '/supprimer"'));
+  assert.ok(!list.text.includes('/devis/' + onSite + '/supprimer"'));
+  assert.match(list.text, /Lié à une facture/);
+  assert.match(list.text, /Lié à un chantier/);
+  assert.equal((await request('POST', '/devis/' + billed + '/supprimer')).status, 409);
+  assert.equal((await request('POST', '/devis/' + onSite + '/supprimer')).status, 409);
+  assert.equal((await request('POST', '/devis/' + free + '/supprimer')).status, 302);
+  assert.equal(db.getQuote(free), null);
+  assert.ok(db.getQuote(billed));
+  assert.ok(db.getQuote(onSite));
+});

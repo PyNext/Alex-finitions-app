@@ -20,6 +20,14 @@
         <button class="secondary" type="submit">Comptabiliser</button>
       </form>
       <% } %>
+      <% if (quote.billing || quote.hasChantier) { const reasonId = 'effacer-' + quote.id + (flat ? '-mobile' : '-table'); %>
+      <button class="danger" type="button" disabled aria-describedby="<%= reasonId %>">Effacer</button>
+      <small class="hint" id="<%= reasonId %>"><%= quote.billing ? 'Lié à une facture' : 'Lié à un chantier' %></small>
+      <% } else { %>
+      <form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" onsubmit="return confirm('Effacer ce devis définitivement ?');">
+        <button class="danger" type="submit">Effacer</button>
+      </form>
+      <% } %>
     </div>
   </details>
 </div>

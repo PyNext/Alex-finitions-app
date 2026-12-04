@@ -1,3 +1,7 @@
+## 1.8.2
+
+- Ajout de « Effacer » au menu des devis sur mobile et ordinateur, avec confirmation. Un devis lié à une facture ou à un chantier reste protégé.
+
 ## 1.8.1
 
 - Option de pointage automatique dès le premier devis enregistré : zone Home Assistant créée sur une adresse confirmée et retirée au refus ou à la validation de la facture.
