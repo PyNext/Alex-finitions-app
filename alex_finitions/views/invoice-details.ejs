@@ -1,0 +1,59 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Facture <%= invoice.number %></h1>
+    <span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span>
+  </div>
+  <div class="actions">
+    <a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
+    <a class="btn secondary" href="<%= base %>/factures">Factures</a>
+  </div>
+</div>
+<%- include('partials/alerts') %>
+<div class="quote-layout">
+  <section class="quote-lines">
+    <div class="card stack">
+      <div><strong>Client :</strong> <%= invoice.client_name %></div>
+      <div><strong>Chantier :</strong> <%= invoice.jobsite_address || '—' %></div>
+      <div><strong>Devis :</strong> <a href="<%= base %>/devis/<%= invoice.quote_id %>"><%= invoice.quote_number %></a></div>
+      <div><strong>Date de facture :</strong> <%= formatDate(invoice.date) %></div>
+      <div><strong>Échéance :</strong> <%= formatDate(invoice.due_date) %></div>
+      <div><strong>Communication :</strong> <%= communication %></div>
+    </div>
+    <% for (const line of lines) { %>
+      <article class="card line">
+        <% if (line.type === 'titre') { %><h2><%= line.description %></h2>
+        <% } else if (line.type === 'sous_titre') { %><strong><%= line.description %></strong>
+        <% } else if (line.type === 'texte') { %><div class="invoice-text"><%= line.description %></div>
+        <% } else { %>
+          <div class="invoice-text"><strong><%= line.number %>. </strong><%= line.description %></div>
+          <div class="hint"><%= line.qty %> <%= line.unit %> × <%= line.price %> € · TVA <%= line.vat %> %</div>
+          <p class="line-sum">Total HTVA <strong><%= line.totalLabel %></strong></p>
+        <% } %>
+      </article>
+    <% } %>
+    <% if (invoice.reduced_vat_notice) { %>
+      <section class="card"><h2>Taux de TVA à 6 %</h2><div class="invoice-text"><%= invoice.reduced_vat_notice %></div></section>
+    <% } %>
+  </section>
+  <aside class="quote-side">
+    <section class="card totals">
+      <h2>Totaux</h2>
+      <dl>
+        <div><dt>Total HTVA</dt><dd><%= formatMoney(totals.htva) %></dd></div>
+        <div><dt>TVA 6 %</dt><dd><%= formatMoney(totals.vat6) %></dd></div>
+        <div><dt>TVA 21 %</dt><dd><%= formatMoney(totals.vat21) %></dd></div>
+        <div class="strong"><dt>Total TVAC</dt><dd><%= formatMoney(totals.tvac) %></dd></div>
+      </dl>
+    </section>
+    <% if (invoice.status === 'validee') { %>
+      <form class="card stack" method="post" action="<%= base %>/factures/<%= invoice.id %>/payer">
+        <label>Date de paiement <input type="date" name="paid_on" value="<%= today %>" required></label>
+        <button type="submit">Marquer comme payée</button>
+      </form>
+    <% } else { %>
+      <p class="card">Payée le <%= formatDate(invoice.paid_on) %></p>
+    <% } %>
+  </aside>
+</div>
+<%- include('partials/foot') %>

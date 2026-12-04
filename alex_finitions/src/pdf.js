@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const PDFDocument = require('pdfkit');
+const { paymentReference } = require('./invoice');
 const {
   addDays,
   formatDate,
@@ -14,7 +15,7 @@ const {
 const LEFT = 34;
 const BOTTOM_GAP = 52;
 
-function renderPdf({ quote, lines, settings, logoPath }) {
+function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -22,7 +23,7 @@ function renderPdf({ quote, lines, settings, logoPath }) {
       bufferPages: true,
       autoFirstPage: true,
       info: {
-        Title: `Devis ${quote.number}`,
+        Title: `${invoice ? 'Facture' : 'Devis'} ${quote.number}`,
         Author: settings.company_name || 'Alex Finitions',
       },
     });
@@ -31,7 +32,7 @@ function renderPdf({ quote, lines, settings, logoPath }) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     try {
-      draw(doc, { quote, lines, settings, logoPath });
+      draw(doc, { quote, lines, settings, logoPath, invoice });
       const range = doc.bufferedPageRange();
       for (let i = 0; i < range.count; i += 1) {
         doc.switchToPage(range.start + i);
@@ -44,7 +45,7 @@ function renderPdf({ quote, lines, settings, logoPath }) {
   });
 }
 
-function draw(doc, { quote, lines, settings, logoPath }) {
+function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   const pageWidth = doc.page.width;
   const contentWidth = pageWidth - LEFT * 2;
   const rightColW = 250;
@@ -52,7 +53,7 @@ function draw(doc, { quote, lines, settings, logoPath }) {
   let y = 30;
 
   let logoBottom = y;
-  if (logoPath && fs.existsSync(logoPath)) {
+  if (Buffer.isBuffer(logoPath) || (logoPath && fs.existsSync(logoPath))) {
     const img = doc.openImage(logoPath);
     const maxW = 176;
     const maxH = 64;
@@ -65,13 +66,20 @@ function draw(doc, { quote, lines, settings, logoPath }) {
 
   let metaY = y;
   doc.fillColor('#111111').font('Helvetica-Bold').fontSize(16);
-  doc.text(`DEVIS N° ${quote.number}`, rightX, metaY, { width: rightColW, lineBreak: false });
+  const documentLabel = `${invoice ? 'FACTURE' : 'DEVIS'} N° ${quote.number}`;
+  doc.text(documentLabel, rightX, metaY, { width: rightColW, lineBreak: false });
   metaY += 22;
   const meta = [];
-  if (quote.reference) meta.push(['Référence', quote.reference]);
-  meta.push(['Date', formatDate(quote.date)]);
-  meta.push(['Valable jusqu\'au', formatDate(addDays(quote.date, quote.validity_days))]);
-  meta.push(['Responsable', quote.responsable || '—']);
+  if (invoice) {
+    meta.push(['Date', formatDate(quote.date)]);
+    meta.push(['Échéance', formatDate(quote.due_date)]);
+    meta.push(['Référence du devis', quote.quote_number]);
+  } else {
+    if (quote.reference) meta.push(['Référence', quote.reference]);
+    meta.push(['Date', formatDate(quote.date)]);
+    meta.push(["Valable jusqu'au", formatDate(addDays(quote.date, quote.validity_days))]);
+    meta.push(['Responsable', quote.responsable || '—']);
+  }
   for (const [label, value] of meta) {
     metaY = labelValue(doc, rightX, metaY, rightColW, label, value, 8.5);
     metaY += 2;
@@ -105,8 +113,10 @@ function draw(doc, { quote, lines, settings, logoPath }) {
   y += blockH + 12;
   const chantier = String(quote.jobsite_address || '').replace(/\s*\n\s*/g, ', ').trim();
   y = labelValue(doc, LEFT, y, contentWidth, 'Adresse du chantier', chantier || '—', 9.5);
-  y += 3;
-  y = labelValue(doc, LEFT, y, contentWidth, 'Gestionnaire du chantier', quote.responsable || '—', 9.5);
+  if (!invoice) {
+    y += 3;
+    y = labelValue(doc, LEFT, y, contentWidth, 'Gestionnaire du chantier', quote.responsable || '—', 9.5);
+  }
   y += 12;
 
   const prepared = [];
@@ -124,7 +134,7 @@ function draw(doc, { quote, lines, settings, logoPath }) {
     }
   }
 
-  const state = { y, contentWidth, quoteNumber: quote.number };
+  const state = { y, contentWidth, documentLabel };
   let index = 0;
   while (index < prepared.length) {
     const line = prepared[index];
@@ -142,10 +152,15 @@ function draw(doc, { quote, lines, settings, logoPath }) {
     state.y += 8;
   }
 
-  drawTotals(doc, state, summarize(lines));
-  drawWrappedSection(doc, state, 'Conditions de paiement', quote.payment_conditions);
-  drawWrappedSection(doc, state, 'Remarques', quote.remarks);
-  drawSignature(doc, state);
+  drawTotals(doc, state, summarize(lines), !invoice);
+  if (invoice) {
+    drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
+    drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
+  } else {
+    drawWrappedSection(doc, state, 'Conditions de paiement', quote.payment_conditions);
+    drawWrappedSection(doc, state, 'Remarques', quote.remarks);
+    drawSignature(doc, state);
+  }
 }
 
 function companyLines(settings) {
@@ -201,10 +216,10 @@ function pageLimit(doc) {
   return doc.page.height - BOTTOM_GAP;
 }
 
-function continuation(doc, quoteNumber) {
+function continuation(doc, documentLabel) {
   doc.addPage();
   doc.font('Helvetica').fontSize(9).fillColor('#444444');
-  doc.text(`DEVIS N° ${quoteNumber} (suite)`, LEFT, 28, {
+  doc.text(`${documentLabel} (suite)`, LEFT, 28, {
     width: doc.page.width - LEFT * 2,
     lineBreak: false,
   });
@@ -221,7 +236,7 @@ function drawHeading(doc, state, line) {
   const gap = isTitle ? 8 : 3;
   doc.font(font).fontSize(size);
   const height = doc.heightOfString(text, { width: state.contentWidth, lineGap: 1 });
-  if (state.y + gap + height > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  if (state.y + gap + height > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
   state.y += gap;
   doc.fillColor(line.line_type === 'texte' ? '#333333' : '#111111');
   doc.text(text, LEFT, state.y, { width: state.contentWidth, lineGap: 1 });
@@ -255,7 +270,7 @@ function drawTable(doc, state, rows) {
   const widths = columnWidths(state.contentWidth);
   const drawHeader = () => {
     const height = 16;
-    if (state.y + height > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+    if (state.y + height > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
     drawCells(doc, state.y, widths, HEADERS.map((cell) => ({
       text: cell.text,
       align: cell.align,
@@ -269,7 +284,7 @@ function drawTable(doc, state, rows) {
     const cells = rowCells(row);
     const height = rowHeight(doc, widths, cells);
     if (state.y + height > pageLimit(doc)) {
-      state.y = continuation(doc, state.quoteNumber);
+      state.y = continuation(doc, state.documentLabel);
       drawHeader();
     }
     drawCells(doc, state.y, widths, cells, height);
@@ -322,17 +337,17 @@ function drawCells(doc, y, widths, cells, height) {
   });
 }
 
-function drawTotals(doc, state, totals) {
+function drawTotals(doc, state, totals, showDeposit) {
   const rows = [
     ['Total HTVA', formatMoney(totals.htva), false],
     [`TVA 6 % sur ${formatMoney(totals.base6)}`, formatMoney(totals.vat6), false],
     [`TVA 21 % sur ${formatMoney(totals.base21)}`, formatMoney(totals.vat21), false],
     ['Total TVAC', formatMoney(totals.tvac), true],
-    ['Acompte 30 %', formatMoney(totals.acompte), true],
   ];
+  if (showDeposit) rows.push(['Acompte 30 %', formatMoney(totals.acompte), true]);
   const rowH = 16;
   const boxH = rows.length * rowH + 4;
-  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
   const boxW = 310;
   const x = LEFT + state.contentWidth - boxW;
   rows.forEach((row, index) => {
@@ -357,7 +372,7 @@ function drawWrappedSection(doc, state, title, text) {
   if (!body) return;
   doc.font('Helvetica').fontSize(9);
   const bodyH = doc.heightOfString(body, { width: state.contentWidth, lineGap: 1 });
-  if (state.y + 18 + bodyH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  if (state.y + 18 + bodyH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
   doc.text(title, LEFT, state.y, { width: state.contentWidth });
   state.y = doc.y + 2;
@@ -368,7 +383,7 @@ function drawWrappedSection(doc, state, title, text) {
 
 function drawSignature(doc, state) {
   const boxH = 96;
-  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.quoteNumber);
+  if (state.y + boxH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
   doc.lineWidth(0.9).strokeColor('#222222').rect(LEFT, state.y, state.contentWidth, boxH).stroke();
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
   doc.text('Lu et approuvé', LEFT + 12, state.y + 10, { lineBreak: false });

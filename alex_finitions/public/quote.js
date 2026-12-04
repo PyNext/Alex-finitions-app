@@ -200,6 +200,24 @@
     }
   }
 
+  const invoiceDate = document.getElementById('invoice-date');
+  const dueDate = document.getElementById('invoice-due-date');
+  if (invoiceDate && dueDate) {
+    let previousDate = invoiceDate.value;
+    function defaultDue(dateValue) {
+      const dt = new Date(dateValue + 'T00:00:00Z');
+      if (Number.isNaN(dt.getTime())) return '';
+      dt.setUTCDate(dt.getUTCDate() + 15);
+      return dt.toISOString().slice(0, 10);
+    }
+    invoiceDate.addEventListener('change', function () {
+      if (!dueDate.value || dueDate.value === defaultDue(previousDate)) {
+        dueDate.value = defaultDue(invoiceDate.value);
+      }
+      previousDate = invoiceDate.value;
+    });
+  }
+
   const date = document.getElementById('quote-date');
   const days = document.getElementById('validity-days');
   const until = document.getElementById('valid-until');

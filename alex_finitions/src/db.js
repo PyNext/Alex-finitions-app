@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
+const { reducedVatNoticeFromQuote } = require('./invoice');
 
 const DEFAULT_SETTINGS = {
   company_name: 'Alex Finitions SRL',
@@ -126,6 +127,48 @@ function migrate() {
       logo_path TEXT NOT NULL DEFAULT ''
     );
 
+    CREATE TABLE IF NOT EXISTS invoices (
+      id INTEGER PRIMARY KEY,
+      quote_id INTEGER NOT NULL UNIQUE REFERENCES quotes(id) ON DELETE RESTRICT,
+      quote_number TEXT NOT NULL,
+      number TEXT UNIQUE,
+      sequence_year INTEGER,
+      sequence_number INTEGER,
+      date TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      client_id INTEGER,
+      client_name TEXT NOT NULL DEFAULT '',
+      client_vat TEXT NOT NULL DEFAULT '',
+      client_email TEXT NOT NULL DEFAULT '',
+      client_phone TEXT NOT NULL DEFAULT '',
+      client_billing_address TEXT NOT NULL DEFAULT '',
+      jobsite_address TEXT NOT NULL DEFAULT '',
+      default_vat_rate INTEGER NOT NULL CHECK (default_vat_rate IN (6, 21)),
+      reduced_vat_notice TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'brouillon' CHECK (status IN ('brouillon', 'validee', 'payee')),
+      paid_on TEXT,
+      company_snapshot TEXT,
+      logo_snapshot BLOB,
+      UNIQUE (sequence_year, sequence_number),
+      CHECK (
+        (status = 'brouillon' AND number IS NULL AND sequence_year IS NULL AND sequence_number IS NULL AND company_snapshot IS NULL)
+        OR (status IN ('validee', 'payee') AND number IS NOT NULL AND sequence_year IS NOT NULL AND sequence_number > 0 AND company_snapshot IS NOT NULL)
+      ),
+      CHECK ((status = 'payee' AND paid_on IS NOT NULL) OR (status != 'payee' AND paid_on IS NULL))
+    );
+
+    CREATE TABLE IF NOT EXISTS invoice_lines (
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      line_type TEXT NOT NULL CHECK (line_type IN ('titre', 'sous_titre', 'texte', 'poste')),
+      description TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL,
+      unit TEXT NOT NULL,
+      unit_price_cents INTEGER NOT NULL,
+      vat_rate INTEGER NOT NULL CHECK (vat_rate IN (6, 21)),
+      PRIMARY KEY (invoice_id, position)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);
     CREATE INDEX IF NOT EXISTS idx_lines_quote ON quote_lines(quote_id, position);
   `);
@@ -165,8 +208,8 @@ function ensureColumn(table, name, definition) {
   }
 }
 
-function withTransaction(fn) {
-  db.exec('BEGIN');
+function withTransaction(fn, immediate = false) {
+  db.exec(immediate ? 'BEGIN IMMEDIATE' : 'BEGIN');
   try {
     const result = fn();
     db.exec('COMMIT');
@@ -395,6 +438,93 @@ function replaceLines(quoteId, lines) {
   });
 }
 
+function getInvoice(id) {
+  return plain(db.prepare('SELECT * FROM invoices WHERE id = ?').get(id));
+}
+
+function invoiceForQuote(quoteId) {
+  return plain(db.prepare('SELECT id, number, status FROM invoices WHERE quote_id = ?').get(quoteId));
+}
+
+function listInvoices() {
+  return db.prepare(`
+    SELECT id, number, client_name, status
+    FROM invoices ORDER BY date DESC, sequence_number DESC, id DESC
+  `).all().map(plain);
+}
+
+function getInvoiceLines(id) {
+  return db.prepare('SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY position').all(id).map(plain);
+}
+
+function createInvoiceFromQuote(quoteId, date, dueDate) {
+  return withTransaction(() => {
+    const quote = getQuote(quoteId);
+    if (!quote) return { error: 'missing' };
+    const existing = invoiceForQuote(quoteId);
+    if (existing) return { id: existing.id };
+    if (quote.status !== 'accepte') return { error: 'not_accepted' };
+    const result = db.prepare(`
+      INSERT INTO invoices (
+        quote_id, quote_number, date, due_date, client_id, client_name, client_vat,
+        client_email, client_phone, client_billing_address, jobsite_address, default_vat_rate, reduced_vat_notice
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      quote.id, quote.number, date, dueDate, quote.client_id, quote.client_name, quote.client_vat,
+      quote.client_email, quote.client_phone, quote.client_billing_address, quote.jobsite_address, quote.default_vat_rate,
+      reducedVatNoticeFromQuote(quote),
+    );
+    const id = Number(result.lastInsertRowid);
+    db.prepare(`
+      INSERT INTO invoice_lines (invoice_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate)
+      SELECT ?, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate FROM quote_lines WHERE quote_id = ?
+    `).run(id, quote.id);
+    return { id };
+  }, true);
+}
+
+function saveInvoice(id, invoice, lines, final) {
+  return withTransaction(() => {
+    const update = db.prepare(`
+      UPDATE invoices SET date = ?, due_date = ?, client_id = ?, client_name = ?, client_vat = ?,
+        client_email = ?, client_phone = ?, client_billing_address = ?, jobsite_address = ?, default_vat_rate = ?
+      WHERE id = ? AND status = 'brouillon'
+    `).run(
+      invoice.date, invoice.due_date, invoice.client_id, invoice.client_name, invoice.client_vat,
+      invoice.client_email, invoice.client_phone, invoice.client_billing_address, invoice.jobsite_address,
+      invoice.default_vat_rate, id,
+    );
+    if (!update.changes) return false;
+    db.prepare('DELETE FROM invoice_lines WHERE invoice_id = ?').run(id);
+    const insert = db.prepare(`
+      INSERT INTO invoice_lines (invoice_id, position, line_type, description, quantity_milli, unit, unit_price_cents, vat_rate)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    lines.forEach((line, position) => insert.run(
+      id, position, line.line_type, line.description, line.quantity_milli,
+      line.unit, line.unit_price_cents, line.vat_rate,
+    ));
+    if (final) {
+      const year = Number(invoice.date.slice(0, 4));
+      const { next } = db.prepare(`
+        SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM invoices WHERE sequence_year = ?
+      `).get(year);
+      const number = `${year}-${String(next).padStart(3, '0')}`;
+      db.prepare(`
+        UPDATE invoices SET status = 'validee', number = ?, sequence_year = ?, sequence_number = ?,
+          company_snapshot = ?, logo_snapshot = ?, reduced_vat_notice = ? WHERE id = ?
+      `).run(number, year, next, JSON.stringify(final.company), final.logo, final.notice, id);
+    }
+    return true;
+  }, true);
+}
+
+function markInvoicePaid(id, date) {
+  return Boolean(db.prepare(`
+    UPDATE invoices SET status = 'payee', paid_on = ? WHERE id = ? AND status = 'validee'
+  `).run(date, id).changes);
+}
+
 function deleteQuote(id) {
   db.prepare('DELETE FROM quotes WHERE id = ?').run(id);
 }
@@ -458,6 +588,13 @@ module.exports = {
   replaceLines,
   deleteQuote,
   markQuoteSent,
+  getInvoice,
+  invoiceForQuote,
+  listInvoices,
+  getInvoiceLines,
+  createInvoiceFromQuote,
+  saveInvoice,
+  markInvoicePaid,
   getSettings,
   updateSettings,
 };

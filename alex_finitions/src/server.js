@@ -8,6 +8,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('./db');
 const { renderPdf } = require('./pdf');
+const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
   DEFAULT_PAYMENT,
@@ -60,6 +61,7 @@ app.locals.formatDate = formatDate;
 app.locals.formatBrusselsDate = formatBrusselsDate;
 app.locals.formatMargin = formatMargin;
 app.locals.statusLabel = statusLabel;
+app.locals.invoiceStatusLabel = invoiceStatusLabel;
 app.locals.STATUSES = STATUSES;
 
 app.use((req, res, next) => {
@@ -266,6 +268,7 @@ function navFor(req) {
   if (req.path === '/devis/nouveau') return 'nouveau';
   if (req.path === '/') return 'accueil';
   if (req.path.startsWith('/devis')) return 'devis';
+  if (req.path.startsWith('/factures')) return 'factures';
   if (req.path.startsWith('/clients')) return 'clients';
   if (req.path.startsWith('/articles')) return 'articles';
   if (req.path.startsWith('/reglages')) return 'reglages';
@@ -879,6 +882,9 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   res.status(statusCode);
   render(req, res, 'quote-form', {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
+    invoice: null,
+    billing: statusCode === 200 && quote.id ? db.invoiceForQuote(quote.id) : null,
+    canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte',
     quote,
     lines: decorateLines(formLines),
     totals,
@@ -1002,7 +1008,11 @@ app.post('/devis/:id', (req, res) => {
 });
 
 app.post('/devis/:id/supprimer', (req, res) => {
-  db.deleteQuote(Number(req.params.id));
+  const id = Number(req.params.id);
+  if (db.invoiceForQuote(id)) {
+    return res.status(409).type('text/plain').send('Ce devis est lié à une facture et ne peut pas être supprimé.');
+  }
+  db.deleteQuote(id);
   redirect(req, res, '/devis');
 });
 
@@ -1024,6 +1034,157 @@ app.get('/devis/:id/pdf', async (req, res, next) => {
     });
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `inline; filename="devis-${quote.number}.pdf"`);
+    res.send(pdf);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/devis/:id/facturer', (req, res) => {
+  const date = todayISO();
+  const result = db.createInvoiceFromQuote(Number(req.params.id), date, addDays(date, 15));
+  if (result.error === 'missing') return res.status(404).type('text/plain').send('Devis introuvable.');
+  if (result.error) return res.status(409).type('text/plain').send('Seul un devis accepté peut être comptabilisé.');
+  return redirect(req, res, `/factures/${result.id}`);
+});
+
+function renderInvoiceEdit(req, res, invoice, formLines, errors = [], statusCode = 200) {
+  return render(req, res.status(statusCode), 'quote-form', {
+    title: 'Facture en brouillon',
+    invoice,
+    quote: invoice,
+    lines: decorateLines(formLines),
+    totals: summarize(linesToDb(formLines).dbLines),
+    errors,
+    saved: statusCode === 200 && req.query.ok === '1',
+    clients: db.listClients(),
+    articles: db.listArticles(),
+  });
+}
+
+function renderInvoiceDetails(req, res, invoice, errors = [], statusCode = 200) {
+  const lines = db.getInvoiceLines(invoice.id);
+  return render(req, res.status(statusCode), 'invoice-details', {
+    title: `Facture ${invoice.number}`,
+    invoice,
+    lines: decorateLines(formLinesFromDb(lines)),
+    totals: summarize(lines),
+    communication: paymentReference(invoice.number),
+    today: todayISO(),
+    errors,
+  });
+}
+
+function missingInvoice(res) {
+  return res.status(404).type('text/plain').send('Facture introuvable.');
+}
+
+function lockedInvoice(res) {
+  return res.status(409).type('text/plain').send('La facture n’est plus modifiable.');
+}
+
+app.get('/factures', (req, res) => {
+  const invoices = db.listInvoices().map((invoice) => ({
+    ...invoice,
+    total: summarize(db.getInvoiceLines(invoice.id)).tvac,
+  }));
+  render(req, res, 'invoices-list', { title: 'Factures', invoices });
+});
+
+app.get('/factures/:id', (req, res) => {
+  const invoice = db.getInvoice(Number(req.params.id));
+  if (!invoice) return missingInvoice(res);
+  if (invoice.status === 'brouillon') {
+    return renderInvoiceEdit(req, res, invoice, formLinesFromDb(db.getInvoiceLines(invoice.id)));
+  }
+  return renderInvoiceDetails(req, res, invoice);
+});
+
+app.post('/factures/:id', (req, res) => {
+  const current = db.getInvoice(Number(req.params.id));
+  if (!current) return missingInvoice(res);
+  if (current.status !== 'brouillon') return lockedInvoice(res);
+  const action = String(req.body.action || 'save');
+  const errors = [];
+  if (!/^(save|validate|add_(titre|sous_titre|texte|poste|article)|(up|down|delete):[0-9]+)$/.test(action)) {
+    return res.status(400).type('text/plain').send('Action inconnue.');
+  }
+  const invoice = {
+    ...current,
+    date: String(req.body.date || '').trim(),
+    due_date: String(req.body.due_date || '').trim(),
+    jobsite_address: cleanText(req.body.jobsite_address),
+    default_vat_rate: Number(req.body.default_vat_rate),
+  };
+  if (!isValidISODate(invoice.date)) errors.push('Indiquez une date de facture valide.');
+  if (!isValidISODate(invoice.due_date)) errors.push('Indiquez une date d’échéance valide.');
+  else if (isValidISODate(invoice.date) && invoice.due_date < invoice.date) {
+    errors.push('L’échéance ne peut pas précéder la date de facture.');
+  }
+  if (![6, 21].includes(invoice.default_vat_rate)) errors.push('La TVA par défaut doit être 6 % ou 21 %.');
+  if (invoice.jobsite_address.length > 1000) errors.push('L’adresse du chantier est trop longue.');
+  if (req.body.client_id !== 'snapshot') {
+    const client = clientById(req.body.client_id);
+    if (!client) errors.push('Choisissez un client.');
+    else Object.assign(invoice, {
+      client_id: client.id,
+      client_name: client.name,
+      client_vat: client.vat_number,
+      client_email: client.email,
+      client_phone: client.phone,
+      client_billing_address: client.billing_address,
+    });
+  }
+  if (!invoice.client_name.trim()) errors.push('Choisissez un client.');
+  const formLines = parseFormLines(req.body);
+  const actionErrors = applyLineAction(formLines, action, req.body, invoice.default_vat_rate);
+  const { errors: lineErrors, dbLines } = linesToDb(formLines);
+  errors.push(...actionErrors, ...lineErrors);
+  if (action === 'validate' && !dbLines.some((line) => line.line_type === 'poste')) {
+    errors.push('Ajoutez au moins un poste avant de valider la facture.');
+  }
+  if (errors.length || /^(add_|up:|down:|delete:)/.test(action)) {
+    // Réafficher les actions de lignes sans perdre une nouvelle ligne encore vide.
+    return renderInvoiceEdit(req, res, invoice, formLines, errors, errors.length ? 400 : 200);
+  }
+  const final = action === 'validate' ? {
+    company: companyForInvoice(db.getSettings()),
+    logo: fs.readFileSync(currentLogoPath()),
+    notice: dbLines.some((line) => line.line_type === 'poste' && line.vat_rate === 6) ? (current.reduced_vat_notice || REDUCED_VAT_NOTICE) : '',
+  } : null;
+  if (!db.saveInvoice(invoice.id, invoice, dbLines, final)) return lockedInvoice(res);
+  return redirect(req, res, `/factures/${invoice.id}${final ? '' : '?ok=1'}`);
+});
+
+app.post('/factures/:id/payer', (req, res) => {
+  const invoice = db.getInvoice(Number(req.params.id));
+  if (!invoice) return missingInvoice(res);
+  if (invoice.status !== 'validee') {
+    return res.status(409).type('text/plain').send('Seule une facture validée peut être marquée comme payée.');
+  }
+  const date = String(req.body.paid_on || '').trim();
+  if (!isValidISODate(date)) {
+    return renderInvoiceDetails(req, res, invoice, ['Indiquez une date de paiement valide.'], 400);
+  }
+  if (!db.markInvoicePaid(invoice.id, date)) return lockedInvoice(res);
+  return redirect(req, res, `/factures/${invoice.id}`);
+});
+
+app.get('/factures/:id/pdf', async (req, res, next) => {
+  const invoice = db.getInvoice(Number(req.params.id));
+  if (!invoice) return missingInvoice(res);
+  if (!invoice.number) return res.status(409).type('text/plain').send('Validez la facture avant de créer le PDF.');
+  try {
+    const pdf = await renderPdf({
+      quote: invoice,
+      invoice: true,
+      lines: db.getInvoiceLines(invoice.id),
+      settings: JSON.parse(invoice.company_snapshot),
+      logoPath: invoice.logo_snapshot ? Buffer.from(invoice.logo_snapshot) : null,
+    });
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `inline; filename="facture-${invoice.number}.pdf"`);
     res.send(pdf);
   } catch (error) {
     next(error);

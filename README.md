@@ -19,7 +19,7 @@ Home Assistant construit l’image localement à partir du `Dockerfile` de l’a
 
 Augmentez `version` dans `alex_finitions/config.yaml`, puis poussez sur `main`. Dans la boutique, mettez à jour l’application.
 
-La version actuelle est **1.4.2** (`slug: alex_finitions`).
+La version actuelle est **1.5.0** (`slug: alex_finitions`).
 
 ## Accès direct
 
@@ -33,3 +33,24 @@ Pour ouvrir Batibot depuis l’écran d’accueil du téléphone :
 4. **Partager**, puis **Sur l’écran d’accueil**.
 
 Sans mot de passe, ou sans le certificat DuckDNS (`/ssl/fullchain.pem` et `/ssl/privkey.pem`), le port 8443 ne démarre pas. Le port 4789 reste réservé à Home Assistant.
+
+## Tester la facturation hors production
+
+Ne pas ajouter cette branche au Home Assistant de production. Pour tester avec **Node.js 22.13+**, dans un nouveau dossier :
+
+```bash
+git clone --branch facturation --single-branch https://github.com/PyNext/Alex-finitions-app.git batibot-test
+cd batibot-test/alex_finitions
+npm ci
+npm test
+DATA_DIR="$(mktemp -d)" INGRESS_MODE=1 HOST=127.0.0.1 PORT=8085 npm start
+```
+
+Ouvrez **http://127.0.0.1:8085** sur l’ordinateur qui exécute la commande. La base temporaire est séparée de Home Assistant. Avant toute future mise en production, sauvegardez les données de l’app. N’utilisez pas les factures de test en comptabilité.
+
+1. Créez un client fictif et un devis avec un titre, un sous-titre, du texte et deux postes (TVA 6 % et 21 %). Enregistrez-le d’abord en « Envoyé » sans transmettre d’e-mail et vérifiez que le bouton de facturation n’apparaît pas.
+2. Passez le devis en « Accepté », enregistrez et cliquez sur « Comptabiliser pour la facturation ». Vérifiez la reprise du chantier et des lignes, l’échéance à 15 jours et l’absence de numéro.
+3. Modifiez une ligne et l’échéance, puis validez. Vérifiez le numéro définitif, les totaux et le PDF. Revenez au devis : le lien remplace le bouton de création.
+4. Cliquez sur « Marquer comme payée » avec une date, puis vérifiez le statut dans **Menu → Factures**.
+
+Le PDF n’est pas une facture électronique structurée. Pour une facture belge B2B qui entre dans le périmètre obligatoire, utilisez un canal conforme (p. ex. Peppol) et évitez d’émettre deux factures pour la même opération. La numérotation annuelle de Batibot ne reprend pas les compteurs d’autres logiciels.

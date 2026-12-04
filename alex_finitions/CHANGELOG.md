@@ -1,5 +1,9 @@
 # Changements
 
+## 1.5.0
+
+Facturation des devis acceptés : brouillon modifiable, numéro définitif à la validation, PDF et suivi du paiement.
+
 ## 1.4.2
 
 La taille du texte des champs passe à 16 px sur téléphone pour éviter le zoom automatique à la saisie sur iPhone, sans désactiver le zoom manuel.

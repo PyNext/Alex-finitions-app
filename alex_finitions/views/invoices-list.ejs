@@ -1,0 +1,36 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Factures</h1></div>
+<% if (!invoices.length) { %>
+  <p class="empty">Aucune facture.</p>
+<% } else { %>
+<div class="record-list">
+  <% invoices.forEach((invoice) => { %>
+    <article class="record">
+      <a class="record-main" href="<%= base %>/factures/<%= invoice.id %>">
+        <div class="record-top">
+          <strong><%= invoice.number || 'Sans numéro' %></strong>
+          <span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span>
+        </div>
+        <p class="record-client"><%= invoice.client_name %></p>
+        <p class="record-meta"><%= formatMoney(invoice.total) %> TVAC</p>
+      </a>
+    </article>
+  <% }) %>
+</div>
+<div class="table-wrap list-table">
+  <table>
+    <thead><tr><th>Numéro</th><th>Client</th><th class="num">Montant TVAC</th><th>Statut</th></tr></thead>
+    <tbody>
+      <% invoices.forEach((invoice) => { %>
+        <tr>
+          <td><a href="<%= base %>/factures/<%= invoice.id %>"><%= invoice.number || 'Sans numéro' %></a></td>
+          <td><%= invoice.client_name %></td>
+          <td class="num"><%= formatMoney(invoice.total) %></td>
+          <td><span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

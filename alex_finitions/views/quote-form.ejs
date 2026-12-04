@@ -1,24 +1,35 @@
 <%- include('partials/head') %>
 <% const typeNames = { titre: 'Titre', sous_titre: 'Sous-titre', texte: 'Texte', poste: 'Poste' }; %>
 <% const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette']; %>
-<% if (!clients.length) { %>
-  <h1>Nouveau devis</h1>
+<% if (!invoice && !clients.length) { %>
+  <h1><%= quote.number ? 'Devis ' + quote.number : 'Nouveau devis' %></h1>
+  <% if (billing) { %><p><a href="<%= base %>/factures/<%= billing.id %>">Voir la facture<%= billing.number ? ' ' + billing.number : ' en brouillon' %></a></p>
+  <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>
   <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
 <% } else { %>
-<form id="quote-form" method="post" action="<%= base %><%= quote.id ? '/devis/' + quote.id : '/devis' %>">
+<form id="quote-form" method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
   <button type="submit" name="action" value="save" hidden>Enregistrer</button>
   <div class="page-head">
     <div>
-      <h1><%= quote.number ? 'Devis ' + quote.number : 'Nouveau devis' %></h1>
-      <% if (!quote.number) { %><p class="hint">Numéro à l’enregistrement : <%= nextNumber %></p><% } %>
-      <% if (quote.sent_at) { %><p class="hint">Envoyé le <%= formatBrusselsDate(quote.sent_at) %> à <%= quote.sent_to %></p><% } %>
+      <h1><%= invoice ? 'Facture en brouillon' : (quote.number ? 'Devis ' + quote.number : 'Nouveau devis') %></h1>
+      <% if (invoice) { %><p class="hint">Devis : <a href="<%= base %>/devis/<%= invoice.quote_id %>"><%= invoice.quote_number %></a></p>
+      <% } else { %>
+        <% if (!quote.number) { %><p class="hint">Numéro à l’enregistrement : <%= nextNumber %></p><% } %>
+        <% if (quote.sent_at) { %><p class="hint">Envoyé le <%= formatBrusselsDate(quote.sent_at) %> à <%= quote.sent_to %></p><% } %>
+      <% } %>
     </div>
     <div class="actions">
       <button type="submit" name="action" value="save">Enregistrer</button>
-      <button type="submit" name="action" value="pdf" class="secondary">PDF</button>
-      <% if (quote.id) { %>
-        <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
-        <button type="submit" name="action" value="duplicate" class="secondary">Dupliquer</button>
+      <% if (invoice) { %>
+        <button type="submit" name="action" value="validate" onclick="return confirm('Valider cette facture ? Elle ne pourra plus être modifiée.');">Valider la facture</button>
+      <% } else { %>
+        <button type="submit" name="action" value="pdf" class="secondary">PDF</button>
+        <% if (quote.id) { %>
+          <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
+          <button type="submit" name="action" value="duplicate" class="secondary">Dupliquer</button>
+        <% } %>
+        <% if (billing) { %><a class="btn secondary" href="<%= base %>/factures/<%= billing.id %>">Voir la facture<%= billing.number ? ' ' + billing.number : ' en brouillon' %></a>
+        <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>
       <% } %>
     </div>
   </div>
@@ -105,10 +116,11 @@
           <div><dt>TVA 6 % <span class="hint">sur <span id="sum-base6"><%= formatMoney(totals.base6) %></span></span></dt><dd id="sum-vat6"><%= formatMoney(totals.vat6) %></dd></div>
           <div><dt>TVA 21 % <span class="hint">sur <span id="sum-base21"><%= formatMoney(totals.base21) %></span></span></dt><dd id="sum-vat21"><%= formatMoney(totals.vat21) %></dd></div>
           <div class="strong"><dt>Total TVAC</dt><dd id="sum-tvac"><%= formatMoney(totals.tvac) %></dd></div>
-          <div class="strong"><dt>Acompte 30 %</dt><dd id="sum-acompte"><%= formatMoney(totals.acompte) %></dd></div>
+          <% if (!invoice) { %><div class="strong"><dt>Acompte 30 %</dt><dd id="sum-acompte"><%= formatMoney(totals.acompte) %></dd></div><% } %>
         </dl>
       </section>
       <section class="card stack">
+        <% if (!invoice) { %>
         <label>Statut
           <select name="status">
             <% STATUSES.forEach(function (entry) { %>
@@ -116,15 +128,36 @@
             <% }) %>
           </select>
         </label>
+        <% } %>
         <label>Client
           <select name="client_id" id="client_id" required data-nouveau="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">
-            <option value="">— Choisir —</option>
-            <option value="nouveau">+ Nouveau client</option>
-            <% clients.forEach(function (client) { %>
+            <% if (invoice) { %>
+              <option value="snapshot" data-jobsite="<%= invoice.jobsite_address %>" selected><%= invoice.client_name || '— Choisir —' %></option>
+            <% } else { %>
+              <option value="">— Choisir —</option>
+              <option value="nouveau">+ Nouveau client</option>
+            <% } %>
+            <% clients.filter((client) => !invoice || client.id !== invoice.client_id).forEach(function (client) { %>
               <option value="<%= client.id %>" data-jobsite="<%= client.jobsite_address %>" data-vat="<%= Number(client.default_vat_rate) === 6 ? 6 : 21 %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
             <% }) %>
           </select>
         </label>
+        <% if (invoice) { %>
+        <div class="grid-2 date-pair">
+          <label>Date de facture
+            <input type="date" name="date" id="invoice-date" required value="<%= invoice.date %>">
+          </label>
+          <label>Échéance
+            <input type="date" name="due_date" id="invoice-due-date" required value="<%= invoice.due_date %>">
+          </label>
+        </div>
+        <label>TVA par défaut
+          <select name="default_vat_rate" id="default_vat_rate">
+            <option value="6" <%= Number(invoice.default_vat_rate) === 6 ? 'selected' : '' %>>6 %</option>
+            <option value="21" <%= Number(invoice.default_vat_rate) === 21 ? 'selected' : '' %>>21 %</option>
+          </select>
+        </label>
+        <% } else { %>
         <div class="grid-2 date-pair">
           <label>Date
             <input type="date" name="date" id="quote-date" required value="<%= quote.date %>">
@@ -148,20 +181,23 @@
             </select>
           </label>
         </div>
+        <% } %>
         <label>Adresse du chantier
           <textarea name="jobsite_address" id="jobsite" rows="3" autocomplete="off"><%= quote.jobsite_address %></textarea>
         </label>
+        <% if (!invoice) { %>
         <label>Conditions de paiement
           <textarea name="payment_conditions" rows="3"><%= quote.payment_conditions %></textarea>
         </label>
         <label>Remarques
           <textarea name="remarks" rows="3"><%= quote.remarks %></textarea>
         </label>
+        <% } %>
       </section>
     </aside>
   </div>
 </form>
-<% if (quote.id) { %>
+<% if (!invoice && quote.id && !billing) { %>
 <form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" class="danger-row" onsubmit="return confirm('Supprimer ce devis ?');">
   <button type="submit" class="danger">Supprimer le devis</button>
 </form>
@@ -169,5 +205,8 @@
 <script src="<%= base %>/calc.js"></script>
 <script src="<%= base %>/quote.js"></script>
 <script src="<%= base %>/address.js"></script>
+<% } %>
+<% if (!invoice && canBill && !billing) { %>
+<form id="invoice-from-quote" method="post" action="<%= base %>/devis/<%= quote.id %>/facturer"></form>
 <% } %>
 <%- include('partials/foot') %>
