@@ -56,6 +56,9 @@ test('fiche client : nouveau et édition répondent 200', async () => {
   assert.equal(created.status, 200);
   assert.match(created.text, /Nouveau client/);
   assert.match(created.text, /name="name"/);
+  assert.match(created.text, /name="billing_address" data-address-suggestions/);
+  assert.match(created.text, /name="jobsite_address" id="jobsite"/);
+  assert.match(created.text, /address\.js\?v=1\.8\.4/);
 
   const posted = await request('POST', '/clients', {
     name: 'Sophie Lambert',

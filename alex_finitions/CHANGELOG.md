@@ -1,5 +1,6 @@
 ## 1.8.4
 
+- Suggestions d’adresses dans le champ Adresse de facturation des fiches clients.
 - Le formulaire Nouveau devis ne demande plus de statut : un nouveau devis démarre toujours en brouillon.
 
 ## 1.8.3
