@@ -18,6 +18,10 @@ const BOTTOM_GAP = 52;
 const QUOTE_INK = '#1f2925';
 const QUOTE_GREEN = '#284638';
 const QUOTE_LINE = '#b6beba';
+const REGULAR = 'DocumentRegular';
+const BOLD = 'DocumentBold';
+const MONTSERRAT_REGULAR = require.resolve('@fontsource/montserrat/files/montserrat-latin-400-normal.woff');
+const MONTSERRAT_BOLD = require.resolve('@fontsource/montserrat/files/montserrat-latin-700-normal.woff');
 const QUOTE_SHADE = '#edf0ee';
 
 function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
@@ -32,6 +36,8 @@ function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
         Author: settings.company_name || 'Alex Finitions',
       },
     });
+    doc.registerFont(REGULAR, invoice ? 'Helvetica' : MONTSERRAT_REGULAR);
+    doc.registerFont(BOLD, invoice ? 'Helvetica-Bold' : MONTSERRAT_BOLD);
     const chunks = [];
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -70,7 +76,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   }
 
   let metaY = y;
-  doc.fillColor(invoice ? '#111111' : QUOTE_INK).font('Helvetica-Bold').fontSize(invoice ? 16 : 24);
+  doc.fillColor(invoice ? '#111111' : QUOTE_INK).font(BOLD).fontSize(invoice ? 16 : 24);
   const documentLabel = `${invoice ? 'FACTURE' : 'DEVIS'} N° ${quote.number}`;
   doc.text(documentLabel, rightX, metaY, {
     width: rightColW, align: invoice ? 'left' : 'right', lineBreak: false,
@@ -91,7 +97,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     if (invoice) {
       metaY = labelValue(doc, rightX, metaY, rightColW, label, value, 8.5);
     } else {
-      doc.font('Helvetica').fontSize(9).fillColor(QUOTE_INK)
+      doc.font(REGULAR).fontSize(9).fillColor(QUOTE_INK)
         .text(`${label} : ${value || '—'}`, rightX, metaY, { width: rightColW, align: 'right', lineGap: 1 });
       metaY = doc.y;
     }
@@ -111,7 +117,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
 
   let cy = companyY;
   for (const line of company) {
-    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
+    doc.font(line.bold ? BOLD : REGULAR).fontSize(line.size).fillColor('#111111');
     doc.text(line.text, LEFT, cy, { width: leftW });
     cy = doc.y + 1;
   }
@@ -120,7 +126,7 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
     .rect(rightX, clientTop, rightColW, clientH).stroke();
   let clientY = clientTop + 8;
   for (const line of client) {
-    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size).fillColor('#111111');
+    doc.font(line.bold ? BOLD : REGULAR).fontSize(line.size).fillColor('#111111');
     doc.text(line.text, rightX + 8, clientY, { width: clientInnerW });
     clientY = doc.y + 1;
   }
@@ -213,7 +219,7 @@ function clientLines(quote) {
 function measureLines(doc, lines, width) {
   let height = 0;
   for (const line of lines) {
-    doc.font(line.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(line.size);
+    doc.font(line.bold ? BOLD : REGULAR).fontSize(line.size);
     height += doc.heightOfString(line.text || ' ', { width }) + 1;
   }
   return height;
@@ -221,10 +227,10 @@ function measureLines(doc, lines, width) {
 
 function labelValue(doc, x, y, width, label, value, size) {
   const labelText = `${label} : `;
-  doc.font('Helvetica-Bold').fontSize(size);
+  doc.font(BOLD).fontSize(size);
   const labelW = doc.widthOfString(labelText);
   doc.fillColor('#111111').text(labelText, x, y, { lineBreak: false });
-  doc.font('Helvetica').fontSize(size);
+  doc.font(REGULAR).fontSize(size);
   doc.text(value || '—', x + labelW, y, { width: Math.max(40, width - labelW) });
   return doc.y;
 }
@@ -235,7 +241,7 @@ function pageLimit(doc) {
 
 function continuation(doc, documentLabel) {
   doc.addPage();
-  doc.font('Helvetica').fontSize(9).fillColor('#444444');
+  doc.font(REGULAR).fontSize(9).fillColor('#444444');
   doc.text(`${documentLabel} (suite)`, LEFT, 28, {
     width: doc.page.width - LEFT * 2,
     lineBreak: false,
@@ -248,7 +254,7 @@ function drawHeading(doc, state, line) {
   if (!text) return;
   const isTitle = line.line_type === 'titre';
   const isSub = line.line_type === 'sous_titre';
-  const font = line.line_type === 'texte' ? 'Helvetica' : 'Helvetica-Bold';
+  const font = line.line_type === 'texte' ? REGULAR : BOLD;
   const size = isTitle ? 12 : isSub ? 10.5 : 9;
   const gap = isTitle ? 8 : 3;
   doc.font(font).fontSize(size);
@@ -291,7 +297,7 @@ function drawTable(doc, state, rows) {
     drawCells(doc, state.y, widths, HEADERS.map((cell) => ({
       text: cell.text,
       align: cell.align,
-      font: 'Helvetica-Bold',
+      font: BOLD,
       fill: '#f2f2f2',
     })), height, false);
     state.y += height;
@@ -323,18 +329,19 @@ function quoteDescriptionLines(doc, description, width) {
     const bullet = /^[•▪◦‣*–-]\s+/.exec(text);
     const heading = /^\d+[.)]\s+/.test(text);
     const font = heading || (index === 0 && paragraphs.length > 1 && !bullet)
-      ? 'Helvetica-Bold' : 'Helvetica';
+      ? BOLD : REGULAR;
     const baseIndent = Math.min(20, (value.match(/^\s*/) || [''])[0].length * 2);
     const bodyIndent = baseIndent + (bullet ? 12 : 0);
     const available = width - bodyIndent;
     doc.font(font).fontSize(9);
+    const height = Math.max(10.7, doc.currentLineHeight(true) + 0.3);
     const words = (bullet ? text.slice(bullet[0].length) : text).split(/\s+/);
     let line = '';
     let first = true;
     function flush() {
       if (!line) return;
       visual.push({
-        text: line, height: 10.7, indent: bodyIndent, font,
+        text: line, height, indent: bodyIndent, font,
         bullet: Boolean(bullet && first), keepWithNext: heading && first,
       });
       line = '';
@@ -366,7 +373,7 @@ function drawQuoteTable(doc, state, rows) {
   const headerH = 17;
   function header() {
     drawCells(doc, state.y, widths, HEADERS.map((cell) => ({
-      ...cell, font: 'Helvetica',
+      ...cell, font: REGULAR,
     })), headerH, true);
     state.y += headerH;
     doc.save().lineWidth(0.6).strokeColor(QUOTE_LINE)
@@ -425,7 +432,7 @@ function rowCells(row) {
 function rowHeight(doc, widths, cells) {
   let height = 14;
   cells.forEach((cell, index) => {
-    doc.font('Helvetica').fontSize(8);
+    doc.font(REGULAR).fontSize(8);
     const textHeight = doc.heightOfString(cell.text || ' ', {
       width: widths[index] - 6,
       lineGap: 1,
@@ -443,7 +450,7 @@ function drawCells(doc, y, widths, cells, height, quoteStyle) {
     if (!quoteStyle) {
       doc.save().lineWidth(0.4).strokeColor('#bdbdbd').rect(x, y, w, height).stroke().restore();
     }
-    doc.font(cell.font || 'Helvetica').fontSize(8).fillColor(quoteStyle ? QUOTE_INK : '#111111');
+    doc.font(cell.font || REGULAR).fontSize(8).fillColor(quoteStyle ? QUOTE_INK : '#111111');
     doc.text(cell.text || '', x + 3, y + 3, {
       width: w - 6,
       height: height - 4,
@@ -474,7 +481,7 @@ function drawInvoiceTotals(doc, state, totals) {
         .lineTo(x + boxW, yy)
         .stroke();
     }
-    doc.font(row[2] ? 'Helvetica-Bold' : 'Helvetica')
+    doc.font(row[2] ? BOLD : REGULAR)
       .fontSize(row[2] ? 10 : 9)
       .fillColor('#111111');
     doc.text(row[0], x, yy + 3, { width: boxW - 100, lineBreak: false });
@@ -484,13 +491,13 @@ function drawInvoiceTotals(doc, state, totals) {
 }
 
 function drawQuoteTotals(doc, state, totals, options) {
-  const vatRows = [['Taux TVA', 'Base HTVA', 'Montant TVA']];
+  const vatRows = [['Taux TVA', 'Base HTVA', 'Total TVA']];
   if (totals.base6 || !totals.base21) vatRows.push(['6 %', formatMoney(totals.base6), formatMoney(totals.vat6)]);
   if (totals.base21) vatRows.push(['21 %', formatMoney(totals.base21), formatMoney(totals.vat21)]);
   vatRows.push(['Total TVA', formatMoney(totals.htva), formatMoney(totals.vat6 + totals.vat21)]);
 
   const amounts = [];
-  if (options.count) amounts.push(['Total des options HTVA (hors devis)', `(${formatMoney(options.htva)})`]);
+  if (options.count) amounts.push(['Options HTVA (hors devis)', `(${formatMoney(options.htva)})`]);
   amounts.push(['Total HTVA du devis', formatMoney(totals.htva)]);
   if (totals.base6) amounts.push(['TVA 6 %', formatMoney(totals.vat6)]);
   if (totals.base21) amounts.push(['TVA 21 %', formatMoney(totals.vat21)]);
@@ -509,8 +516,12 @@ function drawQuoteTotals(doc, state, totals, options) {
     if (color) doc.save().rect(x, y, width, rowH).fill(color).restore();
   }
   function cell(text, x, y, width, { bold, inverse, right } = {}) {
-    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(inverse ? '#ffffff' : QUOTE_INK)
-      .text(text, x + 5, y + 4, { width: width - 10, lineBreak: false, align: right ? 'right' : 'left' });
+    const available = width - 10;
+    doc.font(bold ? BOLD : REGULAR).fontSize(8.5).fillColor(inverse ? '#ffffff' : QUOTE_INK);
+    // Keep monetary amounts and labels on their own row with the wider face.
+    const measured = doc.widthOfString(text);
+    if (measured > available) doc.fontSize(8.5 * (available - 0.25) / measured);
+    doc.text(text, x + 5, y + 4, { width: available, lineBreak: false, align: right ? 'right' : 'left' });
   }
   vatRows.forEach((row, i) => {
     const y = state.y + i * rowH;
@@ -537,9 +548,9 @@ function drawQuoteClosing(doc, state, quote, totals) {
   const payment = String(quote.payment_conditions || '').trim();
   const notes = String(quote.remarks || '').trim();
   const intro = 'Conditions de paiement';
-  doc.font('Helvetica-Bold').fontSize(9);
+  doc.font(BOLD).fontSize(9);
   const labelW = doc.widthOfString(intro + ' : ');
-  doc.font('Helvetica');
+  doc.font(REGULAR);
   const paymentH = payment ? doc.heightOfString(payment, { width: state.contentWidth - labelW }) + 5 : 0;
   const notesH = notes ? doc.heightOfString(notes, { width: state.contentWidth, lineGap: 1 }) + 28 : 0;
   const closingH = paymentH + notesH + 158;
@@ -565,13 +576,13 @@ function drawQuoteClosing(doc, state, quote, totals) {
 function drawWrappedSection(doc, state, title, text) {
   const body = String(text || '').trim();
   if (!body) return;
-  doc.font('Helvetica').fontSize(9);
+  doc.font(REGULAR).fontSize(9);
   const bodyH = doc.heightOfString(body, { width: state.contentWidth, lineGap: 1 });
   if (state.y + 18 + bodyH > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111');
+  doc.font(BOLD).fontSize(11).fillColor('#111111');
   doc.text(title, LEFT, state.y, { width: state.contentWidth });
   state.y = doc.y + 2;
-  doc.font('Helvetica').fontSize(9).fillColor('#222222');
+  doc.font(REGULAR).fontSize(9).fillColor('#222222');
   doc.text(body, LEFT, state.y, { width: state.contentWidth, lineGap: 1 });
   state.y = doc.y + 10;
 }
@@ -580,11 +591,11 @@ function drawSignature(doc, state) {
   const boxW = 265;
   const boxH = 86;
   if (state.y + boxH + 20 > pageLimit(doc)) state.y = continuation(doc, state.documentLabel);
-  doc.font('Helvetica-Bold').fontSize(10).fillColor(QUOTE_INK)
+  doc.font(BOLD).fontSize(10).fillColor(QUOTE_INK)
     .text('Pour le client', LEFT, state.y, { lineBreak: false });
   const boxY = state.y + 15;
   doc.lineWidth(0.6).strokeColor(QUOTE_LINE).rect(LEFT, boxY, boxW, boxH).stroke();
-  doc.font('Helvetica').fontSize(9).fillColor(QUOTE_INK)
+  doc.font(REGULAR).fontSize(9).fillColor(QUOTE_INK)
     .text('Mention « Lu et approuvé », date et signature', LEFT + 8, boxY + 8, { width: boxW - 16 });
   state.y += boxH + 23;
 }
@@ -596,7 +607,7 @@ function drawFooter(doc, settings, page, count, quoteStyle) {
   const place = [settings.street, city].filter(Boolean).join(', ');
   doc.save();
   if (quoteStyle) {
-    doc.font('Helvetica').fontSize(7.5).fillColor('#4a5350');
+    doc.font(REGULAR).fontSize(7.5).fillColor('#4a5350');
     doc.text(`${settings.company_name} — ${place}`, LEFT, y - 6, {
       width: width - LEFT * 2, align: 'center', height: 10, ellipsis: true,
     });
@@ -615,7 +626,7 @@ function drawFooter(doc, settings, page, count, quoteStyle) {
     .moveTo(LEFT, y - 8)
     .lineTo(width - LEFT, y - 8)
     .stroke();
-  doc.font('Helvetica').fontSize(8).fillColor('#333333');
+  doc.font(REGULAR).fontSize(8).fillColor('#333333');
   doc.text(`${settings.company_name} — ${place}`, LEFT, y, {
     width: width - LEFT * 2 - 80,
     height: 12,

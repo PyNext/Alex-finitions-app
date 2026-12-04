@@ -17,7 +17,7 @@ test('PDF devis : une longue description continue sans répéter ses prix ni per
   for (let i = 1; i <= 30; i++) {
     description.push('', `${i}. Phase de travail`, `- Témoin ${i} : Préparation et protection des surfaces, pose et contrôle des finitions.`);
   }
-  await renderPdf({
+  const pdf = await renderPdf({
     quote: {
       number: '2026-099', date: '2026-12-04', validity_days: 30,
       client_name: 'Client fictif', payment_conditions: 'Solde en fin de chantier.', remarks: 'Accès à convenir.',
@@ -28,6 +28,8 @@ test('PDF devis : une longue description continue sans répéter ses prix ni per
       { line_type: 'poste', description: 'Chape', quantity_milli: 1000, unit: 'u', unit_price_cents: 42000, vat_rate: 21, is_optional: 1 },
     ],
   });
+  assert.match(pdf.toString('latin1'), /\/BaseFont\s+\/[A-Z]+\+Montserrat-Regular/);
+  assert.match(pdf.toString('latin1'), /\/BaseFont\s+\/[A-Z]+\+Montserrat-Bold/);
   const pages = commands.filter((c) => c.value === 'Description').map((c) => c.page);
   assert.ok(pages.length > 1, 'l’en-tête du tableau doit réapparaître sur la suite');
   const first = commands.find((c) => c.value.startsWith('Témoin 1 :'));
