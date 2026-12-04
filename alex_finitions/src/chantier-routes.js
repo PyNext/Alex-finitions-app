@@ -145,8 +145,10 @@ function registerChantierPages(app, { render, redirect }) {
     const pause = values.pause === '' ? 0 : decimal(values.pause, 2, 0, 150000);
     const people = values.people === '' ? null : /^\d{1,2}$/.test(values.people) ? Number(values.people) : 0;
     const errors = [];
-    const now = Date.now();
-    if (Number.isNaN(arrival) || Number.isNaN(departure) || arrival > now || departure > now) errors.push('Heure invalide ou future.');
+    // On a permitted date, manual times are independent of the current time.
+    // Automatic presence events still have their own future-event validation.
+    if (Number.isNaN(arrival)) errors.push('L’heure d’arrivée n’est pas valide pour cette date.');
+    if (Number.isNaN(departure)) errors.push('L’heure de départ n’est pas valide pour cette date.');
     if (arrival != null && departure != null && departure < arrival) errors.push('Le départ ne peut pas précéder l’arrivée.');
     if (pause === null) errors.push('La pause doit être comprise entre 0 et 1 500 minutes.');
     if (people !== null && (people < 1 || people > 99)) errors.push('Indique 1 à 99 personnes, ou laisse vide pour 2.');

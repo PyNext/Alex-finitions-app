@@ -199,3 +199,28 @@ test('migration additive et réexécutable avec un client et un devis historique
   db.openDatabase(paths);
   assert.equal(db.chantiers().get(projectId).quote_id, quote);
 });
+
+
+test('saisie manuelle après minuit : horaires passés ou à venir le même jour, sans ouvrir de jour futur', async (t) => {
+  t.mock.method(Date, 'now', () => toMs('2026-12-05T00:17:00+01:00'));
+  const id = db.chantiers().create(project(fictitiousClient('Saisie minuit'), { zone: 'Saisie minuit', quote: null }));
+  const S = db.chantiers();
+  const day = '2026-12-05';
+  const route = '/chantiers/' + id + '/heures';
+  const form = (fields) => page(route, { day, revision: S.day(id, day).revision, pause: '0', ...fields });
+
+  assert.equal((await form({ arrival: '00:01', departure: '00:14' })).status, 302);
+  assert.equal(S.day(id, day).seconds, 13 * 60);
+  assert.equal((await form({ arrival: '00:01', departure: '00:22' })).status, 302);
+  assert.equal(S.day(id, day).seconds, 21 * 60);
+
+  const invalid = await form({ arrival: '25:01', departure: '00:22' });
+  assert.equal(invalid.status, 400);
+  assert.match(await invalid.text(), /L’heure d’arrivée n’est pas valide/);
+  const reversed = await form({ arrival: '00:22', departure: '00:01' });
+  assert.equal(reversed.status, 400);
+  assert.match(await reversed.text(), /Le départ ne peut pas précéder l’arrivée/);
+  assert.equal((await form({ day: '2026-12-06', arrival: '00:01', departure: '00:22' })).status, 400);
+  assert.equal((await event(id, S.token(id), 'Saisie minuit', 'leave', day + 'T00:22:00+01:00')).status, 400);
+  assert.equal(S.days(id).length, 1);
+});
