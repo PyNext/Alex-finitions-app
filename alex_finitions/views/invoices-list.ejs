@@ -14,6 +14,9 @@
         </div>
         <p class="record-client"><%= invoice.client_name %></p>
         <p class="record-meta"><%= formatMoney(invoice.total) %> TVAC</p>
+        <% if (invoice.due_date) { %>
+          <p class="record-meta">Échéance : <%= formatDate(invoice.due_date) %><% if (invoice.late) { %> · <span class="invoice-mobile-late">En retard</span><% } %></p>
+        <% } %>
       </a>
     </article>
   <% }) %>

@@ -223,6 +223,9 @@
   </div>
   <% if (!invoice) { %>
   <div class="quote-save">
+    <a class="quote-mobile-total" href="#devis-totals" data-jump-to-totals>
+      Total TVAC <strong id="mobile-sum-tvac"><%= formatMoney(totals.tvac) %></strong>
+    </a>
     <button type="submit" name="action" value="save">Enregistrer</button>
   </div>
   <% } %>
@@ -233,7 +236,7 @@
 </form>
 <% } %>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js?v=1.7.0"></script>
+<script src="<%= base %>/quote.js?v=1.7.1"></script>
 <script src="<%= base %>/address.js"></script>
 <% } %>
 <% if (!invoice && canBill && !billing) { %>

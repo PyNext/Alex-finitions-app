@@ -4,12 +4,6 @@
   <a class="btn" href="<%= base %>/devis/nouveau">Nouveau devis</a>
 </div>
 <%- include('partials/list-search', { path: '/devis', placeholder: 'Rechercher', options: STATUSES, allLabel: 'Tous', createUrl: '/devis/nouveau' }) %>
-<nav class="filters desktop-hide" aria-label="Filtrer les devis">
-  <a href="<%= base %>/devis<%= query ? '?q=' + encodeURIComponent(query) : '' %>" class="<%= filter ? '' : 'on' %>">Tous</a>
-  <% STATUSES.forEach(function (entry) { %>
-    <a href="<%= base %>/devis?statut=<%= entry[0] %><%= query ? '&q=' + encodeURIComponent(query) : '' %>" class="<%= filter === entry[0] ? 'on' : '' %>"><%= entry[1] %></a>
-  <% }) %>
-</nav>
 <% if (!quotes.length) { %>
   <p class="empty">Aucun devis<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce statut' : '') %>.</p>
 <% } else { %>

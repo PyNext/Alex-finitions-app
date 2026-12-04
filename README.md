@@ -79,3 +79,12 @@ postes, ventilation de la TVA à gauche et total à payer à droite. Les options
 restent visibles sans entrer dans le total, puis viennent les conditions de
 paiement, l’acompte et le cadre de signature. L’aperçu, le téléchargement et
 l’envoi utilisent le même PDF. Le modèle de facture est inchangé.
+
+### Tester l’interface mobile (1.7.1)
+
+Sur un téléphone, les mêmes onglets de devis sont maintenant disponibles.
+**Encodage → ⋯** permet de mettre un poste en option ou de le réintégrer au devis.
+Vérifier le total et les options dans **Totaux** et toucher **Visualisation →
+Ouvrir le PDF en plein écran** pour lire toutes les pages. Dans les listes
+**Devis** et **Factures**, on peut combiner une recherche et un statut.
+L’interface ordinateur et les données de l’application ne sont pas modifiées.

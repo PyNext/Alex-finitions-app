@@ -4,7 +4,6 @@
 
   const form = document.getElementById('quote-form');
   const workspace = form && form.dataset.workspace === 'quote';
-  const desktop = window.matchMedia('(min-width: 1000px)');
   const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette'];
 
   function text(id, value) {
@@ -51,6 +50,7 @@
     text('sum-vat6', calc.formatMoney(vat6));
     text('sum-vat21', calc.formatMoney(vat21));
     text('sum-tvac', calc.formatMoney(tvac));
+    text('mobile-sum-tvac', calc.formatMoney(tvac));
     text('sum-acompte', calc.formatMoney(calc.divRound(tvac * 30, 100)));
     const optionalTotals = document.getElementById('optional-totals');
     if (optionalTotals) {
@@ -195,6 +195,7 @@
 
   if (workspace) {
     const steps = [...form.querySelectorAll('[data-quote-step]')];
+    const goToTotals = form.querySelector('[data-jump-to-totals]');
     const isNewQuote = /\/devis$/.test(form.getAttribute('action') || '');
     function selectPane(pane) {
       if (!steps.some((step) => step.dataset.quoteStep === pane)) return;
@@ -214,12 +215,21 @@
         selectPane(step.dataset.quoteStep);
       });
     }
+    if (goToTotals) {
+      goToTotals.addEventListener('click', function (event) {
+        event.preventDefault();
+        selectPane('totals');
+        const step = form.querySelector('[data-quote-step="totals"]');
+        step.focus({ preventScroll: true });
+        step.scrollIntoView({ block: 'center' });
+      });
+    }
     form.addEventListener('invalid', function (event) {
-      if (desktop.matches && event.target.closest('#devis-infos')) selectPane('infos');
+      if (event.target.closest('#devis-infos')) selectPane('infos');
     }, true);
     form.addEventListener('click', function (event) {
       const toggle = event.target.closest('[data-toggle-option]');
-      if (!toggle || !desktop.matches) return;
+      if (!toggle) return;
       const line = toggle.closest('.line');
       const flag = line.querySelector('[name=line_optional]');
       const enabled = flag.value !== '1';

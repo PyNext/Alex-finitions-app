@@ -323,3 +323,21 @@ test('interface desktop : contrôles de liste, totaux et sections de paramètres
   }
   assert.match(settings, /method="post" action="\/reglages\/email"/);
 });
+
+test('interface mobile : recherche et statuts dans les deux listes, lien PDF natif et actions du devis', async () => {
+  const quoteId = quote('envoye');
+  for (const route of ['/devis', '/factures']) {
+    const html = await (await get(route + '?q=Client')).text();
+    const mobile = html.match(/<form[^>]+class="mobile-list-toolbar card"[\s\S]*?<\/form>/)?.[0];
+    assert.ok(mobile, route);
+    assert.match(mobile, /type="search" value="Client"/);
+    assert.match(mobile, /<select name="statut">/);
+    assert.match(mobile, /Tout effacer/);
+  }
+  const editor = await (await get('/devis/' + quoteId)).text();
+  assert.match(editor, /data-jump-to-totals/);
+  assert.match(editor, /data-toggle-option>Mettre en option/);
+  assert.match(editor, /name="action" value="visualisation"/);
+  const preview = await (await get('/devis/' + quoteId + '/apercu')).text();
+  assert.ok(preview.includes('class="btn quote-mobile-open-pdf" href="/devis/' + quoteId + '/pdf"'));
+});

@@ -586,3 +586,75 @@ body.login main {
 .quote-steps, .line-options-menu, .totals .optional-totals, .quote-preview-summary { display: none; }
 .option-badge { color: #adc8ad; font-size: .78rem; font-weight: 650; }
 .option-badge[hidden] { display: none; }
+
+.quote-mobile-total, .quote-mobile-open-pdf, .mobile-list-toolbar { display: none; }
+
+@media (max-width: 999px) {
+  .quote-steps {
+    display: flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+    margin-bottom: 12px;
+  }
+  .quote-steps > :is(a, button, span) {
+    display: flex; justify-content: center; align-items: center;
+    flex: 1 1 auto; min-height: 44px; margin: 0; padding: 4px 5px;
+    border: 1px solid transparent; border-radius: 8px; background: transparent;
+    color: var(--ink); text-decoration: none; font-size: .79rem; font-weight: 650;
+  }
+  .quote-steps > [aria-current] {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+  }
+  #quote-form[data-workspace="quote"][data-active-pane] .quote-layout { display: block; }
+  #quote-form[data-active-pane="infos"] #devis-encoding,
+  #quote-form[data-active-pane="infos"] #devis-totals,
+  #quote-form[data-active-pane="encoding"] #devis-infos,
+  #quote-form[data-active-pane="encoding"] #devis-totals,
+  #quote-form[data-active-pane="totals"] #devis-encoding,
+  #quote-form[data-active-pane="totals"] #devis-infos { display: none; }
+  #quote-form[data-workspace="quote"] .mobile-quote-pdf { display: none; }
+
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] .line-bar {
+    align-items: center; flex-wrap: nowrap;
+  }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] .line-bar > strong {
+    flex: 1 1 auto; margin: 0;
+  }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] .line-bar > :is(.row-move, .spacer) { display: none; }
+  .line-options-menu { display: block; position: relative; flex: 0 0 auto; }
+  .line-options-menu summary {
+    display: grid; place-items: center; min-width: 44px; min-height: 44px; cursor: pointer;
+    list-style: none; font-size: 1.15rem; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 9px;
+  }
+  .line-options-menu summary::-webkit-details-marker { display: none; }
+  .line-options-panel {
+    display: grid; gap: 4px; position: absolute; z-index: 20; right: 0; top: calc(100% + 4px);
+    min-width: 190px; padding: 6px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); box-shadow: 0 8px 18px #0006;
+  }
+  .line-options-menu:not([open]) .line-options-panel { display: none; }
+  .line-options-panel button { justify-content: flex-start; min-height: 44px; width: 100%; }
+  .line[data-optional="1"] { border-left: 3px solid var(--accent); }
+  .option-badge { text-align: right; }
+  .totals .optional-totals:not([hidden]) {
+    display: block; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px;
+  }
+  #quote-form[data-workspace="quote"] .quote-save { justify-content: space-between; align-items: center; gap: 8px; }
+  .quote-mobile-total { display: grid; gap: 2px; color: var(--muted); font-size: .81rem; text-decoration: none; }
+  .quote-mobile-total strong { color: var(--ink); font-size: 1rem; text-decoration: underline; }
+  .quote-preview-summary { display: block; }
+  .quote-preview-summary p { margin: 5px 0; }
+  .quote-mobile-open-pdf { display: flex; justify-content: center; margin-top: 12px; }
+  .quote-preview-layout .pdf-view { display: none; }
+
+  .mobile-list-toolbar {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end;
+    gap: 8px; margin-bottom: 12px;
+  }
+  .mobile-list-query { grid-column: 1 / -1; }
+  .mobile-list-toolbar :is(input, select) { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .mobile-list-toolbar label > span { display: block; color: var(--muted); font-size: .82rem; }
+  .mobile-list-toolbar button { min-height: 44px; margin: 0; }
+  .mobile-list-reset { grid-column: 1 / -1; justify-self: start; padding: 4px 0; }
+  .invoice-mobile-late { color: var(--accent); font-weight: 700; }
+}
