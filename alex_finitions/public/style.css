@@ -1035,3 +1035,25 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .receipt-saved li, .receipt-selected li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
 .receipt-saved label { display: inline-flex; align-items: center; gap: 6px; }
 .receipt-saved input[type="checkbox"] { width: auto; }
+
+.expense-form .expense-row-note { grid-column: 1 / -1; color: var(--muted); margin-top: -6px; }
+@media (max-width: 699px) {
+  .expense-form { gap: 10px; padding: 12px; }
+  .expense-form .expense-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+    row-gap: 10px;
+    align-items: start;
+  }
+  .expense-form .expense-pair--date { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .expense-form .expense-pair--amount { grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr); }
+  .expense-form label { min-width: 0; }
+  .expense-form label > :is(input:not([type="checkbox"]), select) {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+}

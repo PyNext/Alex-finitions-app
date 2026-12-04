@@ -1,8 +1,8 @@
 <%- include('partials/head') %>
 <div class="page-head"><div><h1><%= title %></h1><p><%= p.name %></p></div><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>#depenses">Retour</a></div>
 <%- include('partials/alerts') %>
-<form method="post" enctype="multipart/form-data" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack">
-  <div class="grid-2">
+<form method="post" enctype="multipart/form-data" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack expense-form">
+  <div class="grid-2 expense-pair expense-pair--date">
     <label>Date<input type="date" name="day" max="<%= today %>" value="<%= fields.day %>" required></label>
     <label>Origine<select name="kind">
       <option value="facture" <%= fields.kind === 'facture' ? 'selected' : '' %>>Facture d’achat</option>
@@ -10,17 +10,18 @@
     </select></label>
   </div>
   <label>Description<input name="description" value="<%= fields.description || '' %>" maxlength="500" required></label>
-  <div class="grid-2">
+  <div class="grid-2 expense-pair expense-pair--amount">
     <label>Quantité<input inputmode="decimal" name="quantity" value="<%= fields.quantity %>" required></label>
-    <label>Montant HTVA de la ligne (€)<input inputmode="decimal" name="net" value="<%= fields.net || '' %>" required><small>Quantité comprise. La TVA à 21 % et le TVAC sont calculés.</small></label>
+    <label>Total HTVA (€)<input inputmode="decimal" name="net" value="<%= fields.net || '' %>" aria-describedby="expense-net-hint" required></label>
+    <small class="expense-row-note" id="expense-net-hint">Quantité comprise. TVA calculée à 21 %.</small>
   </div>
-  <div class="grid-2">
-    <label>Fournisseur<input name="supplier" value="<%= fields.supplier || '' %>" maxlength="120"><small>Rempli automatiquement pour le stock.</small></label>
+  <div class="grid-2 expense-pair">
+    <label>Fournisseur<input name="supplier" value="<%= fields.supplier || '' %>" maxlength="120"></label>
     <label>N° de facture<input name="invoice" value="<%= fields.invoice || '' %>" maxlength="120"></label>
     <label>Référence<input name="reference" value="<%= fields.reference || '' %>" maxlength="120"></label>
     <label>Paiement<input name="payment" value="<%= fields.payment || '' %>" maxlength="120"></label>
   </div>
-  <label>Source ou note<input name="source" value="<%= fields.source || '' %>" maxlength="500"><small>Pour le stock, reporte un prix HTVA dans le haut de la fourchette trouvée en ligne et note le lien du produit.</small></label>
+  <label>Source ou note<input name="source" value="<%= fields.source || '' %>" maxlength="500"><small>Stock : fournisseur automatique. Note le lien du prix HTVA retenu dans le haut de la fourchette.</small></label>
   <fieldset id="justificatifs" class="receipt-photos" data-receipt-photos
     data-read-url="<%= base %>/chantiers/<%= p.id %>/depenses/lire-facture" data-expense-id="<%= expense?.id || '' %>">
     <legend>Photos justificatives</legend>

@@ -1,5 +1,6 @@
 ## 1.8.10
 
+- Sur mobile, le formulaire de dépense regroupe la date et l’origine, la quantité et le total, puis les informations de facture sur deux colonnes.
 - La lecture locale propose aussi la référence et la mention « Payé » quand elles sont lisibles, et le calcul du HTVA à 21 % reste une action volontaire.
 
 ## 1.8.9
