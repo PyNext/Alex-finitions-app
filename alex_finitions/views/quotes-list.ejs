@@ -1,10 +1,10 @@
 <%- include('partials/head') %>
-<div class="page-head">
-  <h1>Devis</h1>
+<div class="page-head desktop-page-title">
+  <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Devis</h1>
   <a class="btn" href="<%= base %>/devis/nouveau">Nouveau devis</a>
 </div>
-<%- include('partials/list-search', { path: '/devis', placeholder: 'N°, client, référence, chantier' }) %>
-<nav class="filters" aria-label="Filtrer les devis">
+<%- include('partials/list-search', { path: '/devis', placeholder: 'Rechercher', options: STATUSES, allLabel: 'Tous', createUrl: '/devis/nouveau' }) %>
+<nav class="filters desktop-hide" aria-label="Filtrer les devis">
   <a href="<%= base %>/devis<%= query ? '?q=' + encodeURIComponent(query) : '' %>" class="<%= filter ? '' : 'on' %>">Tous</a>
   <% STATUSES.forEach(function (entry) { %>
     <a href="<%= base %>/devis?statut=<%= entry[0] %><%= query ? '&q=' + encodeURIComponent(query) : '' %>" class="<%= filter === entry[0] ? 'on' : '' %>"><%= entry[1] %></a>
@@ -39,7 +39,9 @@
         <th>Date</th>
         <th>Client</th>
         <th class="desktop-only desktop-col">Référence</th>
+        <th class="num desktop-only desktop-col">Montant HT</th>
         <th class="num">Montant TVAC</th>
+        <th class="desktop-only desktop-col">Responsable</th>
         <th>Statut</th>
         <th></th>
       </tr>
@@ -51,13 +53,20 @@
           <td class="nowrap"><%= formatDate(quote.date) %></td>
           <td><%= quote.client_name %></td>
           <td class="desktop-only desktop-col"><%= quote.reference || '—' %></td>
+          <td class="num desktop-only desktop-col"><%= formatMoney(quote.totals.htva) %></td>
           <td class="num"><%= formatMoney(quote.totals.tvac) %></td>
+          <td class="desktop-only desktop-col"><%= quote.responsable || '—' %></td>
           <td><span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span></td>
           <td><%- include('partials/quote-list-actions', { quote }) %></td>
         </tr>
       <% }) %>
     </tbody>
   </table>
+</div>
+<div class="desktop-only desktop-list-footer">
+  <span><%= quotes.length %> <%= quotes.length === 1 ? 'devis affiché' : 'devis affichés' %></span>
+  <strong>Total HT : <%= formatMoney(quotes.reduce((sum, quote) => sum + quote.totals.htva, 0)) %></strong>
+  <strong>Total TVAC : <%= formatMoney(quotes.reduce((sum, quote) => sum + quote.totals.tvac, 0)) %></strong>
 </div>
 <% } %>
 <%- include('partials/foot') %>

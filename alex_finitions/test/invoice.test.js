@@ -304,3 +304,22 @@ test('bureau : recherche sans accents, filtres d’échéance et tableau de bord
     /Aucune facture ne correspond/);
   assert.match(await (await get('/factures?statut=payee&q=emeline')).text(), /Rénovation d’Émeline/);
 });
+
+test('interface desktop : contrôles de liste, totaux et sections de paramètres réels', async () => {
+  const quoteId = quote('envoye');
+  const response = await get('/devis?statut=envoye');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /desktop\.css\?v=1\.6\.1/);
+  assert.match(html, /Menu ordinateur/);
+  assert.match(html, /<summary class="btn secondary">.*Filtres/);
+  assert.match(html, /name="statut" value="envoye"/);
+  assert.match(html, /Total HT/);
+  assert.ok(html.includes('/devis/' + quoteId + '/dupliquer'));
+  const settings = await (await get('/reglages')).text();
+  for (const id of ['societe', 'logo-document', 'email-configuration']) {
+    assert.ok(settings.includes('href="#' + id + '"'));
+    assert.ok(settings.includes('id="' + id + '"'));
+  }
+  assert.match(settings, /method="post" action="\/reglages\/email"/);
+});

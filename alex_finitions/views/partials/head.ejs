@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Batibot</title>
   <link rel="stylesheet" href="<%= base %>/style.css">
+  <link rel="stylesheet" href="<%= base %>/desktop.css?v=1.6.1" media="screen and (min-width: 1000px)">
   <link rel="icon" href="<%= base %>/logo?v=<%= logoVersion %>">
   <link rel="manifest" href="<%= base %>/manifest.webmanifest">
   <link rel="apple-touch-icon" href="<%= base %>/apple-touch-icon.png">
@@ -16,8 +17,6 @@
 <% if (showNav) { %>
 <header class="top">
   <a href="<%= base %>/" class="brand">batibot</a>
-  <p class="desktop-workspace">Alex Finitions SRL</p>
-  <a class="btn desktop-new" href="<%= base %>/devis/nouveau">+ Nouveau devis</a>
   <nav class="top-nav" aria-label="Sections">
     <a href="<%= base %>/" class="<%= nav === 'accueil' ? 'on' : '' %>">Accueil</a>
     <a href="<%= base %>/devis" class="<%= nav === 'devis' || nav === 'nouveau' ? 'on' : '' %>">Devis</a>
@@ -32,5 +31,6 @@
   </form>
   <% } %>
 </header>
+<%- include('desktop-nav') %>
 <% } %>
 <main>

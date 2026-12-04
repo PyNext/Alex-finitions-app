@@ -1,12 +1,6 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Factures</h1></div>
-<%- include('partials/list-search', { path: '/factures', placeholder: 'N°, client, devis, chantier' }) %>
-<nav class="filters desktop-only desktop-filters" aria-label="Filtrer les factures">
-  <a href="<%= base %>/factures<%= query ? '?q=' + encodeURIComponent(query) : '' %>" class="<%= filter ? '' : 'on' %>">Toutes</a>
-  <% filters.forEach(([key, label]) => { %>
-    <a href="<%= base %>/factures?statut=<%= key %><%= query ? '&q=' + encodeURIComponent(query) : '' %>" class="<%= filter === key ? 'on' : '' %>"><%= label %></a>
-  <% }) %>
-</nav>
+<div class="page-head desktop-page-title"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1></div>
+<%- include('partials/list-search', { path: '/factures', placeholder: 'Rechercher', options: filters, allLabel: 'Toutes', createUrl: '' }) %>
 <% if (!invoices.length) { %>
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>
 <% } else { %>
@@ -26,11 +20,12 @@
 </div>
 <div class="table-wrap list-table">
   <table>
-    <thead><tr><th>Numéro</th><th>Client</th><th class="desktop-only desktop-col">Devis</th><th class="desktop-only desktop-col">Échéance</th><th class="num">Montant TVAC</th><th>Statut</th></tr></thead>
+    <thead><tr><th>Numéro</th><th class="desktop-only desktop-col">Date</th><th>Client</th><th class="desktop-only desktop-col">Devis</th><th class="desktop-only desktop-col">Échéance</th><th class="num">Montant TVAC</th><th>Statut</th></tr></thead>
     <tbody>
       <% invoices.forEach((invoice) => { %>
         <tr>
           <td><a href="<%= base %>/factures/<%= invoice.id %>"><%= invoice.number || 'Sans numéro' %></a></td>
+          <td class="desktop-only desktop-col nowrap"><%= formatDate(invoice.date) %></td>
           <td><%= invoice.client_name %></td>
           <td class="desktop-only desktop-col nowrap"><%= invoice.quote_number || '—' %></td>
           <td class="desktop-only desktop-col nowrap">
@@ -43,6 +38,10 @@
       <% }) %>
     </tbody>
   </table>
+</div>
+<div class="desktop-only desktop-list-footer">
+  <span><%= invoices.length %> <%= invoices.length === 1 ? 'facture affichée' : 'factures affichées' %></span>
+  <strong>Total TVAC : <%= formatMoney(invoices.reduce((sum, invoice) => sum + invoice.total, 0)) %></strong>
 </div>
 <% } %>
 <%- include('partials/foot') %>

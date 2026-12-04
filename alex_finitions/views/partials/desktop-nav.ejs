@@ -1,0 +1,30 @@
+<aside class="desktop-sidebar" aria-label="Menu ordinateur">
+  <a class="desktop-brand" href="<%= base %>/"><span aria-hidden="true">B</span> Batibot</a>
+  <details class="desktop-quick">
+    <summary><span aria-hidden="true">⌕</span> Actions</summary>
+    <a href="<%= base %>/devis/nouveau">Nouveau devis</a>
+    <a href="<%= base %>/clients/nouveau">Nouveau client</a>
+    <a href="<%= base %>/articles/nouveau">Nouvel article</a>
+  </details>
+  <nav class="desktop-menu" aria-label="Sections">
+    <% const items = [
+      ['accueil', '/', 'Tableau de bord', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+      ['clients', '/clients', 'Contacts', 'M5 3h14v18H5zM9 10a3 3 0 1 1 6 0 3 3 0 1 1-6 0zm-2 8c0-4 10-4 10 0'],
+      ['devis', '/devis', 'Devis', 'M6 3h12v18H6zM9 7h6m-6 4h6m-6 4h6'],
+      ['articles', '/articles', 'Bibliothèque', 'M3 4h5v16H3zM10 4h4v16h-4zM16 5l3-1 4 15-3 1z'],
+      ['factures', '/factures', 'Factures clients', 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6m-6 4h6'],
+      ['reglages', '/reglages', 'Paramètres', 'M10 2h4l1 3 3 1 3 2-1 4 1 4-3 2-3 1-1 3h-4l-1-3-3-1-3-2 1-4-1-4 3-2 3-1zm5 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0z'],
+    ]; %>
+    <% for (const [key, path, label, icon] of items) {
+      const current = nav === key || (key === 'devis' && nav === 'nouveau'); %>
+      <% if (key === 'factures') { %><p class="desktop-nav-category">Finances</p><% } %>
+      <a href="<%= base %><%= path %>" <% if (current) { %>aria-current="page"<% } %>>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="<%= icon %>"/></svg><%= label %>
+      </a>
+    <% } %>
+  </nav>
+  <footer class="desktop-sidebar-footer">
+    <span>Alex Finitions SRL</span>
+    <% if (!ingress) { %><form method="post" action="<%= base %>/logout"><button type="submit">Déconnexion</button></form><% } %>
+  </footer>
+</aside>

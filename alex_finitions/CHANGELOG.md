@@ -1,5 +1,9 @@
 # Changements
 
+## 1.6.1
+
+Interface ordinateur claire aux accents verts, navigation par rubriques, barre de recherche et filtres, totaux des listes et menu latéral des paramètres. Aucun changement de données ou de parcours mobile.
+
 ## 1.6.0
 
 Interface ordinateur : menu latéral, tableau de bord étendu, recherche et filtres sur les devis et factures. La navigation iPhone reste inchangée.
