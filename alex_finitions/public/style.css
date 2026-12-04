@@ -954,7 +954,9 @@ body.login main {
 .chantier-address { white-space: pre-line; }
 .chantier-list-row { display: grid; gap: 5px; text-decoration: none; overflow-wrap: anywhere; }
 .chantier-list-row > span { color: var(--muted, #555); }
-.chantier-summary { background: #edf0e3; }
+@media (min-width: 1000px) {
+  .chantier-summary { background: #edf0e3; }
+}
 .chantier-summary h2 { margin: 0 0 6px; }
 .chantier-total { font-size: clamp(1.55rem, 3vw, 2rem); }
 .chantier-summary dl { margin: 12px 0; }

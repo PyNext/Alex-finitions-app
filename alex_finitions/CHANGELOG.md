@@ -1,5 +1,6 @@
 ## 1.8.7
 
+- Le récapitulatif du chantier reprend le fond olive des autres cartes sur mobile pour garder les montants lisibles.
 - La fiche chantier n’affiche plus le bouton Chantiers en double de la flèche de retour sur mobile.
 - La suppression d’un devis se fait uniquement depuis le menu ⋯ de la liste des devis.
 - Le menu ⋯ propose « Voir le chantier » si le devis est lié à un chantier.
