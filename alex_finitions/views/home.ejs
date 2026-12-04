@@ -3,6 +3,9 @@
   <img class="today-logo" src="<%= base %>/logo-alex-finitions-header.png" alt="Alex Finitions">
   <p class="today-date"><%= todayLabel %></p>
 </header>
+<div class="desktop-only desktop-home-title">
+  <h1>Tableau de bord</h1>
+</div>
 <div class="today-cards">
   <a class="today-card" href="<%= base %>/devis?statut=a_envoyer">
     <p class="kicker">Devis à envoyer</p>
@@ -13,6 +16,16 @@
     <p class="kicker">Devis envoyés</p>
     <p class="today-money"><%= formatMoney(home.sentTvac) %></p>
     <p class="today-rate"><%= home.recent %> devis · <%= home.acceptedPercent %> % acceptés sur 90 jours</p>
+  </a>
+  <a class="today-card desktop-only" href="<%= base %>/factures?statut=validee">
+    <p class="kicker">À encaisser</p>
+    <p class="today-money"><%= formatMoney(finance.unpaidTotal) %></p>
+    <p class="today-sub"><%= finance.unpaid %> <%= finance.unpaid === 1 ? 'facture validée non payée' : 'factures validées non payées' %></p>
+  </a>
+  <a class="today-card desktop-only" href="<%= base %>/factures?statut=retard">
+    <p class="kicker">Factures en retard</p>
+    <p class="today-value"><%= finance.late %></p>
+    <p class="today-sub">Échéance dépassée</p>
   </a>
 </div>
 <%- include('partials/foot') %>

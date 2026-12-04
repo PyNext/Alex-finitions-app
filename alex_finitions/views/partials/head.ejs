@@ -16,6 +16,8 @@
 <% if (showNav) { %>
 <header class="top">
   <a href="<%= base %>/" class="brand">batibot</a>
+  <p class="desktop-workspace">Alex Finitions SRL</p>
+  <a class="btn desktop-new" href="<%= base %>/devis/nouveau">+ Nouveau devis</a>
   <nav class="top-nav" aria-label="Sections">
     <a href="<%= base %>/" class="<%= nav === 'accueil' ? 'on' : '' %>">Accueil</a>
     <a href="<%= base %>/devis" class="<%= nav === 'devis' || nav === 'nouveau' ? 'on' : '' %>">Devis</a>

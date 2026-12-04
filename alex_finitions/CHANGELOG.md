@@ -1,5 +1,9 @@
 # Changements
 
+## 1.6.0
+
+Interface ordinateur : menu latéral, tableau de bord étendu, recherche et filtres sur les devis et factures. La navigation iPhone reste inchangée.
+
 ## 1.5.1
 
 Enregistrement en bas du devis et menu d’actions dans la liste : dupliquer, accepter ou comptabiliser selon le statut.

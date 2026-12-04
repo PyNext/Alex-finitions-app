@@ -1,0 +1,7 @@
+<form method="get" action="<%= base %><%= path %>" class="desktop-only desktop-search" role="search">
+  <% if (filter) { %><input type="hidden" name="statut" value="<%= filter %>"><% } %>
+  <label for="desktop-query">Rechercher</label>
+  <input id="desktop-query" name="q" type="search" value="<%= query %>" maxlength="100" placeholder="<%= placeholder %>">
+  <button class="secondary" type="submit">Rechercher</button>
+  <% if (query) { %><a href="<%= base %><%= path %><%= filter ? '?statut=' + filter : '' %>">Effacer</a><% } %>
+</form>

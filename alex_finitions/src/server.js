@@ -407,6 +407,20 @@ function startDirectAccess() {
   return server;
 }
 
+function searchText(value) {
+  return String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+function listSearch(req) {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+  const terms = searchText(query).split(/\s+/).filter(Boolean);
+  return { query, matches: (...values) => terms.every((term) => searchText(values.join(' ')).includes(term)) };
+}
+
+function invoiceIsLate(invoice, today) {
+  return invoice.status === 'validee' && Boolean(invoice.due_date) && invoice.due_date < today;
+}
+
 app.get('/', (req, res) => {
   const today = todayISO();
   const quotes = db.listQuotes(null).map((quote) => ({
@@ -414,10 +428,18 @@ app.get('/', (req, res) => {
     date: quote.date,
     totals: summarize(db.getLines(quote.id)),
   }));
+  const invoices = db.listInvoices();
+  const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
+  const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   render(req, res, 'home', {
     title: 'Accueil',
     todayLabel: formatTodayLabel(),
     home: homeSummary(quotes, today),
+    finance: {
+      unpaid: unpaid.length,
+      late: late.length,
+      unpaidTotal: unpaid.reduce((sum, invoice) => sum + summarize(db.getInvoiceLines(invoice.id)).tvac, 0),
+    },
   });
 });
 
@@ -954,12 +976,15 @@ function handleQuotePost(req, res, existing) {
 
 app.get('/devis', (req, res) => {
   const filter = STATUSES.some(([key]) => key === req.query.statut) ? req.query.statut : '';
-  const quotes = db.listQuotes(filter || null).map((quote) => ({
-    ...quote,
-    totals: summarize(db.getLines(quote.id)),
-    billing: db.invoiceForQuote(quote.id),
-  }));
-  render(req, res, 'quotes-list', { title: 'Devis', quotes, filter });
+  const { query, matches } = listSearch(req);
+  const quotes = db.listQuotes(filter || null)
+    .filter((quote) => matches(quote.number, quote.client_name, quote.reference, quote.jobsite_address))
+    .map((quote) => ({
+      ...quote,
+      totals: summarize(db.getLines(quote.id)),
+      billing: db.invoiceForQuote(quote.id),
+    }));
+  render(req, res, 'quotes-list', { title: 'Devis', quotes, filter, query });
 });
 
 app.get('/devis/nouveau', (req, res) => {
@@ -1098,11 +1123,15 @@ function lockedInvoice(res) {
 }
 
 app.get('/factures', (req, res) => {
-  const invoices = db.listInvoices().map((invoice) => ({
-    ...invoice,
-    total: summarize(db.getInvoiceLines(invoice.id)).tvac,
-  }));
-  render(req, res, 'invoices-list', { title: 'Factures', invoices });
+  const filters = [['brouillon', 'Brouillons'], ['validee', 'À encaisser'], ['retard', 'En retard'], ['payee', 'Payées']];
+  const filter = filters.some(([key]) => key === req.query.statut) ? req.query.statut : '';
+  const { query, matches } = listSearch(req);
+  const today = todayISO();
+  const invoices = db.listInvoices()
+    .filter((invoice) => matches(invoice.number, invoice.quote_number, invoice.client_name, invoice.jobsite_address))
+    .filter((invoice) => !filter || (filter === 'retard' ? invoiceIsLate(invoice, today) : invoice.status === filter))
+    .map((invoice) => ({ ...invoice, late: invoiceIsLate(invoice, today), total: summarize(db.getInvoiceLines(invoice.id)).tvac }));
+  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query });
 });
 
 app.get('/factures/:id', (req, res) => {

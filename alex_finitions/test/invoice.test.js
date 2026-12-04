@@ -274,3 +274,33 @@ test('fiche devis : le seul Enregistrer visible est en bas, sans Dupliquer', asy
   assert.ok(save > html.indexOf('name="remarks"'));
   assert.match(html.slice(save), /name="action" value="save">Enregistrer<\/button>/);
 });
+
+test('bureau : recherche sans accents, filtres d’échéance et tableau de bord cohérents', async () => {
+  const ref = quote('accepte');
+  const old = db.getQuote(ref);
+  db.updateQuote(ref, { ...old, client_name: 'Rénovation d’Émeline', reference: 'Cuisine Grenat' });
+  assert.match(await (await get('/devis?q=emeline%20grenat&statut=accepte')).text(),
+    /Rénovation d’Émeline/);
+  assert.match(await (await get('/devis?q=emeline&statut=refuse')).text(),
+    /Aucun devis ne correspond/);
+
+  const draftRoute = await draft(ref);
+  const draftId = Number(draftRoute.split('/').pop());
+  const due = '2020-12-20';
+  const date = '2020-12-01';
+  assert.equal((await post(draftRoute, form({ action: 'validate', date, due_date: due }))).status, 302);
+  let html = await (await get('/factures?statut=retard&q=emeline')).text();
+  assert.ok(html.includes('Rénovation d’Émeline'));
+  assert.ok(html.includes('20/12/2020'));
+  assert.ok(html.includes('class="desktop-late">En retard'));
+  assert.match(await (await get('/factures?statut=payee&q=emeline')).text(),
+    /Aucune facture ne correspond/);
+  html = await (await get('/')).text();
+  assert.match(html, /Tableau de bord/);
+  assert.match(html, /href="\/factures\?statut=retard"/);
+
+  assert.equal((await post('/factures/' + draftId + '/payer', { paid_on: todayISO() })).status, 302);
+  assert.match(await (await get('/factures?statut=retard&q=emeline')).text(),
+    /Aucune facture ne correspond/);
+  assert.match(await (await get('/factures?statut=payee&q=emeline')).text(), /Rénovation d’Émeline/);
+});

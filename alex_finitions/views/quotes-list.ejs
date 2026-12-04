@@ -3,14 +3,15 @@
   <h1>Devis</h1>
   <a class="btn" href="<%= base %>/devis/nouveau">Nouveau devis</a>
 </div>
-<nav class="filters">
-  <a href="<%= base %>/devis" class="<%= filter ? '' : 'on' %>">Tous</a>
+<%- include('partials/list-search', { path: '/devis', placeholder: 'N°, client, référence, chantier' }) %>
+<nav class="filters" aria-label="Filtrer les devis">
+  <a href="<%= base %>/devis<%= query ? '?q=' + encodeURIComponent(query) : '' %>" class="<%= filter ? '' : 'on' %>">Tous</a>
   <% STATUSES.forEach(function (entry) { %>
-    <a href="<%= base %>/devis?statut=<%= entry[0] %>" class="<%= filter === entry[0] ? 'on' : '' %>"><%= entry[1] %></a>
+    <a href="<%= base %>/devis?statut=<%= entry[0] %><%= query ? '&q=' + encodeURIComponent(query) : '' %>" class="<%= filter === entry[0] ? 'on' : '' %>"><%= entry[1] %></a>
   <% }) %>
 </nav>
 <% if (!quotes.length) { %>
-  <p class="empty">Aucun devis<%= filter ? ' pour ce statut' : '' %>.</p>
+  <p class="empty">Aucun devis<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce statut' : '') %>.</p>
 <% } else { %>
 <div class="record-list">
   <% quotes.forEach(function (quote) { %>
@@ -37,6 +38,7 @@
         <th>Numéro</th>
         <th>Date</th>
         <th>Client</th>
+        <th class="desktop-only desktop-col">Référence</th>
         <th class="num">Montant TVAC</th>
         <th>Statut</th>
         <th></th>
@@ -48,6 +50,7 @@
           <td class="nowrap"><a href="<%= base %>/devis/<%= quote.id %>"><%= quote.number %></a></td>
           <td class="nowrap"><%= formatDate(quote.date) %></td>
           <td><%= quote.client_name %></td>
+          <td class="desktop-only desktop-col"><%= quote.reference || '—' %></td>
           <td class="num"><%= formatMoney(quote.totals.tvac) %></td>
           <td><span class="badge <%= quote.status %>"><%= statusLabel(quote.status) %></span></td>
           <td><%- include('partials/quote-list-actions', { quote }) %></td>
