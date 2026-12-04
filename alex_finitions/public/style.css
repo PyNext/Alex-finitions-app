@@ -700,3 +700,59 @@ body.login main {
   }
   .quote-compact-list .quote-actions:not([open]) .quote-actions-options { display: none; }
 }
+
+/* Only the first mobile page in a tab gets the welcome animation. */
+.launch-splash { display: none; }
+
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  .batibot-launch .launch-splash {
+    position: fixed; inset: 0; z-index: 1000; isolation: isolate;
+    display: grid; place-items: center; overflow: hidden; pointer-events: none;
+    color: var(--accent);
+    background:
+      radial-gradient(ellipse at 63% 28%, #4a5038 0%, transparent 58%),
+      linear-gradient(155deg, #343b29 0%, var(--bg) 57%, #202618 100%);
+    animation: launch-dismiss 1.24s cubic-bezier(.36,.03,.43,1) both;
+  }
+  .launch-plan { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .launch-plan path, .launch-plan circle {
+    fill: none; stroke: currentColor; stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .launch-plan-primary { opacity: .20; }
+  .launch-plan-marks { opacity: .15; }
+  .launch-plan path, .launch-monogram { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .launch-plan-primary path { animation: launch-trace .74s .04s ease-out both; }
+  .launch-plan-marks path { animation: launch-trace .68s .12s ease-out both; }
+  .launch-plan .launch-plan-sweep { opacity: .44; stroke-width: 1.5; animation: launch-trace .76s .07s ease-out both; }
+  .launch-mark {
+    width: clamp(72px, 22vw, 101px); aspect-ratio: 1;
+    animation: launch-mark .76s cubic-bezier(.2,.8,.25,1) both;
+  }
+  .launch-mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .launch-mark rect { fill: currentColor; filter: drop-shadow(0 10px 24px #191d16b0); }
+  .launch-monogram {
+    fill: none; stroke: var(--accent-ink); stroke-width: 6;
+    stroke-linejoin: round; stroke-linecap: round;
+    animation: launch-trace .52s .17s ease-out both;
+  }
+  .launch-name {
+    position: absolute; bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+    font-size: 1.55rem; font-weight: 800; letter-spacing: -.04em;
+    animation: launch-name .65s .13s ease-out both;
+  }
+}
+@keyframes launch-trace { to { stroke-dashoffset: 0; } }
+@keyframes launch-mark {
+  from { opacity: 0; transform: translateY(9px) scale(.86); }
+  70% { opacity: 1; transform: translateY(0) scale(1.025); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes launch-name {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes launch-dismiss {
+  0%, 74% { visibility: visible; opacity: 1; }
+  100% { visibility: hidden; opacity: 0; }
+}

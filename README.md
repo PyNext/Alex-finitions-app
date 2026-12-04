@@ -92,3 +92,7 @@ L’interface ordinateur et les données de l’application ne sont pas modifié
 En 1.7.2, la liste des devis sur téléphone est plus compacte : numéro,
 date, client, montant et statut sont visibles en deux lignes. Le PDF
 est accessible dans le menu **⋯**. La liste sur ordinateur ne change pas.
+
+En 1.7.3, Batibot affiche une courte animation à la première ouverture
+sur un écran mobile. Elle ne se rejoue pas en naviguant dans le même onglet
+et respecte le réglage de réduction des animations de l’appareil.

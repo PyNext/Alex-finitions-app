@@ -71,6 +71,7 @@ test('ingress ouvert, accès direct protégé, mot de passe limité', async () =
   const home = await request(ingressBase, 'GET', '/');
   assert.equal(home.status, 200);
   assert.match(home.text, /Batibot/);
+  assert.match(home.text, /class="launch-splash" aria-hidden="true"/);
   assert.equal(home.location, '');
 
   const ingressMenu = await request(ingressBase, 'GET', '/menu');
@@ -90,6 +91,7 @@ test('ingress ouvert, accès direct protégé, mot de passe limité', async () =
   assert.equal(form.status, 200);
   assert.match(form.text, /batibot/);
   assert.match(form.text, /Mot de passe/);
+  assert.doesNotMatch(form.text, /class="launch-splash"/);
 
   const wrong = await request(directBase, 'POST', '/login', { form: { password: 'non' } });
   assert.equal(wrong.status, 401);
@@ -104,6 +106,7 @@ test('ingress ouvert, accès direct protégé, mot de passe limité', async () =
   const opened = await request(directBase, 'GET', '/', { cookie });
   assert.equal(opened.status, 200);
   assert.match(opened.text, /class="brand">batibot/);
+  assert.match(opened.text, /class="launch-splash" aria-hidden="true"/);
 
   const menu = await request(directBase, 'GET', '/menu', { cookie });
   assert.equal(menu.status, 200);

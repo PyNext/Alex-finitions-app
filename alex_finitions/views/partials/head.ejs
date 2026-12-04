@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Batibot</title>
-  <link rel="stylesheet" href="<%= base %>/style.css?v=1.7.2">
+  <link rel="stylesheet" href="<%= base %>/style.css?v=1.7.3">
   <link rel="stylesheet" href="<%= base %>/desktop.css?v=1.7.0" media="screen and (min-width: 1000px)">
   <link rel="icon" href="<%= base %>/logo?v=<%= logoVersion %>">
   <link rel="manifest" href="<%= base %>/manifest.webmanifest">
@@ -12,9 +12,25 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Batibot">
   <meta name="theme-color" content="#2f3524">
+  <% if (showNav) { %>
+  <script>
+    (function () {
+      if (!window.matchMedia('(max-width: 699px) and (prefers-reduced-motion: no-preference)').matches) return;
+      try {
+        const key = 'batibot-launch-v1';
+        if (window.sessionStorage.getItem(key)) return;
+        window.sessionStorage.setItem(key, '1');
+        document.documentElement.classList.add('batibot-launch');
+      } catch (_) {
+        // If storage is unavailable, skip rather than replaying on every page.
+      }
+    })();
+  </script>
+  <% } %>
 </head>
 <body class="<%= [bodyClass, showNav ? 'has-nav' : ''].filter(Boolean).join(' ') %>">
 <% if (showNav) { %>
+<%- include('launch-splash') %>
 <header class="top">
   <a href="<%= base %>/" class="brand">batibot</a>
   <nav class="top-nav" aria-label="Sections">
