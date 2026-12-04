@@ -9,7 +9,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M15 3v5h5M9 13h6M9 17h4"/></svg>
     Devis
   </a>
-  <a class="tab-add <%= nav === 'nouveau' ? 'on' : '' %>" href="<%= base %>/devis/nouveau" aria-label="Nouveau devis" <% if (nav === 'nouveau') { %>aria-current="page"<% } %>>
+  <a id="tab-create" class="tab-add" href="<%= base %>/devis/nouveau" aria-label="Créer">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </a>
   <a href="<%= base %>/clients" class="<%= nav === 'clients' ? 'on' : '' %>" <% if (nav === 'clients') { %>aria-current="page"<% } %>>
@@ -21,6 +21,8 @@
     Menu
   </a>
 </nav>
+<%- include('quick-create') %>
+<script src="<%= base %>/quick-create.js?v=1.8.5" defer></script>
 <% } %>
 </body>
 </html>

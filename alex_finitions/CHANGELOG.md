@@ -1,3 +1,7 @@
+## 1.8.5
+
+- Le grand + sur mobile ouvre un panneau de création avec les raccourcis chantier, client, devis, facturation et bibliothèque.
+
 ## 1.8.4
 
 - Flèche de retour en haut à gauche des écrans secondaires sur mobile.

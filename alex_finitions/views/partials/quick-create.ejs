@@ -1,0 +1,30 @@
+<dialog id="quick-create" class="quick-create" aria-labelledby="quick-create-title">
+  <div class="quick-create-panel">
+    <span class="quick-create-handle" aria-hidden="true"></span>
+    <div class="quick-create-header">
+      <h2 id="quick-create-title">Créer</h2>
+      <button type="button" class="quick-create-close" aria-label="Fermer le menu Créer"><%- include('mobile-icon', { icon: 'fermer' }) %></button>
+    </div>
+    <% for (const [section, group, actions] of [
+      ['Sur le terrain', 'terrain', [['Nouveau chantier', '/chantiers/nouveau', 'chantiers']]],
+      ['Clients et ventes', 'ventes', [
+        ['Nouveau client', '/clients/nouveau', 'compte'],
+        ['Nouveau devis', '/devis/nouveau', 'devis'],
+        ['Facturer un devis', '/devis?statut=accepte', 'factures'],
+      ]],
+      ['Matériel', 'materiel', [['Nouvel article', '/articles/nouveau', 'articles']]],
+    ]) { %>
+      <section class="quick-create-group quick-create-<%= group %>">
+        <h3><%= section %></h3>
+        <div class="quick-create-grid">
+          <% for (const [label, url, icon] of actions) { %>
+            <a href="<%= base %><%= url %>" class="quick-create-action">
+              <span class="quick-create-icon"><%- include('mobile-icon', { icon }) %></span>
+              <span><%= label %></span>
+            </a>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+  </div>
+</dialog>

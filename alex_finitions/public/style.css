@@ -958,3 +958,53 @@ body.login main {
 .quote-jobsite-default.is-alternate { display: none; }
 .quote-jobsite-choice { flex-direction: row; align-items: center; gap: 8px; }
 .quote-jobsite-choice input { width: auto; margin: 0; }
+
+/* Mobile quick creation sheet. Native dialog provides an inert background. */
+.quick-create:not([open]) { display: none; }
+@media (max-width: 699px) {
+  .quick-create-open { overflow: hidden; }
+  .quick-create {
+    position: fixed; inset: auto 0 0; width: 100%; max-width: none; margin: 0;
+    max-height: 84vh; max-height: 84dvh; padding: 0; overflow-y: auto;
+    overscroll-behavior: contain; color: var(--ink); background: #333827;
+    border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0;
+    box-shadow: 0 -12px 40px #13160bb3;
+  }
+  .quick-create::backdrop { background: #101409a3; }
+  .quick-create-panel { padding: 11px 16px calc(17px + env(safe-area-inset-bottom, 0px)); }
+  .quick-create-handle {
+    display: block; width: 38px; height: 4px; margin: 0 auto 7px;
+    background: var(--muted); border-radius: 8px; opacity: .7;
+  }
+  .quick-create-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quick-create-header h2 { margin: 0; font-size: 1.4rem; }
+  button.quick-create-close {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    color: var(--ink); background: transparent; border: 0; border-radius: 12px;
+  }
+  .quick-create-close svg { width: 21px; height: 21px; }
+  .quick-create-group { margin: 10px 0 13px; }
+  .quick-create-group h3 {
+    margin: 0 0 8px; color: var(--muted); font-size: .73rem;
+    letter-spacing: .13em; text-transform: uppercase;
+  }
+  .quick-create-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .quick-create-action {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px;
+    padding: 9px 5px 10px; min-height: 86px; color: var(--ink); text-align: center;
+    font-size: .77rem; line-height: 1.25; font-weight: 650; text-decoration: none; overflow-wrap: anywhere;
+    border: 1px solid var(--line); border-radius: 14px; background: #262b1c;
+  }
+  .quick-create-action:active { background: var(--paper); }
+  .quick-create-icon {
+    width: 35px; height: 35px; border-radius: 11px; display: grid; place-items: center;
+    background: #5b6544; color: #f0ebdc; flex: 0 0 auto;
+  }
+  .quick-create-terrain .quick-create-icon { background: #695b3f; }
+  .quick-create-materiel .quick-create-icon { background: #5c5941; }
+  .quick-create-icon svg { width: 21px; height: 21px; }
+}
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  .quick-create[open] { animation: quick-create-rise .19s ease-out; }
+  @keyframes quick-create-rise { from { transform: translateY(28px); opacity: .75; } to { transform: none; opacity: 1; } }
+}

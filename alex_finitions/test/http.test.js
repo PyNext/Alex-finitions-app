@@ -663,3 +663,21 @@ test('flèche mobile : retour à la section, au devis ou au chantier selon l’�
   assert.ok(preview.text.includes('class="mobile-screen-back" aria-label="Retour" href="' + parent + '"'));
   assert.doesNotMatch((await request('GET', '/devis')).text, /mobile-screen-back/);
 });
+
+test('grand plus mobile : panneau Créer et raccourcis opérationnels', async () => {
+  const r = await request('GET', '/');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /id="tab-create"[^>]+aria-label="Créer"/);
+  assert.match(r.text, /<dialog id="quick-create"[^>]+aria-labelledby="quick-create-title"/);
+  const panel = r.text.split('<dialog id="quick-create"')[1].split('</dialog>')[0];
+  for (const [href, label] of [
+    ['/chantiers/nouveau', 'Nouveau chantier'], ['/clients/nouveau', 'Nouveau client'],
+    ['/devis/nouveau', 'Nouveau devis'], ['/devis?statut=accepte', 'Facturer un devis'],
+    ['/articles/nouveau', 'Nouvel article'],
+  ]) {
+    assert.ok(panel.includes('href="' + href + '"'));
+    assert.ok(panel.includes(label));
+    assert.equal((await request('GET', href)).status, 200);
+  }
+  assert.doesNotMatch(panel, /Avenant|Commande/);
+});
