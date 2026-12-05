@@ -967,6 +967,8 @@ body.login main {
 .chantier-line > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .chantier-line p { margin: 4px 0 0; }
 .chantier-webhook summary { font-weight: 700; cursor: pointer; }
+.chantier-overnight { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.chantier-overnight input[type="checkbox"] { width: auto; }
 .chantier-webhook label { margin-top: 10px; }
 
 .quote-jobsite-default { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

@@ -1,3 +1,7 @@
+## 1.8.12
+
+- Le départ après minuit clôt la présence de la veille. Les heures sont comptées une seule fois, à la date d’arrivée. La date de départ est visible et peut être corrigée.
+
 ## 1.8.11
 
 - Le total en bas de facture est relu séparément. Si la photo ne suffit pas, un montant TVAC peut être saisi à la main pour calculer le HTVA après confirmation du taux de 21 %.

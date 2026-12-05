@@ -203,7 +203,7 @@ actions:
 mode: queued
 ```
 
-Un chantier de plus : duplique la commande REST, ses deux secrets et l’automatisation, avec un nom de commande distinct et la nouvelle zone. `at` peut être omis (heure de réception), mais garde-le pour pouvoir renvoyer **le même** horodatage après un échec. La clé ne donne accès qu’au pointage du chantier associé. L’envoi n’inclut ni coordonnées GPS ni identifiant du téléphone. Un événement ne complète que sa journée à Bruxelles. S’il n’y a pas d’arrivée ce jour-là, une sortie seule initialise arrivée et départ à la même heure ; corrige la journée manuellement si nécessaire.
+Un chantier de plus : duplique la commande REST, ses deux secrets et l’automatisation, avec un nom de commande distinct et la nouvelle zone. `at` peut être omis (heure de réception), mais garde-le pour pouvoir renvoyer **le même** horodatage après un échec. La clé ne donne accès qu’au pointage du chantier associé. L’envoi n’inclut ni coordonnées GPS ni identifiant du téléphone. Les heures suivent le fuseau de Bruxelles. Si la dernière entrée de la veille est encore ouverte et que le premier événement du lendemain est une sortie, cette sortie clôt la présence de la veille. La durée reste sur la date d’arrivée, sans doublon. Une sortie seule sans entrée à relier n’ajoute aucune heure. Pour corriger une présence qui traverse minuit, coche « Le départ est le lendemain » dans la journée d’arrivée.
 
 Références : [RESTful Command](https://www.home-assistant.io/integrations/rest_command/) et [déclencheur Zone](https://www.home-assistant.io/docs/automation/trigger/#zone-trigger).
 

@@ -6,7 +6,7 @@ const { MAX_PHOTOS, EXTENSIONS, photoType, receiptUpload } = require('./receipt-
 const { readReceiptPhoto } = require('./receipt-ocr');
 const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
-const { totals, purchaseVat, dayKey, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
+const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
 
 const store = db.chantiers;
 const text = (value) => typeof value === 'string' ? value.trim() : '';
@@ -123,7 +123,7 @@ function registerChantierPages(app, { render, redirect }) {
     title: 'Modifier la journée', p: req.chantier, key, values, revision, errors,
   });
   const dayValues = (d) => ({
-    arrival: timeLabel(d.arrival), departure: timeLabel(d.departure), pause: pauseInput(d.pause),
+    arrival: timeLabel(d.arrival), departure: timeLabel(d.departure), overnight: d.departureDay !== d.day, pause: pauseInput(d.pause),
     people: d.edits.people ?? '', note: d.note,
   });
   app.get('/chantiers/:id/heures', project, (req, res) => {
@@ -142,14 +142,18 @@ function registerChantierPages(app, { render, redirect }) {
         ['La journée a changé depuis son ouverture. Les valeurs à jour sont affichées ; vérifie-les avant de corriger.'], 409);
     }
     const values = Object.fromEntries(['arrival', 'departure', 'pause', 'people', 'note'].map(k => [k, text(req.body[k])]));
+    values.overnight = req.body.overnight === '1';
     const arrival = readLocalTime(key, values.arrival, d.arrival);
-    const departure = readLocalTime(key, values.departure, d.departure);
+    const exitDay = values.overnight ? adjacentDay(key, 1) : key;
+    const departure = readLocalTime(exitDay, values.departure, d.departure);
     const pause = values.pause === '' ? 0 : decimal(values.pause, 2, 0, 150000);
     const people = values.people === '' ? null : /^\d{1,2}$/.test(values.people) ? Number(values.people) : 0;
     const errors = [];
     // On a permitted date, manual times are independent of the current time.
     // Automatic presence events still have their own future-event validation.
     if (Number.isNaN(arrival)) errors.push('L’heure d’arrivée n’est pas valide pour cette date.');
+    if (values.overnight && (departure == null || arrival == null)) errors.push('Indique les deux heures pour un départ le lendemain.');
+    if (departure != null && !validDay(exitDay)) errors.push('La date du départ ne peut pas être future.');
     if (Number.isNaN(departure)) errors.push('L’heure de départ n’est pas valide pour cette date.');
     if (arrival != null && departure != null && departure < arrival) errors.push('Le départ ne peut pas précéder l’arrivée.');
     if (pause === null) errors.push('La pause doit être comprise entre 0 et 1 500 minutes.');

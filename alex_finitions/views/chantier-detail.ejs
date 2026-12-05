@@ -25,13 +25,13 @@
   </form>
   <% if (!days.length) { %><p class="empty">Aucune heure enregistrée.</p><% } %>
   <div class="stack">
-    <% for (const d of days) { %>
+    <% for (const d of days) { const minutes = Math.round(d.seconds / 60); %>
     <article class="chantier-line">
       <div>
         <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><%= formatDate(d.day) %></strong></a>
         <span class="hint"><%= d.provenance || 'Saisie manuelle' %></span>
       </div>
-      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %> · <strong><%= hourFormat.format(d.seconds / 3600) %> h</strong> · <%= d.people %> pers.</p>
+      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong> · <%= d.people %> pers.</p>
       <p class="hint">Pause : <%= hourFormat.format(d.pause) %> min<% if (d.note) { %> · <%= d.note %><% } %></p>
     </article>
     <% } %>

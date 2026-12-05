@@ -8,6 +8,7 @@
     <label>Arrivée<input type="time" step="1" name="arrival" value="<%= values.arrival %>"></label>
     <label>Départ<input type="time" step="1" name="departure" value="<%= values.departure %>"></label>
   </div>
+  <label class="chantier-overnight"><input type="checkbox" name="overnight" value="1"<%= values.overnight ? ' checked' : '' %>> Le départ est le lendemain</label>
   <div class="grid-2">
     <label>Pause (minutes)<input inputmode="decimal" name="pause" value="<%= values.pause %>"></label>
     <label>Nombre de personnes<input type="number" min="1" max="99" name="people" placeholder="2 par défaut" value="<%= values.people %>"></label>

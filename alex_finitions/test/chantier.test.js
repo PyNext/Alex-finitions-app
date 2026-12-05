@@ -100,7 +100,9 @@ test('webhook direct : clé par chantier, zone contrôlée, pas de dates futures
   // Sortie reçue avant l'arrivée.
   assert.equal((await event(id, token, 'Pointage', 'leave', time('12:00'))).status, 200);
   let d = db.chantiers().day(id, day);
-  assert.equal(d.arrival, d.departure);
+  assert.equal(d.arrival, null);
+  assert.equal(d.departure, toMs(time("12:00")));
+  assert.equal(d.seconds, 0);
   const samples = [['enter', '08:00'], ['leave', '16:00'], ['enter', '12:30'], ['leave', '10:00'], ['enter', '10:04']];
   const results = await Promise.all(samples.map(([kind, at]) => event(id, token, 'pointage', kind, time(at))));
   assert.ok(results.every(r => r.status === 200));
@@ -288,4 +290,57 @@ test('lecture locale : accès privé et aucun changement sans enregistrement de 
   assert.equal((await page(path, {})).status, 400);
   assert.equal((await page(path, { photo_id: '999999', expense_id: '999999' })).status, 404);
   assert.equal(S.expenses(id).length, 0);
+});
+
+test('pointage après minuit : une seule ligne, un seul comptage, ordre de réception indifférent', async () => {
+  const S = db.chantiers();
+  const zone = 'Nuit de test';
+  const id = S.create(project(fictitiousClient('Nuit fictive'), { zone, quote: null }));
+  const token = S.token(id);
+  const depart = '2025-11-19T09:31:00+01:00';
+  const root = '/chantiers/' + id;
+  assert.equal((await event(id, token, zone, 'leave', depart)).status, 200);
+  assert.match(await (await page(root)).text(), /sortie sans arrivée/);
+  assert.equal((await event(id, token, zone, 'enter', time('23:54'))).status, 200);
+  const days = S.days(id);
+  assert.equal(days.length, 1);
+  assert.equal(days[0].day, day);
+  assert.equal(days[0].departureDay, '2025-11-19');
+  assert.equal(days[0].seconds, (9 * 60 + 37) * 60);
+  assert.equal(totals(days, []).labor, 86550);
+  assert.equal(S.day(id, day).seconds, days[0].seconds);
+  assert.equal(S.day(id, '2025-11-19').seconds, 0);
+  assert.match(await (await page(root)).text(), /23:54 → 09:31 \(19\/11\/2025\) · <strong>9 h 37<\/strong>/);
+  assert.match(await (await page(root + '/heures?date=' + day)).text(), /name="overnight" value="1" checked/);
+  const duplicate = await (await event(id, token, zone, 'leave', depart)).json();
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(S.days(id).length, 1);
+
+  const corrected = await page(root + '/heures', {
+    day, revision: S.day(id, day).revision, arrival: '23:54', departure: '09:30',
+    overnight: '1', note: 'Sortie corrigée', people: '1', pause: '15',
+  });
+  assert.equal(corrected.status, 302);
+  assert.equal(S.days(id).length, 1);
+  assert.equal(S.days(id)[0].seconds, (9 * 60 + 36) * 60);
+  assert.equal(totals(S.days(id), []).labor, 43200);
+  await event(id, token, zone, 'enter', '2025-11-19T12:00:00+01:00');
+  await event(id, token, zone, 'leave', '2025-11-19T13:00:00+01:00');
+  assert.equal(S.day(id, '2025-11-19').seconds, 3600);
+  assert.equal(S.day(id, '2025-11-19').pause, 0);
+});
+
+test('la nuit du changement d’heure compte les heures réelles et ne rattache pas une sortie de plusieurs jours après', () => {
+  const S = db.chantiers();
+  const zone = 'Nuit changement heure';
+  const id = S.create(project(fictitiousClient(zone), { zone, quote: null }));
+  const token = S.token(id);
+  const send = (event, at) => assert.equal(S.event(id, token, { zone, event, at }).status, 200);
+  send('enter', '2025-10-25T23:00:00+02:00');
+  send('leave', '2025-10-26T04:00:00+01:00');
+  assert.equal(S.day(id, '2025-10-25').seconds, 6 * 3600);
+  send('enter', '2025-10-26T21:00:00+01:00');
+  send('leave', '2025-10-29T04:00:00+01:00');
+  assert.equal(S.day(id, '2025-10-26').seconds, 0);
+  assert.equal(S.day(id, '2025-10-29').seconds, 0);
 });

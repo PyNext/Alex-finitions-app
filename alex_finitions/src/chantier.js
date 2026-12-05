@@ -16,6 +16,10 @@ const brussels = new Intl.DateTimeFormat('sv-SE', {
 });
 function localStamp(ms) { return brussels.format(ms); }
 function dayKey(ms = Date.now()) { return localStamp(ms).slice(0, 10); }
+function adjacentDay(key, offset) {
+  // Arithmetic on the calendar date, not on a Brussels timestamp (DST).
+  return new Date(Date.parse(key + 'T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
+}
 function timeLabel(ms) { return ms == null ? '' : localStamp(ms).slice(11); }
 function zoneKey(zone) { return zone.trim().normalize('NFC').toLocaleLowerCase('fr-BE'); }
 
@@ -34,7 +38,7 @@ function readLocalTime(date, time, original) {
   if (!time) return null;
   if (!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return NaN;
   const full = time.length === 5 ? time + ':00' : time;
-  if (timeLabel(original) === full) return original;
+  if (original != null && dayKey(original) === date && timeLabel(original) === full) return original;
   // Brussels uses UTC+01 and UTC+02. Validate the round-trip to reject the
   // skipped spring hour. For the repeated autumn hour, choose the first.
   const wall = Date.parse(date + 'T' + full + 'Z');
@@ -55,6 +59,7 @@ function aggregate(events) {
     if (event === 'enter') {
       if (arrival === null) {
         arrival = at;
+        departure = null;
         provenance = 'Home Assistant — première arrivée';
       }
       if (lastExit !== null) {
@@ -63,10 +68,9 @@ function aggregate(events) {
         lastExit = null;
       }
     } else {
-      if (arrival === null) arrival = at;
       departure = at;
       lastExit = at;
-      provenance = 'Home Assistant — dernière sortie';
+      provenance = arrival === null ? 'Home Assistant — sortie sans arrivée' : 'Home Assistant — dernière sortie';
     }
   }
   return { arrival, departure, pause, people: null, note: '', provenance };
@@ -145,24 +149,54 @@ function createChantierStore(sql, transaction) {
         SELECT 1 FROM invoices i WHERE i.quote_id = p.quote_id AND i.status IN ('validee','payee')
       ) THEN 1 ELSE 0 END AS closed
       FROM chantier_managed_zones m JOIN chantiers p ON p.id = m.chantier_id JOIN quotes q ON q.id = p.quote_id`;
-  function eventsFor(id, day) {
-    return sql.prepare(`SELECT at_ms, event FROM chantier_events WHERE chantier_id = ? AND day = ?
-      ORDER BY at_ms, event`).all(id, day);
+  function overnightExit(previous, current) {
+    if (!previous || !current) return null;
+    const enter = previous.events.at(-1);
+    const leave = current.events[0];
+    if (enter?.event !== 'enter' || leave?.event !== 'leave' || leave.at_ms <= enter.at_ms) return null;
+    const later = current.edits;
+    // Leave next-day times alone if the user has already corrected them.
+    // Corrections on the arrival day override the combined times in dayView.
+    if ('arrival' in later || 'departure' in later) return null;
+    return leave;
+  }
+  function calculateDay(key, lookup) {
+    const current = lookup(key) || { day: key, edits: {}, events: [] };
+    const previous = lookup(adjacentDay(key, -1));
+    const next = lookup(adjacentDay(key, 1));
+    const incoming = overnightExit(previous, current);
+    const outgoing = overnightExit(current, next);
+    const events = incoming ? current.events.slice(1) : [...current.events];
+    if (outgoing) events.push(outgoing);
+    return dayView(current, events);
+  }
+  function readRows(id, from, to) {
+    const range = from ? ' AND day BETWEEN ? AND ?' : '';
+    const args = from ? [id, from, to] : [id];
+    const byDay = new Map(sql.prepare('SELECT day, edits FROM chantier_days WHERE chantier_id = ?' + range
+      + ' ORDER BY day DESC').all(...args).map(row => [row.day, { ...row, edits: JSON.parse(row.edits), events: [] }]));
+    for (const e of sql.prepare('SELECT day, at_ms, event FROM chantier_events WHERE chantier_id = ?' + range
+      + ' ORDER BY day, at_ms, event').all(...args)) {
+      byDay.get(e.day)?.events.push(e);
+    }
+    return byDay;
   }
   function dayView(row, events) {
     const auto = aggregate(events);
-    const edits = JSON.parse(row.edits);
+    const edits = row.edits;
     const effective = { ...auto, ...edits };
     const durationMs = effective.arrival != null && effective.departure != null
       ? Math.max(0, effective.departure - effective.arrival) : 0;
     const people = effective.people ?? DEFAULT_PEOPLE;
     const last = events.at(-1);
     return { day: row.day, auto, edits, ...effective, people, durationMs, seconds: durationMs / 1000,
+      departureDay: effective.departure == null ? row.day : dayKey(effective.departure),
+      visible: events.length > 0 || Object.keys(edits).length > 0,
       revision: createHash('sha256').update(JSON.stringify([row.edits, auto, events.length, last])).digest('hex') };
   }
   function day(id, key) {
-    const row = sql.prepare('SELECT * FROM chantier_days WHERE chantier_id = ? AND day = ?').get(id, key);
-    return dayView(row || { day: key, edits: '{}' }, eventsFor(id, key));
+    const rows = readRows(id, adjacentDay(key, -1), adjacentDay(key, 1));
+    return calculateDay(key, k => rows.get(k));
   }
   function writeEvent(id, kind, at) {
     const key = dayKey(at);
@@ -224,14 +258,8 @@ function createChantierStore(sql, transaction) {
     },
     day,
     days(id) {
-      const grouped = new Map();
-      for (const e of sql.prepare(`SELECT day, at_ms, event FROM chantier_events WHERE chantier_id = ?
-        ORDER BY day, at_ms, event`).all(id)) {
-        if (!grouped.has(e.day)) grouped.set(e.day, []);
-        grouped.get(e.day).push(e);
-      }
-      return sql.prepare('SELECT * FROM chantier_days WHERE chantier_id = ? ORDER BY day DESC').all(id)
-        .map(row => dayView(row, grouped.get(row.day) || []));
+      const rows = readRows(id);
+      return [...rows.keys()].map(key => calculateDay(key, k => rows.get(k))).filter(d => d.visible);
     },
     saveDay(id, key, edits) {
       sql.prepare(`INSERT INTO chantier_days VALUES (?, ?, ?)
@@ -281,6 +309,6 @@ function totals(days, expenses) {
 function purchaseVat(net) { return Math.round(net * PURCHASE_VAT / 100); }
 
 module.exports = {
-  createChantierStore, totals, purchaseVat, dayKey, timeLabel, readLocalTime, aggregate,
+  createChantierStore, totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, aggregate,
   RATE_CENTS, MARGIN, DEFAULT_PEOPLE, PURCHASE_VAT, STOCK,
 };
