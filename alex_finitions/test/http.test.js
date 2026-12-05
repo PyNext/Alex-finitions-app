@@ -766,3 +766,24 @@ test('Visualisation est un onglet du devis et rend les modifications sans enregi
   assert.deepEqual(db.getLines(quote.id), originalLines);
   assert.equal(db.listQuotes().length, count);
 });
+
+test('actualisation tactile : pages de consultation uniquement, y compris via Ingress', async () => {
+  const script = /\/mobile-refresh\.js\?v=1\.8\.13/;
+  for (const route of ['/', '/menu', '/clients', '/devis', '/factures', '/chantiers', '/articles']) {
+    const screen = await request('GET', route);
+    assert.equal(screen.status, 200);
+    assert.match(screen.text, script);
+  }
+  for (const route of ['/devis/nouveau', '/clients/nouveau', '/articles/nouveau', '/chantiers/nouveau', '/reglages']) {
+    const screen = await request('GET', route);
+    assert.equal(screen.status, 200);
+    assert.doesNotMatch(screen.text, script);
+  }
+  const prefix = '/api/hassio_ingress/batibot_refresh1234';
+  const page = await fetch(base + prefix + '/devis?statut=brouillon', { headers: { 'x-ingress-path': prefix } });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), new RegExp(prefix + '/mobile-refresh\\.js'));
+  const asset = await fetch(base + prefix + '/mobile-refresh.js?v=1.8.13', { headers: { 'x-ingress-path': prefix } });
+  assert.equal(asset.status, 200);
+  assert.match(await asset.text(), /window\.location\.reload\(\)/);
+});

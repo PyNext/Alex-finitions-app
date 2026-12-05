@@ -21,6 +21,10 @@
     Menu
   </a>
 </nav>
+<% if (mobileRefresh) { %>
+<div class="mobile-refresh-indicator" data-mobile-refresh role="status" hidden></div>
+<script src="<%= base %>/mobile-refresh.js?v=1.8.13" defer></script>
+<% } %>
 <%- include('quick-create') %>
 <script src="<%= base %>/quick-create.js?v=1.8.5" defer></script>
 <% } %>

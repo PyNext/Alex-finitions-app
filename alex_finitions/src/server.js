@@ -316,6 +316,12 @@ function mobileBack(view, data) {
   }
 }
 
+// Opt-in only: editor, payment and upload views must never reload on a swipe.
+const mobileRefreshViews = new Set([
+  'home', 'menu', 'quotes-list', 'invoices-list', 'clients-list',
+  'chantiers-list', 'chantier-detail', 'articles-list',
+]);
+
 function render(req, res, view, data = {}) {
   res.set('Cache-Control', 'no-store');
   res.render(view, {
@@ -325,6 +331,7 @@ function render(req, res, view, data = {}) {
     direct: Boolean(req.direct),
     nav: navFor(req),
     showNav: isAuthed(req),
+    mobileRefresh: req.method === 'GET' && mobileRefreshViews.has(view),
     mobileBackHref: mobileBack(view, data),
     base: req.basePath || '',
     logoVersion: logoStamp(),

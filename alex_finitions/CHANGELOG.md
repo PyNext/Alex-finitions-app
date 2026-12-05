@@ -1,3 +1,7 @@
+## 1.8.13
+
+- Sur mobile, tirer vers le bas depuis le haut de l’accueil, des listes ou d’un chantier actualise la page. Les formulaires de saisie sont protégés de ce geste.
+
 ## 1.8.12
 
 - Le départ après minuit clôt la présence de la veille. Les heures sont comptées une seule fois, à la date d’arrivée. La date de départ est visible et peut être corrigée.

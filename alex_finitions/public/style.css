@@ -1065,3 +1065,24 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .expense-tvac .grid-2 { align-items: end; }
 .expense-tvac .hint { margin-bottom: 0; }
 [data-receipt-manual-gross]:not([hidden]) { display: block; margin-bottom: 12px; }
+
+@media (max-width: 999px) {
+  /* Own the reload gesture on eligible screens without disabling normal scroll. */
+  html.mobile-refresh-enabled { overscroll-behavior-y: none; }
+  .mobile-refresh-indicator {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 31;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: 0 2px 8px #0005;
+    font-size: .82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}
