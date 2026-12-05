@@ -2,24 +2,38 @@
   'use strict';
 
   const indicator = document.querySelector('[data-mobile-refresh]');
+  const status = document.querySelector('[data-mobile-refresh-status]');
   const mobile = window.matchMedia('(max-width: 999px)');
   const root = document.documentElement;
   const threshold = 86;
+  const restingPull = 52;
+  const feedbackDelay = 300;
   const blocked = 'input, select, textarea, button, summary, [contenteditable], dialog, .tabbar, .launch-splash';
   let gesture;
   let refreshing = false;
+  let reloadTimer;
 
   function atTop() {
     return window.scrollY <= 1 && (window.visualViewport?.scale ?? 1) <= 1.01;
   }
 
+  function setOffset(distance) {
+    root.style.setProperty('--mobile-pull', distance + 'px');
+    root.style.setProperty('--mobile-pull-transform', distance ? 'translateY(' + distance + 'px)' : 'none');
+  }
+
   function cancel() {
+    if (refreshing) return;
     gesture = null;
+    setOffset(0);
+    delete root.dataset.mobileRefreshPhase;
     indicator.hidden = true;
   }
 
   function reset() {
     refreshing = false;
+    window.clearTimeout(reloadTimer);
+    status.textContent = '';
     root.classList.toggle('mobile-refresh-enabled', mobile.matches);
     cancel();
   }
@@ -56,8 +70,11 @@
     }
     event.preventDefault();
     gesture.distance = Math.max(0, dy);
-    indicator.hidden = gesture.distance < 15;
-    indicator.textContent = gesture.distance >= threshold ? 'Relâche pour actualiser' : 'Tire pour actualiser';
+    const offset = Math.min(76, gesture.distance * 0.6);
+    setOffset(offset);
+    root.dataset.mobileRefreshPhase = gesture.distance >= threshold ? 'ready' : 'pulling';
+    indicator.style.setProperty('--mobile-pull-angle', Math.min(280, gesture.distance * 2.4) + 'deg');
+    indicator.hidden = offset < 22;
   }
 
   function end(event) {
@@ -65,12 +82,15 @@
     const shouldRefresh = gesture?.pulling && touch?.identifier === gesture.id && event.touches.length === 0
       && touch.clientY - gesture.y >= threshold && gesture.distance >= threshold
       && mobile.matches && atTop() && !document.querySelector('dialog[open]');
-    cancel();
-    if (!shouldRefresh || refreshing) return;
+    if (!shouldRefresh || refreshing) return cancel();
+    gesture = null;
     refreshing = true;
-    indicator.textContent = 'Actualisation…';
+    setOffset(restingPull);
+    root.dataset.mobileRefreshPhase = 'loading';
     indicator.hidden = false;
-    window.location.reload();
+    status.textContent = 'Actualisation en cours';
+    // Give the spinner a frame to show even when the response is fast.
+    reloadTimer = window.setTimeout(() => window.location.reload(), feedbackDelay);
   }
 
   reset();

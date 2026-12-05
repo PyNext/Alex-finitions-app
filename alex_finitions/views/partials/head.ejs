@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Batibot</title>
-  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.13">
+  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.14">
   <link rel="stylesheet" href="<%= base %>/desktop.css?v=1.7.0" media="screen and (min-width: 1000px)">
   <% if (typeof autoZones !== 'undefined' && autoZones && !invoice && clients.length) { %>
   <link rel="stylesheet" href="<%= base %>/cartes/leaflet-1.9.4.css">
@@ -58,5 +58,14 @@
   <% } %>
 </header>
 <%- include('desktop-nav') %>
+<% } %>
+<% if (showNav && mobileRefresh) { %>
+<div class="mobile-refresh-slot" aria-hidden="true">
+  <span class="mobile-refresh-indicator" data-mobile-refresh hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5m5-.1a8.2 8.2 0 1 0-.8 7"/></svg>
+  </span>
+</div>
+<span class="mobile-refresh-status" role="status" data-mobile-refresh-status></span>
+<script src="<%= base %>/mobile-refresh.js?v=1.8.14" defer></script>
 <% } %>
 <main>

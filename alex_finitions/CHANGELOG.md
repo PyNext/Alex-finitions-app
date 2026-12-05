@@ -1,3 +1,7 @@
+## 1.8.14
+
+- Le contenu suit le doigt quand on tire pour actualiser. La petite roue tourne au centre, sous l’en-tête, pendant le rechargement.
+
 ## 1.8.13
 
 - Sur mobile, tirer vers le bas depuis le haut de l’accueil, des listes ou d’un chantier actualise la page. Les formulaires de saisie sont protégés de ce geste.

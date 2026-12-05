@@ -1066,23 +1066,50 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .expense-tvac .hint { margin-bottom: 0; }
 [data-receipt-manual-gross]:not([hidden]) { display: block; margin-bottom: 12px; }
 
+.mobile-refresh-slot, .mobile-refresh-status { display: none; }
+
 @media (max-width: 999px) {
   /* Own the reload gesture on eligible screens without disabling normal scroll. */
   html.mobile-refresh-enabled { overscroll-behavior-y: none; }
+  .mobile-refresh-slot { display: block; position: relative; z-index: 20; pointer-events: none; }
+  .mobile-refresh-status {
+    display: block; position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+
+  html.mobile-refresh-enabled > body > main {
+    transform: var(--mobile-pull-transform, none);
+    transition: transform 170ms ease-out;
+  }
+  html:is([data-mobile-refresh-phase="pulling"], [data-mobile-refresh-phase="ready"]) > body > main {
+    transition: none;
+  }
+
   .mobile-refresh-indicator {
-    position: fixed;
-    top: max(10px, env(safe-area-inset-top));
+    position: absolute;
+    top: max(0px, calc((var(--mobile-pull, 0px) - 36px) * .5));
     left: 50%;
     transform: translateX(-50%);
-    z-index: 31;
-    padding: 8px 14px;
-    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--accent);
+    box-shadow: 0 2px 8px #0005;
+  }
+  .mobile-refresh-indicator svg { width: 19px; height: 19px; transform: rotate(var(--mobile-pull-angle, 0deg)); }
+  html:is([data-mobile-refresh-phase="ready"], [data-mobile-refresh-phase="loading"]) .mobile-refresh-indicator {
     background: var(--accent);
     color: var(--accent-ink);
-    box-shadow: 0 2px 8px #0005;
-    font-size: .82rem;
-    font-weight: 700;
-    white-space: nowrap;
-    pointer-events: none;
   }
+  html[data-mobile-refresh-phase="loading"] .mobile-refresh-indicator svg {
+    animation: mobile-refresh-spin .65s linear infinite;
+  }
+  @keyframes mobile-refresh-spin { to { transform: rotate(calc(var(--mobile-pull-angle, 0deg) + 360deg)); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-refresh-enabled > body > main { transform: none; transition: none; }
+  html[data-mobile-refresh-phase="loading"] .mobile-refresh-indicator svg { animation: none; }
 }
