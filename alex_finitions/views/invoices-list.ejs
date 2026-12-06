@@ -1,5 +1,6 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1></div>
+<div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements">Paiements à rapprocher</a></div>
 <%- include('partials/list-search', { path: '/factures', placeholder: 'Rechercher', options: filters, allLabel: 'Toutes', createUrl: '' }) %>
 <% if (!invoices.length) { %>
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>
@@ -16,9 +17,9 @@
         </div>
         <div class="record-top">
           <p class="record-client"><%= invoice.client_name %></p>
-          <span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span>
+          <span class="badge <%= invoice.status %>"><%= invoice.settledByCredit ? 'Créditée' : invoiceStatusLabel(invoice.status) %></span>
         </div>
-        <% if (invoice.status === 'validee' && invoice.due_date) { %>
+        <% if (invoice.status === 'validee' && !invoice.settledByCredit && invoice.due_date) { %>
           <p class="record-meta">Échéance : <%= formatDate(invoice.due_date) %><% if (invoice.late) { %> · <span class="invoice-mobile-late">En retard</span><% } %></p>
         <% } %>
       </a>
@@ -42,7 +43,7 @@
             <% if (invoice.late) { %><span class="desktop-late">En retard</span><% } %>
           </td>
           <td class="num"><%= formatMoney(invoice.total) %></td>
-          <td><span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span></td>
+          <td><span class="badge <%= invoice.status %>"><%= invoice.settledByCredit ? 'Créditée' : invoiceStatusLabel(invoice.status) %></span></td>
           <td><%- include('partials/invoice-list-actions', { invoice, compact: false }) %></td>
         </tr>
       <% }) %>

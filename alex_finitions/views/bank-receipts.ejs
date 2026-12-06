@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Paiements clients à rapprocher</h1></div>
+<section class="card stack">
+  <nav class="actions">
+    <a class="btn <%= done?'secondary':'' %>" href="<%= base %>/banque/encaissements">À traiter</a>
+    <a class="btn <%= done?'':'secondary' %>" href="<%= base %>/banque/encaissements?etat=traite">Traités</a>
+  </nav>
+  <p class="hint">Les entrées viennent de Banque. Rien n’est lié automatiquement à une facture.</p>
+  <% if(!rows.length) { %><p>Aucune entrée à afficher.</p><% } %>
+  <ul class="vat-rows">
+  <% for(const row of rows) { %>
+    <li><div><strong><%= row.payee || row.label || 'Virement reçu' %></strong><small><%= formatDate(row.day) %> · <%= formatMoney(row.cents) %></small>
+      <small><% if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small></div>
+      <a class="btn secondary" href="<%= base %>/banque/encaissements/<%= row.id %>">Ouvrir</a></li>
+  <% } %>
+  </ul>
+  <% if(page>1||hasNext){ %><nav class="actions" aria-label="Pagination">
+    <% if(page>1){ %><a class="btn secondary" href="?etat=<%= done?'traite':'attente' %>&amp;page=<%= page-1 %>">Précédent</a><% } %>
+    <% if(hasNext){ %><a class="btn secondary" href="?etat=<%= done?'traite':'attente' %>&amp;page=<%= page+1 %>">Suivant</a><% } %>
+  </nav><% } %>
+</section>
+<%- include('partials/foot') %>

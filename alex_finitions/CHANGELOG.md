@@ -1,3 +1,9 @@
+## 1.8.26
+
+- Banque et Factures : propositions de rapprochement à confirmer, paiements partiels avec date du virement et excédents à expliquer.
+- Classement des autres entrées et justificatif local facultatif, sans créer de facture ni compter le mouvement deux fois.
+- Notes de crédit clients partielles ou totales, PDF numéroté et suivi du remboursement ; pas d’envoi Peppol. La TVA estimée signale les notes non prises en compte.
+
 ## 1.8.25
 
 - Tableau À traiter après l’import, compteurs par rubrique et possibilité de reprendre plus tard.

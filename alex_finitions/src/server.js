@@ -10,6 +10,8 @@ const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
+const { installBankReceiptRoutes } = require('./bank-receipts');
+const { creditStore } = require('./credit-notes');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter } = require('./dashboard');
 const { installVatRoutes } = require('./vat-routes');
@@ -66,6 +68,7 @@ if (!ingressMode && !process.env.APP_PASSWORD) {
 }
 
 db.openDatabase(dataDir);
+const credits = creditStore(path.join(dataDir, 'app.db'));
 const fixedCostStore = fixedCostVatStoreForFile(path.join(dataDir, 'app.db'));
 let haEntity = '';
 try {
@@ -323,6 +326,9 @@ function mobileBack(view, data) {
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return '/factures';
+    case 'credit-note-form':
+    case 'bank-receipts':
+    case 'bank-receipt': return data.backUrl;
     case 'chantiers-list': return data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return '/chantiers';
@@ -534,9 +540,15 @@ app.get('/', (req, res) => {
   };
   const period = vatQuarter(today);
   const vat = vatRegister.overview(period, invoices, invoiceTotal, fixedCosts);
-  const receipts = monthlyReceipts(invoices, today, invoiceTotal);
+  const paidAmounts = credits.settlements();
+  const receipts = monthlyReceipts(invoices, today, id => {
+    const actual = paidAmounts.get(id);
+    return actual ? {tvac:actual.cents, htva:actual.htva} : invoiceTotal(id);
+  },credits.receiptEvents());
   const coverage = monthlyCoverage(today,receipts.at(-1).htva,fixedCosts,fixedMonthly);
-  const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
+  const unpaid = invoices.filter(invoice => invoice.status === 'validee')
+    .map(invoice => ({...invoice, due: credits.snapshot(invoice,invoiceTotal(invoice.id)).due}))
+    .filter(invoice => invoice.due > 0);
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
   render(req, res, 'home', {
@@ -557,7 +569,7 @@ app.get('/', (req, res) => {
       vatReminder: vatRegister.reminder(today),
       pendingPurchases: vatRegister.pendingCount(),
       coverage,
-      unpaidTotal: unpaid.reduce((sum, invoice) => sum + invoiceTotal(invoice.id).tvac, 0),
+      unpaidTotal: unpaid.reduce((sum, invoice) => sum + invoice.due, 0),
     },
   });
 });
@@ -565,20 +577,26 @@ app.get('/', (req, res) => {
 const vatRegister = installVatRoutes(app,{
   file: path.join(dataDir, 'app.db'), db, fixedCostStore, render, redirect,
   invoiceTotal: (id) => summarize(db.getInvoiceLines(id)),
-  bankRows: (from,to)=>cashflow.bankRows(from,to),
+  bankRows: (from,to)=>cashflow.bankRows(from,to), creditVatCount:credits.creditVatCount,
 });
 
 const cashflow = installCashflowRoutes(app,{
-  file:path.join(dataDir,'app.db'),render,redirect,bankReviewSummary(today) {
+  file:path.join(dataDir,'app.db'),render,redirect,receiptCount:credits.bankCount,bankReviewSummary(today) {
     const current=vatQuarter(today), lastDay=addDays(current.from,-1);
     const previous={...vatQuarter(lastDay),today:lastDay};
     const vatItems=[previous,current].map(p=>({from:p.from,label:p.label,count:vatRegister.bankPending(p)})).filter(p=>p.count);
     return {fixed:bankFixedReview(today).count,vat:vatItems.reduce((sum,p)=>sum+p.count,0),vatItems};
   },monthlyEstimate(today) {
-    const receipts=monthlyReceipts(db.listInvoices(),today,id=>summarize(db.getInvoiceLines(id)));
+    const paidAmounts = credits.settlements();
+    const receipts=monthlyReceipts(db.listInvoices(),today,id=>{
+      const actual=paidAmounts.get(id);
+      return actual ? {tvac:actual.cents, htva:actual.htva} : summarize(db.getInvoiceLines(id));
+    },credits.receiptEvents());
     return monthlyCoverage(today,receipts.at(-1).htva,fixedCostStore.listFixedCosts());
   },
 });
+
+installBankReceiptRoutes(app,{credits,db,render,redirect});
 
 app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();
@@ -1523,6 +1541,8 @@ function renderInvoiceDetails(req, res, invoice, errors = [], statusCode = 200) 
     invoice,
     lines: decorateLines(formLinesFromDb(lines)),
     totals: summarize(lines),
+    credit: credits.snapshot(invoice,summarize(lines)),
+    refundToken: crypto.randomUUID(),
     communication: paymentReference(invoice.number),
     today: todayISO(),
     errors,
@@ -1544,8 +1564,13 @@ app.get('/factures', (req, res) => {
   const today = todayISO();
   const invoices = db.listInvoices()
     .filter((invoice) => matches(invoice.number, invoice.quote_number, invoice.client_name, invoice.jobsite_address))
-    .filter((invoice) => !filter || (filter === 'retard' ? invoiceIsLate(invoice, today) : invoice.status === filter))
-    .map((invoice) => ({ ...invoice, late: invoiceIsLate(invoice, today), total: summarize(db.getInvoiceLines(invoice.id)).tvac }));
+    .map(invoice=>{
+      const totals=summarize(db.getInvoiceLines(invoice.id));
+      const credit=invoice.number ? credits.snapshot(invoice,totals) : null;
+      const settledByCredit=credit?.notes.length>0&&credit.due===0&&invoice.status==='validee';
+      return {...invoice, credit, settledByCredit, late:!settledByCredit&&invoiceIsLate(invoice,today),total:totals.tvac};
+    })
+    .filter(invoice=>!filter||(filter==='retard'?invoice.late:filter==='validee'?invoice.status==='validee'&&!invoice.settledByCredit:invoice.status===filter));
   render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query });
 });
 
@@ -1633,8 +1658,63 @@ app.post('/factures/:id/payer', (req, res) => {
   if (!isValidISODate(date)) {
     return renderInvoiceDetails(req, res, invoice, ['Indiquez une date de paiement valide.'], 400);
   }
-  if (!db.markInvoicePaid(invoice.id, date)) return lockedInvoice(res);
+  if (!credits.pay(invoice.id,date)) {
+    return renderInvoiceDetails(req,res,invoice,['Aucun paiement à enregistrer, ou date antérieure à la dernière note de crédit.'],409);
+  }
   return redirect(req, res, `/factures/${invoice.id}`);
+});
+
+function renderCreditForm(req,res,invoice,error='',status=200) {
+  const credit=credits.snapshot(invoice,summarize(db.getInvoiceLines(invoice.id)));
+  return render(req,res.status(status),'credit-note-form',{
+    title:'Créer une note de crédit',invoice,credit,errors:error?[error]:[],
+    form:{date:todayISO(),token:crypto.randomUUID(),...req.body},backUrl:'/factures/'+invoice.id,
+  });
+}
+
+app.get('/factures/:id/note-de-credit',(req,res)=>{
+  const invoice=db.getInvoice(Number(req.params.id));
+  if(!invoice) return missingInvoice(res);
+  if(!invoice.number) return res.status(409).send('La facture doit être validée.');
+  return renderCreditForm(req,res,invoice);
+});
+
+app.post('/factures/:id/note-de-credit',(req,res)=>{
+  const id=Number(req.params.id);
+  const invoice=db.getInvoice(id);
+  if(!invoice) return missingInvoice(res);
+  if(!invoice.number) return res.status(409).send('La facture doit être validée.');
+  if(req.body.confirm!=='oui') return renderCreditForm(req,res,invoice,'Confirme la création de la note de crédit.',400);
+  const result=credits.create(id,req.body);
+  if(result.missing) return missingInvoice(res);
+  if(result.error) return renderCreditForm(req,res,invoice,result.error,400);
+  return redirect(req,res,`/factures/${id}#notes-de-credit`);
+});
+
+app.post('/factures/:id/remboursement',(req,res)=>{
+  const id=Number(req.params.id);
+  const invoice=db.getInvoice(id);
+  if(!invoice?.number) return missingInvoice(res);
+  const result=credits.refund(id,req.body);
+  if(result.missing) return missingInvoice(res);
+  if(result.error) return renderInvoiceDetails(req,res,invoice,[result.error],400);
+  return redirect(req,res,`/factures/${id}#notes-de-credit`);
+});
+
+app.get('/factures/:id/notes-de-credit/:noteId/pdf',async(req,res,next)=>{
+  const invoice=db.getInvoice(Number(req.params.id));
+  if(!invoice?.number) return missingInvoice(res);
+  const note=credits.note(Number(req.params.noteId),invoice.id);
+  if(!note) return res.status(404).send('Note de crédit introuvable.');
+  try {
+    const pdf=await renderPdf({
+      quote:{...invoice,number:note.number,date:note.date}, invoice:true, credit:{...note,original:invoice.number,originalDate:invoice.date},
+      lines:[6,21].filter(rate=>note['base'+rate]>0).map(rate=>({line_type:'poste',description:'Montant crédité à '+rate+' %',quantity_milli:1000,unit:'forfait',unit_price_cents:note['base'+rate],vat_rate:rate})),
+      settings:JSON.parse(invoice.company_snapshot),logoPath:invoice.logo_snapshot?Buffer.from(invoice.logo_snapshot):null,
+    });
+    res.set({'Cache-Control':'no-store','Content-Type':'application/pdf','Content-Disposition':`inline; filename="note-de-credit-${note.number}.pdf"`});
+    return res.send(pdf);
+  } catch(error) { return next(error); }
 });
 
 app.get('/factures/:id/pdf', async (req, res, next) => {

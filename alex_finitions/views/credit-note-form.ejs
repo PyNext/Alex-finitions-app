@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Créer une note de crédit</h1></div>
+<%- include('partials/alerts') %>
+<% if (credit.base6 + credit.base21 > 0) { %>
+<form class="card stack" method="post" action="<%= base %>/factures/<%= invoice.id %>/note-de-credit">
+  <p>Facture <strong><%= invoice.number %></strong> · <%= invoice.client_name %></p>
+  <input type="hidden" name="token" value="<%= form.token %>">
+  <label>Date de la note <input type="date" name="date" value="<%= form.date %>" required></label>
+  <label>Motif <textarea name="reason" maxlength="300" required><%= form.reason || '' %></textarea></label>
+  <label>Montant à créditer
+    <select name="mode">
+      <option value="partial" <%= form.mode!=='full'?'selected':'' %>>Une partie (indique le montant HTVA)</option>
+      <option value="full" <%= form.mode==='full'?'selected':'' %>>Tout le montant restant de la facture</option>
+    </select>
+  </label>
+  <% for (const rate of [6,21]) { const key='base'+rate; if(credit[key]>0) { %>
+  <label>Montant HTVA à <%= rate %> % · max. <%= formatMoney(credit[key]) %>
+    <input inputmode="decimal" name="<%= key %>" value="<%= form[key] || '' %>" placeholder="0,00">
+  </label>
+  <% } } %>
+  <p class="hint">La note reçoit son propre numéro. La facture d’origine reste intacte. Aucun remboursement ni envoi automatique.</p>
+  <label><input type="checkbox" name="confirm" value="oui" required> Je confirme les montants à créditer.</label>
+  <div class="actions"><button type="submit">Valider la note de crédit</button><a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>">Annuler</a></div>
+</form>
+<% } else { %><p class="card">Aucun montant à créditer sur cette facture.</p><% } %>
+<%- include('partials/foot') %>

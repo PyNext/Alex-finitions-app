@@ -2,11 +2,12 @@
 <div class="page-head">
   <div>
     <h1>Facture <%= invoice.number %></h1>
-    <span class="badge <%= invoice.status %>"><%= invoiceStatusLabel(invoice.status) %></span>
+    <span class="badge <%= invoice.status %>"><%= invoice.status==='validee' && credit.notes.length && !credit.due ? 'Créditée' : invoiceStatusLabel(invoice.status) %></span>
   </div>
   <div class="actions">
     <a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
     <a class="btn secondary" href="<%= base %>/factures">Factures</a>
+    <% if (credit.base6 + credit.base21 > 0) { %><a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/note-de-credit">Créer une note de crédit</a><% } %>
   </div>
 </div>
 <%- include('partials/alerts') %>
@@ -46,12 +47,39 @@
         <div class="strong"><dt>Total TVAC</dt><dd><%= formatMoney(totals.tvac) %></dd></div>
       </dl>
     </section>
-    <% if (invoice.status === 'validee') { %>
+    <% if (credit.notes.length) { %>
+      <section class="card stack" id="notes-de-credit">
+        <h2>Notes de crédit</h2>
+        <% for (const note of credit.notes) { %>
+          <div><a href="<%= base %>/factures/<%= invoice.id %>/notes-de-credit/<%= note.id %>/pdf" target="_blank" rel="noopener"><%= note.number %> · PDF</a> · <%= formatDate(note.date) %> · <%= formatMoney(note.tvac) %><br><span class="hint"><%= note.reason %></span></div>
+        <% } %>
+        <div><strong>Reste à encaisser :</strong> <%= formatMoney(credit.due) %></div>
+        <% if (credit.refundDue > 0) { %>
+          <div><strong>Reste à rembourser :</strong> <%= formatMoney(credit.refundDue) %></div>
+          <form class="stack" method="post" action="<%= base %>/factures/<%= invoice.id %>/remboursement">
+            <input type="hidden" name="token" value="<%= refundToken %>">
+            <label>Date du remboursement effectué <input type="date" name="date" value="<%= today %>" required></label>
+            <label>Montant remboursé <input name="amount" inputmode="decimal" required></label>
+            <button type="submit">Enregistrer le remboursement</button>
+          </form>
+        <% } %>
+        <% for(const refund of credit.refunds) { %><div>Remboursé le <%= formatDate(refund.date) %> : <%= formatMoney(refund.cents) %></div><% } %>
+      </section>
+    <% } %>
+    <% if (credit.receipts.length) { %>
+      <section class="card stack">
+        <h2>Paiements reçus</h2>
+        <% for (const payment of credit.receipts) { %><div><%= formatDate(payment.date) %> · <%= formatMoney(payment.cents) %>
+          <% if(payment.bank_id){ %> · <a href="<%= base %>/banque/encaissements/<%= payment.bank_id %>">Voir dans Banque</a><% } %></div><% } %>
+        <% if (!credit.notes.length) { %><strong>Reste à encaisser : <%= formatMoney(credit.due) %></strong><% } %>
+      </section>
+    <% } %>
+    <% if (invoice.status === 'validee' && credit.due > 0) { %>
       <form class="card stack" method="post" action="<%= base %>/factures/<%= invoice.id %>/payer">
         <label>Date de paiement <input type="date" name="paid_on" value="<%= today %>" required></label>
-        <button type="submit">Marquer comme payée</button>
+        <button type="submit"><%= credit.paid.cents ? 'Enregistrer le solde encaissé' : 'Marquer comme payée' %></button>
       </form>
-    <% } else { %>
+    <% } else if (invoice.status === 'payee') { %>
       <p class="card">Payée le <%= formatDate(invoice.paid_on) %></p>
     <% } %>
   </aside>

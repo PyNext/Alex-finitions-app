@@ -1,6 +1,7 @@
 'use strict';
 
 const { cleanText, divRound, formatMoney, isValidISODate, parseDecimal, todayISO } = require('./format');
+const { bankInvoiceReference } = require('./bank-references');
 const { reviewExisting } = require('./fixed-cost-review');
 const normalize = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -90,7 +91,7 @@ function parseBelfius(buffer) {
     const position = (occurrences.get(fingerprint) || 0) + 1;
     occurrences.set(fingerprint, position);
     const payee = cleanText(row[name]).slice(0, 75);
-    return [{ account: iban, day, cents, sequence, key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
+    return [{ account: iban, day, cents, sequence, invoiceReference:cents>0 ? bankInvoiceReference(row[message]) : '', key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
   });
 }
 

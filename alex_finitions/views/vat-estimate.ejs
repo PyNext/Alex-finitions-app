@@ -10,6 +10,7 @@
     <p class="kicker"><%= vat.period.label %> · du <%= formatDate(vat.period.from) %> au <%= formatDate(vat.period.to) %></p>
     <h2><% if (vat.balance === null) { %>Estimation incomplète<% } else if (vat.balance === 0) { %><%= formatMoney(0) %> · solde nul<% } else { %><%= formatMoney(Math.abs(vat.balance)) %> <%= vat.balance > 0 ? 'à payer' : 'à récupérer' %><% } %></h2>
   </div>
+  <% if(vat.excludedCredits) { %><p class="notice" role="status">Le solde estimé est masqué : la TVA des notes de crédit émises ce trimestre n’est pas encore intégrée.</p><% } %>
   <dl class="vat-estimate-detail">
     <div><dt>TVA facturée sur les ventes Batibot</dt><dd><%= formatMoney(vat.sales) %></dd></div>
     <div><dt>TVA déductible sur les achats confirmés</dt><dd><%= formatMoney(vat.confirmed) %></dd></div>

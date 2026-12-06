@@ -1,0 +1,63 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Entrée bancaire</h1></div>
+<%- include('partials/alerts') %>
+<section class="card stack">
+  <h2><%= row.payee || row.label || 'Virement reçu' %></h2>
+  <p><%= formatDate(row.day) %> · <strong><%= formatMoney(row.cents) %></strong></p>
+  <% if(row.invoice_id){ %>
+    <div><%= formatMoney(row.allocated) %> lié à <a href="<%= base %>/factures/<%= row.invoice_id %>">la facture</a>.</div>
+    <% if(!row.category){ %><details><summary>Corriger le rapprochement</summary>
+      <form class="stack" method="post" action="<%= base %>/banque/encaissements/<%= row.id %>/delier">
+        <p class="hint">L’entrée revient à traiter. Le lien sera retiré, sans toucher au CSV ni à la facture d’origine.</p>
+        <label><input type="checkbox" name="confirm" value="oui" required> Confirmer</label>
+        <div><button class="danger" type="submit">Retirer le lien</button></div>
+      </form>
+    </details><% } %>
+  <% } %>
+  <% if((row.allocated||0)<row.cents){ %><div>Reste à expliquer : <strong><%= formatMoney(row.cents-(row.allocated||0)) %></strong></div><% } %>
+</section>
+<% if(options.length){ %>
+<section class="card stack vat-page-section">
+  <h2>Lier à une facture</h2>
+  <form class="stack" method="get" action="<%= base %>/banque/encaissements/<%= row.id %>">
+    <label>Facture
+      <select name="facture" required>
+        <option value="">Choisir une facture</option>
+        <% for(const i of options){ %><option value="<%= i.id %>" <%= i.id===choice?.id?'selected':'' %>><%= i.number %> · <%= i.client_name %> · reste <%= formatMoney(i.due) %><%= i.match?' · référence exacte':'' %></option><% } %>
+      </select>
+    </label>
+    <div><button class="secondary" type="submit">Vérifier cette facture</button></div>
+  </form>
+  <% if(choice){ %>
+  <form class="stack" method="post" action="<%= base %>/banque/encaissements/<%= row.id %>/lier">
+    <input type="hidden" name="invoice_id" value="<%= choice.id %>">
+    <input type="hidden" name="expected_due" value="<%= choice.due %>">
+    <p><strong><%= formatMoney(amount) %></strong> sur la facture <strong><%= choice.number %></strong> (<%= choice.client_name %>), daté du <%= formatDate(row.day) %>.</p>
+    <% if(row.cents>amount){ %><p class="hint">Le trop-perçu de <%= formatMoney(row.cents-amount) %> restera à expliquer.</p><% } %>
+    <% if(choice.due>amount){ %><p class="hint">Paiement partiel. Il restera <%= formatMoney(choice.due-amount) %> à encaisser.</p><% } %>
+    <div><button type="submit">Confirmer le paiement</button></div>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<% if((row.allocated||0)<row.cents){ %>
+<section class="card stack vat-page-section">
+  <h2><%= row.category?'Explication enregistrée':'Classer sans créer de facture' %></h2>
+  <form class="stack" method="post" enctype="multipart/form-data" action="<%= base %>/banque/encaissements/<%= row.id %>/classer">
+    <label>Catégorie
+      <select name="category" required>
+        <option value="">Sélectionner</option>
+        <% for(const [key,label] of Object.entries(categories)){ %><option value="<%= key %>" <%= key===row.category?'selected':'' %>><%= label %></option><% } %>
+      </select>
+    </label>
+    <label>Note facultative <textarea name="note" maxlength="400"><%= row.note||'' %></textarea></label>
+    <% if(row.mime){ %><a href="<%= base %>/banque/encaissements/<%= row.id %>/justificatif">Télécharger le justificatif</a><% } %>
+    <label><%= row.mime?'Remplacer':'Joindre' %> un justificatif (facultatif, 2 Mo max.)
+      <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png">
+    </label>
+    <div><button type="submit">Enregistrer le classement</button></div>
+  </form>
+</section>
+<% } %>
+<div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements">Retour aux entrées</a></div>
+<%- include('partials/foot') %>

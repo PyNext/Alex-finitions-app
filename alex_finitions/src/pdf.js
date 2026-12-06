@@ -24,7 +24,7 @@ const MONTSERRAT_REGULAR = require.resolve('@fontsource/montserrat/files/montser
 const MONTSERRAT_BOLD = require.resolve('@fontsource/montserrat/files/montserrat-latin-700-normal.woff');
 const QUOTE_SHADE = '#edf0ee';
 
-function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
+function renderPdf({ quote, lines, settings, logoPath, invoice = false, credit = null }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -32,7 +32,7 @@ function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
       bufferPages: true,
       autoFirstPage: true,
       info: {
-        Title: `${invoice ? 'Facture' : 'Devis'} ${quote.number}`,
+        Title: `${credit ? 'Note de crédit' : invoice ? 'Facture' : 'Devis'} ${quote.number}`,
         Author: settings.company_name || 'Alex Finitions',
       },
     });
@@ -43,7 +43,7 @@ function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     try {
-      draw(doc, { quote, lines, settings, logoPath, invoice });
+      draw(doc, { quote, lines, settings, logoPath, invoice, credit });
       const range = doc.bufferedPageRange();
       for (let i = 0; i < range.count; i += 1) {
         doc.switchToPage(range.start + i);
@@ -56,7 +56,7 @@ function renderPdf({ quote, lines, settings, logoPath, invoice = false }) {
   });
 }
 
-function draw(doc, { quote, lines, settings, logoPath, invoice }) {
+function draw(doc, { quote, lines, settings, logoPath, invoice, credit }) {
   const pageWidth = doc.page.width;
   const contentWidth = pageWidth - LEFT * 2;
   const rightColW = 250;
@@ -76,8 +76,8 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   }
 
   let metaY = y;
-  doc.fillColor(invoice ? '#111111' : QUOTE_INK).font(BOLD).fontSize(invoice ? 16 : 24);
-  const documentLabel = `${invoice ? 'FACTURE' : 'DEVIS'} N° ${quote.number}`;
+  doc.fillColor(invoice ? '#111111' : QUOTE_INK).font(BOLD).fontSize(credit ? 12 : invoice ? 16 : 24);
+  const documentLabel = `${credit ? 'NOTE DE CRÉDIT' : invoice ? 'FACTURE' : 'DEVIS'} N° ${quote.number}`;
   doc.text(documentLabel, rightX, metaY, {
     width: rightColW, align: invoice ? 'left' : 'right', lineBreak: false,
   });
@@ -85,8 +85,13 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
   const meta = [];
   if (invoice) {
     meta.push(['Date', formatDate(quote.date)]);
-    meta.push(['Échéance', formatDate(quote.due_date)]);
-    meta.push(['Référence du devis', quote.quote_number]);
+    if (credit) {
+      meta.push(['Facture corrigée',credit.original]);
+      meta.push(['Date de la facture',formatDate(credit.originalDate)]);
+    } else {
+      meta.push(['Échéance', formatDate(quote.due_date)]);
+      meta.push(['Référence du devis', quote.quote_number]);
+    }
   } else {
     if (quote.reference) meta.push(['Référence', quote.reference]);
     meta.push(['Date', formatDate(quote.date)]);
@@ -177,9 +182,15 @@ function draw(doc, { quote, lines, settings, logoPath, invoice }) {
 
   const totals = summarize(lines);
   if (invoice) {
-    drawInvoiceTotals(doc, state, totals);
-    drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
-    drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
+    if(credit) {
+      drawInvoiceTotals(doc,state,{...totals,vat6:credit.vat6,vat21:credit.vat21,tvac:totals.htva+credit.vat6+credit.vat21});
+      drawWrappedSection(doc,state,'Motif de la note de crédit',credit.reason);
+      if(credit.vat6+credit.vat21>0) drawWrappedSection(doc,state,'TVA','TVA à reverser à l’État dans la mesure où elle a été initialement déduite.');
+    } else {
+      drawInvoiceTotals(doc, state, totals);
+      drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
+      drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
+    }
   } else {
     drawQuoteTotals(doc, state, totals, summarizeOptions(lines));
     drawQuoteClosing(doc, state, quote, totals);

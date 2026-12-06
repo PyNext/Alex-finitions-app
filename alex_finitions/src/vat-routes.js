@@ -26,12 +26,15 @@ const pdfText = (buffer) => new Promise(resolve => {
 
 const buckets = {a_classer:'À classer',chantier:'Chantier',frais_fixe:'Frais fixe',stock:'Achat de stock',autre:'Autre'};
 const cleanReference = (text) => typeof text === 'string' ? text.trim().slice(0,200) : '';
-function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTotal,bankRows=()=>[]}) {
+function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTotal,bankRows=()=>[],creditVatCount=()=>0}) {
   const store = vatStore(file);
   const periodFor = (from) => selectPeriod(todayISO(),from);
   const link = (p) => '/tva-estimee?periode=' + p.from;
-  const overview = (period,invoices=db.listInvoices(),total=invoiceTotal,costs=fixedCostStore.listFixedCosts()) =>
-    computeVat(invoices,period,total,db.getDashboardPurchaseVat(period.from),costs,store.list(period),store.matched(period));
+  const overview = (period,invoices=db.listInvoices(),total=invoiceTotal,costs=fixedCostStore.listFixedCosts()) => {
+    const vat=computeVat(invoices,period,total,db.getDashboardPurchaseVat(period.from),costs,store.list(period),store.matched(period));
+    const excludedCredits=creditVatCount(period);
+    return excludedCredits ? {...vat,balance:null,excludedCredits} : vat;
+  };
   const bankReview = (period) => bankSuggestions(bankRows(period.from,period.today),
     store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from));
   const bankPending = (period) => {

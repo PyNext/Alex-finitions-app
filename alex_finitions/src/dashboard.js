@@ -4,7 +4,7 @@ const { isValidISODate, parseDecimal } = require('./format');
 const monthYear = new Intl.DateTimeFormat('fr-BE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonth = new Intl.DateTimeFormat('fr-BE', { month: 'short', timeZone: 'UTC' });
 
-function monthlyReceipts(invoices, today, invoiceTotal) {
+function monthlyReceipts(invoices, today, invoiceTotal, events = []) {
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
   const months = new Map(Array.from({ length: 6 }, (_, index) => {
@@ -17,7 +17,14 @@ function monthlyReceipts(invoices, today, invoiceTotal) {
       count: 0,
     }];
   }));
+  const itemized=new Set(events.map(e=>e.invoice_id));
+  for (const e of events) {
+    if(!isValidISODate(e.date)||e.date>today) continue;
+    const bucket=months.get(e.date.slice(0,7));
+    if(bucket) { bucket.cents+=e.cents; bucket.htva+=e.htva; bucket.count++; }
+  }
   for (const { id, status, paid_on } of invoices) {
+    if(itemized.has(id)) continue;
     if (status !== 'payee' || !isValidISODate(paid_on) || paid_on > today) continue;
     const bucket = months.get(paid_on.slice(0, 7));
     if (!bucket) continue;

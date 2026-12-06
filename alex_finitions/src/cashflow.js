@@ -51,6 +51,7 @@ function reviewCashflowFiles(buffers,period) {
     if(row.currency!=='EUR'||row.cents===0){ignored++;continue;}
     if(!Number.isSafeInteger(row.cents)||Math.abs(row.cents)>euroLimit)throw new Error('Un montant du CSV dépasse la limite acceptée.');
     rows.push({day:row.day,cents:row.cents,signature:hash(row.key),reference:row.sequence ? hash('reference:'+row.sequence) : null,
+      invoiceReference:row.invoiceReference,
       payee:bankLabel(row.payee),label:bankLabel(row.label),memo:row.payee?'':bankLabel(row.memo).replace(/\d+/g,' ').replace(/\s+/g,' ').trim()});
   }
   if(!rows.length)throw new Error('Aucun mouvement en euros dans la période retenue. Vérifie les dates de l’export.');
@@ -83,7 +84,7 @@ function cashflowStore(file) {
   `));
   withDb(sql=>{
     const names=new Set(sql.prepare('PRAGMA table_info(cashflow_movements)').all().map(row=>row.name));
-    for(const name of ['payee','label','memo'])if(!names.has(name))sql.exec(`ALTER TABLE cashflow_movements ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+    for(const name of ['payee','label','memo','invoice_ref_hash'])if(!names.has(name))sql.exec(`ALTER TABLE cashflow_movements ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
     // Rows from 1.8.24 were already displayed; keep those as revision zero.
     if(!names.has('created_revision'))sql.exec('ALTER TABLE cashflow_movements ADD COLUMN created_revision INTEGER NOT NULL DEFAULT 0');
     sql.exec('CREATE INDEX IF NOT EXISTS cashflow_by_revision ON cashflow_movements(created_revision)');
@@ -107,8 +108,10 @@ function cashflowStore(file) {
           }
           const byRef=sql.prepare('SELECT id,day,cents FROM cashflow_movements WHERE period=? AND reference_hash=?');
           const bySig=sql.prepare('SELECT id,reference_hash FROM cashflow_movements WHERE period=? AND signature=? ORDER BY id');
+          const backfill=sql.prepare("UPDATE cashflow_movements SET invoice_ref_hash=? WHERE id=? AND invoice_ref_hash=''");
+          const saveReference=(row,id)=>{ if(row.invoiceReference) backfill.run(row.invoiceReference,id); };
           const markRef=sql.prepare('UPDATE cashflow_movements SET reference_hash=? WHERE id=?');
-          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo,created_revision) VALUES(?,?,?,?,?,?,?,?,?)');
+          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo,created_revision,invoice_ref_hash) VALUES(?,?,?,?,?,?,?,?,?,?)');
           // Import numbered operations first. An overlapping export without numbers can then
           // match the same operation by fingerprint without hiding distinct numbered debits.
           let added=0,dupes=0;
@@ -118,15 +121,15 @@ function cashflowStore(file) {
               const known=byRef.get(quarter,row.reference);
               if(known) {
                 if(known.day!==row.day||known.cents!==row.cents)throw new Error('Une référence bancaire existe avec une autre date ou un autre montant. L’import complet a été annulé.');
-                dupes++;continue;
+                saveReference(row,known.id);dupes++;continue;
               }
             }
             const same=bySig.all(quarter,row.signature);
-            if(!row.reference&&same.length){dupes++;continue;}
+            if(!row.reference&&same.length){if(same.length===1) saveReference(row,same[0].id);dupes++;continue;}
             const unnumbered=same.find(it=>!it.reference_hash);
-            if(row.reference&&unnumbered){markRef.run(row.reference,unnumbered.id);dupes++;continue;}
+            if(row.reference&&unnumbered){markRef.run(row.reference,unnumbered.id);saveReference(row,unnumbered.id);dupes++;continue;}
             if(sizes.get(quarter)>=MAX_ROWS)throw new Error('Ce trimestre dépasse 20 000 mouvements. Aucun mouvement de cet import n’a été ajouté.');
-            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo,revision);
+            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo,revision,row.invoiceReference||'');
             sizes.set(quarter,sizes.get(quarter)+1);
             added++;
           }
@@ -207,7 +210,7 @@ const csvUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:1048576,
   fileFilter:(_req,file,cb)=>/\.csv$/i.test(file.originalname)?cb(null,true):cb(new Error('Seuls les CSV sont acceptés.')),
 }).array('statements',5);
 
-function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankReviewSummary}) {
+function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankReviewSummary,receiptCount=()=>0}) {
   const store=cashflowStore(file);
   function show(req,res,period,options={}) {
     const today=todayISO(), current=cashflowPeriod(today,period.view);
@@ -229,7 +232,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
     const bank=store.bankOverview();
     const review=bank.count?bankReviewSummary(todayISO()):{fixed:0,vat:0,vatItems:[]};
     return render(req,res.status(options.status||200),'bank-import',{
-      title:'Banque',bank,review,saved:false,message:options.message||'',errors:options.errors||[],
+      title:'Banque',bank,review,receiptCount:receiptCount(),saved:false,message:options.message||'',errors:options.errors||[],
     });
   }
   function importResult(files,range) {
@@ -274,7 +277,11 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
   app.post('/solde/effacer',(req,res)=>{
     const period=cashflowPeriod(todayISO(),req.body?.view,req.body?.period);
     if(req.body?.period!==period.from||!validView(req.body.view)||req.body.confirm!=='1')return show(req,res,period,{status:400,errors:['Confirme la suppression des mouvements importés.']});
-    store.remove(period);
+    try { store.remove(period); }
+    catch (error) {
+      if(!/FOREIGN KEY constraint failed/.test(error.message)) throw error;
+      return show(req,res,period,{status:409,errors:['Cette période contient des entrées déjà traitées. Les mouvements et leurs liens ont été conservés.']});
+    }
     return redirect(req,res,href(period.view,period.from));
   });
   return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),bankRows:store.bankRows};

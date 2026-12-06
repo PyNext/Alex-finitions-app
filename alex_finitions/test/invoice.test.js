@@ -394,3 +394,161 @@ test('liste des factures compacte : Effacer un brouillon conserve le devis et pr
   const newPath = await draft(source);
   assert.equal(db.getInvoice(Number(newPath.split('/').pop())).number, null);
 });
+
+test('note de crédit partielle : facture intacte, PDF distinct et encaissement du net', async () => {
+  const { randomUUID } = require('node:crypto');
+  const route=await draft(quote());
+  assert.equal((await get(route+'/note-de-credit')).status,409);
+  assert.equal((await post(route,form({action:'validate'}))).status,302);
+  const id=Number(route.split('/').at(-1));
+  const before=db.getInvoice(id);
+  const lines=db.getInvoiceLines(id);
+  const date=todayISO();
+  const input={date, reason:'Geste commercial', mode:'partial',base6:'50',base21:'0',confirm:'oui',token:randomUUID()};
+  assert.match(await (await get(route+'/note-de-credit')).text(), /Montant HTVA à 6/);
+  assert.equal((await post(route+'/note-de-credit',{...input,base6:'101'})).status,400);
+  assert.equal((await post(route+'/note-de-credit',{...input,confirm:''})).status,400);
+  assert.equal((await post(route+'/note-de-credit',input)).status,302);
+  assert.equal((await post(route+'/note-de-credit',input)).status,302);
+  const html=await (await get(route)).text();
+  assert.match(html,/Reste à encaisser :[^]*77,20\s*€/);
+  const noteLinks=[...html.matchAll(/href="([^"]+\/notes-de-credit\/\d+\/pdf)"/g)];
+  assert.equal(noteLinks.length,1);
+  const pdf=await get(noteLinks[0][1]);
+  assert.equal(pdf.status,200);
+  assert.match(pdf.headers.get('content-disposition'),/note-de-credit-NC-\d{4}-001.pdf/);
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).toString('ascii',0,5),'%PDF-');
+  assert.deepEqual(db.getInvoice(id),before);
+  assert.deepEqual(db.getInvoiceLines(id),lines);
+
+  assert.equal((await post(route+'/payer',{paid_on:date})).status,302);
+  const {creditStore}=require('../src/credit-notes');
+  const store=creditStore(path.join(dataDir,'app.db'));
+  assert.equal(store.receiptEvents().find(e=>e.invoice_id===id).cents,7720);
+  assert.match(await (await get(route)).text(),/Reste à encaisser :[^]*0,00\s*€/);
+  assert.doesNotMatch(await (await get(route)).text(),/Reste à rembourser/);
+});
+
+test('note de crédit totale non payée ne crée ni encaissement ni remboursement',async()=>{
+  const { randomUUID }=require('node:crypto');
+  const route=await draft(quote());
+  assert.equal((await post(route,form({action:'validate'}))).status,302);
+  const input={date:todayISO(),reason:'Annulation',mode:'full',confirm:'oui',token:randomUUID()};
+  assert.equal((await post(route+'/note-de-credit',input)).status,302);
+  assert.equal((await post(route+'/note-de-credit',{...input,token:randomUUID()})).status,400);
+  const html=await(await get(route)).text();
+  assert.match(html,/Créditée/);
+  assert.match(html,/Reste à encaisser :[^]*0,00\s*€/);
+  assert.doesNotMatch(html,/Marquer comme payée|Reste à rembourser/);
+  assert.equal((await post(route+'/payer',{paid_on:input.date})).status,409);
+});
+
+test('facture déjà payée : remboursement réel et partiel sans changer le solde CSV',async()=>{
+  const {randomUUID}=require('node:crypto');
+  const route=await draft(quote());
+  assert.equal((await post(route,form({action:'validate'}))).status,302);
+  const date=todayISO();
+  assert.equal((await post(route+'/payer',{paid_on:date})).status,302);
+  const id=Number(route.split('/').at(-1));
+  assert.equal((await post(route+'/note-de-credit',{date,reason:'Remise',mode:'partial',base21:'10',confirm:'oui',token:randomUUID()})).status,302);
+  const before=await(await get(route)).text();
+  assert.match(before,/Reste à rembourser :[^]*12,10\s*€/);
+  const token=randomUUID();
+  assert.equal((await post(route+'/remboursement',{date,amount:'12,11',token})).status,400);
+  assert.equal((await post(route+'/remboursement',{date,amount:'5',token})).status,302);
+  assert.equal((await post(route+'/remboursement',{date,amount:'5',token})).status,302);
+  const after=await(await get(route)).text();
+  assert.match(after,/Reste à rembourser :[^]*7,10\s*€/);
+  assert.equal((after.match(/Remboursé le/g)||[]).length,1);
+  assert.equal((await post(route+'/remboursement',{date,amount:'7,10',token:randomUUID()})).status,302);
+  assert.doesNotMatch(await(await get(route)).text(),/Reste à rembourser/);
+  assert.equal(db.getInvoice(id).paid_on,date);
+  const {cashflowStore}=require('../src/cashflow');
+  assert.equal(cashflowStore(path.join(dataDir,'app.db')).bankOverview().count,0);
+});
+
+test('deux corrections successives soldent la TVA d’origine au centime',async()=>{
+  const {randomUUID}=require('node:crypto');
+  const route=await draft(quote());
+  const small=form({action:'validate',line_qty:['','','','1','1'],line_price:['','','','0,10','0,00']});
+  assert.equal((await post(route,small)).status,302);
+  for(const mode of ['partial','full']){
+    assert.equal((await post(route+'/note-de-credit',{date:todayISO(),reason:'Correction d’arrondi',mode,base6:'0,05',confirm:'oui',token:randomUUID()})).status,302);
+  }
+  const id=Number(route.split('/').at(-1));
+  const {creditStore}=require('../src/credit-notes');
+  const totals=summarize(db.getInvoiceLines(id));
+  const state=creditStore(path.join(dataDir,'app.db')).snapshot(db.getInvoice(id),totals);
+  assert.equal(state.due,0);
+  assert.equal(state.credit,totals.tvac);
+  assert.equal(state.notes.reduce((s,n)=>s+n.vat6,0),totals.vat6);
+});
+
+test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu classé sans doublon',async()=>{
+  const {addDays,formatMoney}=require('../src/format');
+  const route=await draft(quote());
+  const today=todayISO();
+  const day=addDays(today,-1);
+  assert.equal((await post(route,form({action:'validate',date:day,due_date:addDays(today,15)}))).status,302);
+  const id=Number(route.split('/').at(-1)), invoice=db.getInvoice(id);
+  const other=await draft(quote());
+  assert.equal((await post(other,form({action:'validate',date:day,due_date:addDays(today,15)}))).status,302);
+  const column="Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Nom contrepartie;Transaction;Montant;Devise;Communications";
+  const csv=[column,
+    ['BE00000000000000',day,1,1,'Client Premier','Virement','40,00','EUR','Facture '+invoice.number].join(';'),
+    ['BE00000000000000',today,1,2,'Client Deuxième','Virement','100,00','EUR','Facture '+invoice.number].join(';'),
+    ['BE00000000000000',today,1,3,'Autre Entrée','Virement','20,00','EUR','Texte privé sans référence'].join(';'),
+  ].join('\n');
+  async function importCsv(){
+    const body=new FormData();body.append('statements',new Blob([csv],{type:'text/csv'}),'test.csv');
+    return fetch(base+'/banque/import',{method:'POST',body,redirect:'manual'});
+  }
+  let r=await importCsv();assert.equal(r.status,200);assert.match(await r.text(),/3 entrées à traiter/);
+  const bank=await(await get('/banque/encaissements')).text();
+  assert.match(bank,/Référence trouvée : facture/);
+  const items=[...new Set(Array.from(bank.matchAll(/href="(\/banque\/encaissements\/\d+)"/g),m=>m[1]))].reverse();
+  assert.equal(items.length,3);
+  assert.equal(db.getInvoice(id).status,'validee');
+  assert.match(await(await get(items[0])).text(),/Paiement partiel/);
+  const total=summarize(db.getInvoiceLines(id)).tvac;
+  const first={invoice_id:String(id),expected_due:String(total)};
+  assert.equal((await post(items[0]+'/lier',first)).status,302);
+  assert.equal((await post(items[0]+'/lier',first)).status,302);
+  assert.equal(db.getInvoice(id).status,'validee');
+  const due=total-4000;
+  let invoicePage=await(await get(route)).text();
+  assert.ok(invoicePage.includes(formatMoney(due)));
+  assert.match(invoicePage,/Paiements reçus/);
+  assert.equal((await post(items[1]+'/lier',first)).status,400);
+  const second={...first,expected_due:String(due)};
+  assert.equal((await post(items[1]+'/lier',second)).status,302);
+  assert.equal(db.getInvoice(id).paid_on,today);
+  assert.equal((await post(items[1]+'/delier',{confirm:'oui'})).status,302);
+  assert.equal(db.getInvoice(id).status,'validee');
+  assert.equal((await post(items[1]+'/lier',second)).status,302);
+  assert.equal(db.getInvoice(id).status,'payee');
+  assert.match(await(await get(items[1])).text(),/Reste à expliquer :[^]*9,80\s*€/);
+  assert.equal((await post(items[1]+'/lier',{...first,invoice_id:other.split('/').at(-1)})).status,400);
+  const classify=new FormData();
+  classify.append('category','trop_percu');classify.append('note','À régulariser');
+  classify.append('document',new Blob(['%PDF-1.6\nsynthetic demo'],{type:'application/pdf'}),'justif.pdf');
+  assert.equal((await fetch(base+items[1]+'/classer',{method:'POST',body:classify,redirect:'manual'})).status,302);
+  const document=await get(items[1]+'/justificatif');
+  assert.equal(document.status,200);assert.match(document.headers.get('content-disposition'),/^attachment/);
+  assert.match(await document.text(),/^%PDF/);
+  assert.match(await(await get('/banque/encaissements?etat=traite')).text(),/Trop-perçu/);
+  assert.match(await(await get('/banque/encaissements')).text(),/Autre Entrée/);
+  assert.equal(db.listInvoices().filter(i=>i.status==='payee'&&i.id===id).length,1);
+  assert.match(await(await importCsv()).text(),/3 doublon\(s\) ignoré/);
+  const {cashflowStore,cashflowPeriod}=require('../src/cashflow');
+  const period=cashflowPeriod(today,'trimestre');
+  const bankStore=cashflowStore(path.join(dataDir,'app.db'));
+  const all=cashflowPeriod(today,'annee');
+  assert.equal(bankStore.summary(all).entries,16000);
+  assert.equal((await post('/solde/effacer',{period:period.from,view:'trimestre',confirm:'1'})).status,409);
+});
+
+test('une note de crédit du trimestre rend visible la limite de la TVA estimée',async()=>{
+  const text=await(await get('/tva-estimee')).text();
+  assert.match(text,/TVA des notes de crédit émises ce trimestre n’est pas encore intégrée/);
+});

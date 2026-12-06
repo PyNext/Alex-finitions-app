@@ -22,6 +22,8 @@
       <a class="btn <%= bank.pending?'':'secondary' %>" href="<%= base %>/solde">Ouvrir le solde</a></li>
     <li><div><strong>Frais fixes</strong><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
       <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import?maj=1">Voir les propositions</a></li>
+    <li><div><strong>Factures clients</strong><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
+      <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
     <li><div><strong>TVA</strong><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
       <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
         <a href="<%= base %>/tva-estimee?periode=<%= p.from %>&amp;banque=1#controle"><%= p.label %> (<%= p.count %>)</a>
