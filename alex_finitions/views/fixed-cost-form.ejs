@@ -8,7 +8,7 @@
     <input name="title" value="<%= fields.title %>" maxlength="100" required>
   </label>
   <div class="fixed-cost-inputs">
-    <label>Montant payé (€)
+    <label>Montant (€)
       <input name="amount" inputmode="decimal" value="<%= fields.amount %>" placeholder="0,00" required maxlength="20">
     </label>
     <label>Fréquence
@@ -20,6 +20,7 @@
       </select>
     </label>
   </div>
+  <%- include('partials/fixed-cost-vat-basis', { selectedBasis: fields.vat_basis }) %>
   <div class="fixed-cost-actions">
     <button type="submit">Enregistrer</button>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Annuler</a>

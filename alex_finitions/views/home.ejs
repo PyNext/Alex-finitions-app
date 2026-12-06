@@ -49,7 +49,7 @@
           <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(finance.fixedMonthly) %></dd></div>
         </dl>
         <% if (!coverage.purchaseCount) { %><p>Aucun achat de chantier saisi ce mois-ci.</p><% } %>
-        <p>Achats saisis par date de dépense, hors stock. Frais fixes aux montants saisis, sans retrait de TVA. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
+        <p>Achats saisis par date de dépense, hors stock. Frais fixes aux montants saisis, sans conversion entre HTVA et TVAC. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
       </div>
     </details>
     <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">

@@ -1,0 +1,7 @@
+<label>Type de montant
+  <select name="vat_basis">
+    <% for (const [value, label] of Object.entries(fixedCostVatBases)) { %>
+      <option value="<%= value %>"<% if ((selectedBasis || 'non_precise') === value) { %> selected<% } %>><%= label %></option>
+    <% } %>
+  </select>
+</label>

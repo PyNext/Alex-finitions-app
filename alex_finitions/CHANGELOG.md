@@ -1,3 +1,7 @@
+## 1.8.19
+
+- Frais fixes : choix HTVA, TVAC, Sans TVA ou Non précisé, à la saisie manuelle et à l’import CSV. Aucun montant ni calcul de TVA n’est modifié automatiquement.
+
 ## 1.8.18
 
 - Frais fixes : import CSV Belfius avec suggestions à vérifier et ajout uniquement sur validation. Les fichiers et opérations ne sont pas conservés.

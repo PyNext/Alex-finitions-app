@@ -8,7 +8,7 @@
 </div>
 <div class="fixed-cost-total">
   <strong><%= formatMoney(total) %> / mois</strong>
-  <p>Moyenne mensuelle des montants saisis, pas le total des prélèvements de ce mois.</p>
+  <p>Moyenne des montants saisis, sans conversion entre HTVA et TVAC. Ce n’est pas le total des prélèvements de ce mois.</p>
 </div>
 <% if (costs.length) { %>
 <div class="record-list fixed-cost-list">
@@ -16,7 +16,7 @@
     <a class="record" href="<%= base %>/frais-fixes/<%= cost.id %>">
       <strong><%= cost.title %></strong>
       <p class="record-meta">
-        <span><%= formatMoney(cost.amount_cents) %> / <%= cost.frequency %></span>
+        <span><%= formatMoney(cost.amount_cents) %> / <%= cost.frequency %> · <%= cost.vat_basis === 'non_precise' ? 'TVA non précisée' : fixedCostVatBases[cost.vat_basis] %></span>
         <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>
       </p>
     </a>

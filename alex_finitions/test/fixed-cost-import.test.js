@@ -107,16 +107,28 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   assert.match(page, /3 doublon/);
   assert.match(page, /Opérateur Démo/);
   assert.match(page, /Assurance Démo/);
+  assert.match(page, /<option value="non_precise" selected>Non précisé/);
   assert.doesNotMatch(page, /COMPTE-TEST|CP-TEST|mobile-refresh\.js/);
   assert.equal(db.listFixedCosts().length, 0);
-  const approve = (title, freq) => fetch(base + route + '/ajouter', {
+  const approve = (title, freq, vat_basis = 'tvac') => fetch(base + route + '/ajouter', {
     method: 'POST', headers: { ...headers, accept: 'application/json' },
-    body: new URLSearchParams({ title, frequency: freq, amount: '39,50' }),
+    body: new URLSearchParams({ title, frequency: freq, amount: '39,50', vat_basis }),
   });
   assert.equal((await approve('Opérateur Démo', '')).status, 400);
+  assert.equal((await approve('Opérateur Démo', 'mois', '12%')).status, 400);
   assert.equal((await approve('Opérateur Démo', 'mois')).status, 200);
   assert.equal((await approve('Operateur Démo', 'mois')).status, 400);
   assert.equal(db.listFixedCosts().length, 1);
   assert.equal(db.listFixedCosts()[0].amount_cents, 3950);
+  const fixedId = db.listFixedCosts()[0].id;
+  const detail = await fetch(base + '/frais-fixes/' + fixedId, { headers });
+  assert.match(await detail.text(), /<option value="tvac" selected>TVAC/);
+  const updated = await fetch(base + '/frais-fixes/' + fixedId, { method: 'POST', headers, redirect: 'manual',
+    body: new URLSearchParams({ title: 'Opérateur Démo', frequency: 'mois', amount: '39,50', vat_basis: 'htva' }) });
+  assert.equal(updated.status, 302);
+  const changedDetail = await fetch(base + '/frais-fixes/' + fixedId, { headers });
+  assert.match(await changedDetail.text(), /<option value="htva" selected>HTVA/);
+  assert.equal(db.getFixedCost(fixedId).amount_cents, 3950);
+  assert.match(await (await fetch(base + '/frais-fixes', { headers })).text(), /39,50.*HTVA/);
   assert.match(await (await upload([[a, 'demo.csv']])).text(), /Déjà présent/);
 });

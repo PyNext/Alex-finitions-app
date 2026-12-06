@@ -12,7 +12,8 @@ const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = 
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter, estimateVat, readPurchaseVat } = require('./dashboard');
-const { monthlyCost, readFixedCost, suggestions } = require('./fixed-costs');
+const { monthlyCost, readFixedCost, suggestions, vatBases } = require('./fixed-costs');
+const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
@@ -62,6 +63,7 @@ if (!ingressMode && !process.env.APP_PASSWORD) {
 }
 
 db.openDatabase(dataDir);
+const fixedCostStore = fixedCostVatStoreForFile(path.join(dataDir, 'app.db'));
 let haEntity = '';
 try {
   const options = JSON.parse(fs.readFileSync(path.join(dataDir, 'options.json'), 'utf8'));
@@ -78,6 +80,7 @@ app.set('views', path.join(rootDir, 'views'));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.locals.formatMoney = formatMoney;
+app.locals.fixedCostVatBases = vatBases;
 app.locals.formatDate = formatDate;
 app.locals.formatBrusselsDate = formatBrusselsDate;
 app.locals.formatMargin = formatMargin;
@@ -503,7 +506,7 @@ app.get('/', (req, res) => {
     totals: summarize(db.getLines(quote.id)),
   }));
   const invoices = db.listInvoices();
-  const fixedCosts = db.listFixedCosts();
+  const fixedCosts = fixedCostStore.listFixedCosts();
   const fixedMonthly = monthlyCost(fixedCosts);
   const totalCache = new Map();
   const invoiceTotal = (id) => {
@@ -566,7 +569,7 @@ app.post('/tva-estimee', (req, res) => {
 });
 
 app.get('/frais-fixes', (req, res) => {
-  const costs = db.listFixedCosts();
+  const costs = fixedCostStore.listFixedCosts();
   const added = new Set(costs.map(({ title }) => searchText(title)));
   render(req, res, 'fixed-costs-list', {
     title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]) })),
@@ -596,7 +599,7 @@ app.get('/frais-fixes/nouveau', (req, res) => {
 app.post('/frais-fixes', (req, res) => {
   const { fields, cost, errors } = readFixedCost(req.body);
   if (errors.length) return renderFixedCost(req, res, null, fields, errors);
-  db.saveFixedCost(cost);
+  fixedCostStore.saveFixedCost(cost);
   return redirect(req, res, '/frais-fixes');
 });
 
@@ -627,7 +630,7 @@ app.post('/frais-fixes/import', (req, res) => {
     }
     if (!req.files?.length) return renderBankImport(req, res, null, ['Choisis au moins un fichier CSV.']);
     try {
-      return renderBankImport(req, res, suggestFixedCosts(req.files.map(({ buffer }) => buffer), db.listFixedCosts()));
+      return renderBankImport(req, res, suggestFixedCosts(req.files.map(({ buffer }) => buffer), fixedCostStore.listFixedCosts()));
     } catch (err) {
       return renderBankImport(req, res, null, [err.message]);
     }
@@ -637,37 +640,38 @@ app.post('/frais-fixes/import', (req, res) => {
 app.post('/frais-fixes/import/ajouter', (req, res) => {
   const wantsJson = req.get('accept') === 'application/json';
   const { fields, cost, errors } = readFixedCost(req.body);
-  if (!errors.length && db.listFixedCosts().some(({ title }) => fixedCostImportKey(title) === fixedCostImportKey(cost.title))) {
+  if (!errors.length && fixedCostStore.listFixedCosts().some(({ title }) => fixedCostImportKey(title) === fixedCostImportKey(cost.title))) {
     errors.push('Il existe déjà un frais portant ce nom. Modifie le frais existant ou distingue les deux contrats.');
   }
   if (errors.length) {
     if (wantsJson) return res.status(400).json({ errors });
     return renderFixedCost(req, res, null, fields, errors, true);
   }
-  db.saveFixedCost(cost);
+  fixedCostStore.saveFixedCost(cost);
   if (wantsJson) return res.json({ ok: true });
   return redirect(req, res, '/frais-fixes');
 });
 
 app.get('/frais-fixes/:id', (req, res) => {
   const id = fixedCostId(req);
-  const cost = id && db.getFixedCost(id);
+  const cost = id && fixedCostStore.getFixedCost(id);
   if (!cost) return fixedCostMissing(res);
   renderFixedCost(req, res, id, { ...cost, amount: formatFixed(cost.amount_cents, 2) });
 });
 
 app.post('/frais-fixes/:id', (req, res) => {
   const id = fixedCostId(req);
-  if (!id || !db.getFixedCost(id)) return fixedCostMissing(res);
-  const { fields, cost, errors } = readFixedCost(req.body);
+  const current = id && fixedCostStore.getFixedCost(id);
+  if (!current) return fixedCostMissing(res);
+  const { fields, cost, errors } = readFixedCost(req.body, current.vat_basis);
   if (errors.length) return renderFixedCost(req, res, id, fields, errors);
-  if (!db.saveFixedCost(cost, id)) return fixedCostMissing(res);
+  if (!fixedCostStore.saveFixedCost(cost, id)) return fixedCostMissing(res);
   return redirect(req, res, '/frais-fixes');
 });
 
 app.post('/frais-fixes/:id/supprimer', (req, res) => {
   const id = fixedCostId(req);
-  if (!id || !db.deleteFixedCost(id)) return fixedCostMissing(res);
+  if (!id || !fixedCostStore.deleteFixedCost(id)) return fixedCostMissing(res);
   return redirect(req, res, '/frais-fixes');
 });
 
