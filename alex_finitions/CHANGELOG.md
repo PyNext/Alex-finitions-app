@@ -1,3 +1,8 @@
+## 1.8.17
+
+- Accueil mobile compact : un bloc Argent avec le solde et le détail replié, les impayés et le graphique des encaissements.
+- Carte TVA estimée sous Frais fixes : TVA des ventes Batibot et TVA déductible saisie par trimestre, sans calculer un solde en cas de donnée manquante.
+
 ## 1.8.16
 
 - Accueil mobile : le graphique des encaissements montre les six mois même sans facture payée.

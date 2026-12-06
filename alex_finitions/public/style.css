@@ -864,6 +864,10 @@ body.login main {
 
 .mobile-home, .mobile-profile-settings, .page-blueprint { display: none; }
 
+.vat-estimate-detail { margin: 0; font-size: .9rem; }
+.vat-estimate-detail div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding: 6px 0; }
+.vat-estimate-detail dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
+
 @media (max-width: 699px) {
   .batibot-home :is(.top, .today-head, .today-cards) { display: none; }
   .batibot-home main { padding-top: max(20px, env(safe-area-inset-top)); }
@@ -876,7 +880,7 @@ body.login main {
   }
   .page-blueprint :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .page-blueprint .launch-plan-marks { opacity: .55; }
-  .mobile-home-profile { display: flex; align-items: center; gap: 10px; margin-bottom: 19px; }
+  .mobile-home-profile { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
   .mobile-home-avatar {
     display: grid; place-items: center; width: 43px; height: 43px; flex: 0 0 43px;
     overflow: hidden; border-radius: 50%; border: 2px solid var(--accent);
@@ -889,7 +893,7 @@ body.login main {
   #mobile-connection::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; border-radius: 50%; margin: 0 5px 1px 0; }
   .mobile-home-profile h1 { font-size: 1.12rem; }
   .mobile-home-profile h1::first-letter { text-transform: uppercase; }
-  .mobile-home-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 16px; }
+  .mobile-home-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 10px; }
   .mobile-home-shortcuts a {
     display: grid; grid-template-columns: auto auto; justify-content: center; align-content: center;
     align-items: center; gap: 4px; min-height: 48px; padding: 5px 3px; position: relative;
@@ -901,44 +905,56 @@ body.login main {
     position: absolute; top: -5px; right: -3px; padding: 1px 5px; border-radius: 100px;
     color: var(--accent-ink); background: var(--accent); font-size: .67rem;
   }
-  .mobile-home-fixed { min-height: 58px; }
-  .mobile-home-fixed-total { margin-left: auto; text-align: right; font-weight: 750; color: var(--accent); overflow-wrap: anywhere; }
-  .mobile-receipts { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 10px; }
-  .mobile-receipts strong { font-size: 1.24rem; font-variant-numeric: tabular-nums; }
-  .mobile-receipts :is(p, small) { color: var(--muted); font-size: .74rem; }
-  .mobile-receipts p { margin: 7px 0 0; }
-  .receipt-bars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin: 10px 0 5px; }
-  .receipt-month { min-width: 0; text-align: center; font-size: .65rem; color: var(--muted); }
-  .receipt-rail { display: flex; justify-content: center; align-items: end; height: 76px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-  .receipt-rail span { display: block; width: min(58%, 32px); height: var(--receipt-height); border-radius: 4px 4px 0 0; background: #b7d0ac; }
-  .receipt-current .receipt-rail span { background: var(--accent); }
-  .mobile-receipts summary { display: list-item; padding: 10px 0; font-size: .8rem; cursor: pointer; }
-  .mobile-receipts dl { margin: 0; font-size: .8rem; }
-  .mobile-receipts dl div { display: flex; justify-content: space-between; gap: 5px; border-top: 1px solid var(--line); padding: 5px 0; }
-  .mobile-coverage dl { margin-top: 8px; }
-  .mobile-coverage .coverage-negative { color: #ffb6a3; }
-  .mobile-coverage > a { color: var(--accent); }
-  .mobile-receipts dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
-  .mobile-home-section { margin: 0 0 16px; }
-  .mobile-home-section h2 { margin: 0 0 7px; font-size: .98rem; }
-  .mobile-home-task, .mobile-home-amount {
-    display: flex; text-decoration: none; color: var(--ink);
-    background: var(--paper); border: 1px solid var(--line); border-radius: 13px;
-    padding: 10px; gap: 9px;
+  .mobile-home-section { margin: 0 0 9px; }
+  .mobile-home-section h2 { margin: 0 0 4px; font-size: .98rem; }
+  .mobile-home-task {
+    display: flex; align-items: center; min-height: 53px; gap: 8px; padding: 7px 9px;
+    text-decoration: none; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 13px;
   }
-  .mobile-home-task { align-items: center; min-height: 58px; }
   .mobile-home-task b {
     margin-left: auto; display: grid; place-items: center; min-width: 27px; height: 27px; padding: 0 5px;
     border-radius: 999px; background: var(--accent); color: var(--accent-ink);
   }
-  .mobile-home-task small, .mobile-home-amount small { display: block; color: var(--muted); font-size: .82rem; }
-  .mobile-home-amount { flex-direction: column; gap: 5px; }
-  .mobile-home-amount strong { display: flex; align-items: center; gap: 8px; font-size: 1.24rem; font-variant-numeric: tabular-nums; }
-  .mobile-home-amount strong::before, .mobile-home-amount strong::after {
-    content: ''; height: 7px; flex: 1; background: linear-gradient(var(--accent), var(--accent)) center / 100% 1px no-repeat;
+  .mobile-home-task small, .mobile-money small { display: block; color: var(--muted); font-size: .73rem; }
+  .mobile-home-costs { display: grid; gap: 7px; }
+  .mobile-home-fixed { min-height: 58px; }
+  .mobile-home-fixed-total {
+    margin-left: auto; text-align: right; font-weight: 750; color: var(--accent);
+    font-size: .9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
   }
-  .mobile-home-amount strong::before { border-left: 1px solid var(--accent); }
-  .mobile-home-amount strong::after { border-right: 1px solid var(--accent); }
+  .mobile-home-fixed-total .mobile-vat-incomplete { color: var(--ink); }
+  .mobile-home-chevron {
+    flex: none; color: var(--muted); font-size: 1.15rem; line-height: 1;
+  }
+  .mobile-money {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 8px 10px 4px;
+  }
+  .mobile-money-coverage > summary, .mobile-money-unpaid {
+    display: flex; align-items: center; gap: 7px; min-height: 44px;
+    color: var(--ink); text-decoration: none; cursor: pointer; list-style: none;
+  }
+  .mobile-money-coverage summary::-webkit-details-marker { display: none; }
+  .mobile-money-coverage[open] .mobile-home-chevron { transform: rotate(90deg); }
+  .mobile-money-coverage summary > :nth-child(2), .mobile-money-unpaid strong { margin-left: auto; }
+  .mobile-money-coverage summary > span:first-child { font-size: .8rem; }
+  .coverage-value { color: var(--accent); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+  .coverage-value.coverage-negative { color: #ffb6a3; }
+  .mobile-money-unpaid { border-block: 1px solid var(--line); font-size: .84rem; }
+  .mobile-money-detail { padding-bottom: 8px; }
+  .mobile-money-detail a { color: var(--accent); }
+  .mobile-money p { color: var(--muted); font-size: .73rem; margin: 5px 0; }
+  .mobile-receipts h3 { margin: 6px 0 0; font-size: .8rem; }
+  .mobile-receipts h3 small { display: inline; }
+  .receipt-bars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin: 5px 0 0; }
+  .receipt-month { min-width: 0; text-align: center; font-size: .64rem; color: var(--muted); }
+  .receipt-rail { display: flex; justify-content: center; align-items: end; height: 36px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+  .receipt-rail span { display: block; width: min(58%, 32px); height: var(--receipt-height); border-radius: 4px 4px 0 0; background: #b7d0ac; }
+  .receipt-current .receipt-rail span { background: var(--accent); }
+  .mobile-receipts summary { display: list-item; padding: 4px 0; font-size: .73rem; cursor: pointer; }
+  .mobile-money dl { margin: 0; font-size: .84rem; }
+  .mobile-money dl div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding: 5px 0; }
+  .mobile-money dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
   .mobile-profile-settings { display: block; margin-bottom: 12px; }
   .mobile-profile-settings form + form { margin-top: 8px; }
 }

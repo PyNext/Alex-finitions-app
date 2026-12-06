@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>TVA estimée</h1>
+</div>
+<%- include('partials/alerts') %>
+<section class="card stack" aria-label="Estimation du trimestre">
+  <div>
+    <p class="kicker"><%= vat.period.label %> · du <%= formatDate(vat.period.from) %> au <%= formatDate(vat.period.to) %></p>
+    <h2><% if (vat.balance === null) { %>Estimation incomplète<% } else if (vat.balance === 0) { %><%= formatMoney(0) %> · solde nul<% } else { %><%= formatMoney(Math.abs(vat.balance)) %> <%= vat.balance > 0 ? 'à payer' : 'à récupérer' %><% } %></h2>
+  </div>
+  <dl class="vat-estimate-detail">
+    <div><dt>TVA facturée sur les ventes Batibot</dt><dd><%= formatMoney(vat.sales) %></dd></div>
+    <div><dt>TVA déductible sur les achats (saisie)</dt><dd><%= vat.purchases === null ? 'Non renseignée' : formatMoney(vat.purchases) %></dd></div>
+  </dl>
+  <p class="hint">Les ventes incluent les factures Batibot validées, payées ou non, datées du début du trimestre au <%= formatDate(vat.period.today) %>. Les ventes hors Batibot ne sont pas incluses. Ce calcul ne remplace pas la déclaration TVA.</p>
+</section>
+<form method="post" class="card stack" action="<%= base %>/tva-estimee">
+  <input type="hidden" name="period" value="<%= vat.period.from %>">
+  <label>TVA déductible sur les achats du trimestre à ce jour (€)
+    <input name="amount" inputmode="decimal" value="<%= amount %>" placeholder="Non renseignée" maxlength="20" aria-describedby="vat-purchase-help">
+  </label>
+  <p id="vat-purchase-help" class="hint">Saisis le total déductible, pas le total des achats. Mets-le à jour quand il change. Laisse vide si le montant est inconnu, ou saisis 0 si tu as confirmé qu’il n’y en a pas.</p>
+  <div class="fixed-cost-actions">
+    <button type="submit">Enregistrer</button>
+    <a class="btn secondary" href="<%= base %>/">Retour à l’accueil</a>
+  </div>
+</form>
+<%- include('partials/foot') %>

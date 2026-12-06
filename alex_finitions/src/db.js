@@ -180,6 +180,11 @@ function migrate() {
       frequency TEXT NOT NULL CHECK (frequency IN ('mois', 'trimestre', 'an'))
     );
 
+    CREATE TABLE IF NOT EXISTS dashboard_purchase_vat (
+      quarter_start TEXT PRIMARY KEY NOT NULL,
+      amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents BETWEEN 0 AND 999999999)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);
     CREATE INDEX IF NOT EXISTS idx_lines_quote ON quote_lines(quote_id, position);
   `);
@@ -616,7 +621,23 @@ function deleteFixedCost(id) {
   return db.prepare('DELETE FROM fixed_costs WHERE id = ?').run(id).changes === 1;
 }
 
+function getDashboardPurchaseVat(from) {
+  return db.prepare('SELECT amount_cents FROM dashboard_purchase_vat WHERE quarter_start = ?')
+    .get(from)?.amount_cents ?? null;
+}
+
+function setDashboardPurchaseVat(from, cents) {
+  if (cents === null) {
+    db.prepare('DELETE FROM dashboard_purchase_vat WHERE quarter_start = ?').run(from);
+  } else {
+    db.prepare(`INSERT INTO dashboard_purchase_vat (quarter_start, amount_cents) VALUES (?, ?)
+      ON CONFLICT(quarter_start) DO UPDATE SET amount_cents = excluded.amount_cents`).run(from, cents);
+  }
+}
+
 module.exports = {
+  getDashboardPurchaseVat,
+  setDashboardPurchaseVat,
   DEFAULT_SETTINGS,
   chantiers: () => chantierStore,
   openDatabase,

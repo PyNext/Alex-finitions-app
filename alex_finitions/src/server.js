@@ -11,7 +11,7 @@ const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
-const { monthlyReceipts } = require('./dashboard');
+const { monthlyReceipts, vatQuarter, estimateVat, readPurchaseVat } = require('./dashboard');
 const { monthlyCost, readFixedCost, suggestions } = require('./fixed-costs');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
@@ -315,6 +315,7 @@ function mobileBack(view, data) {
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return '/chantiers';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
+    case 'vat-estimate': return '/';
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
     default: return '';
   }
@@ -502,7 +503,14 @@ app.get('/', (req, res) => {
   const invoices = db.listInvoices();
   const fixedCosts = db.listFixedCosts();
   const fixedMonthly = monthlyCost(fixedCosts);
-  const receipts = monthlyReceipts(invoices, today, (id) => summarize(db.getInvoiceLines(id)));
+  const totalCache = new Map();
+  const invoiceTotal = (id) => {
+    if (!totalCache.has(id)) totalCache.set(id, summarize(db.getInvoiceLines(id)));
+    return totalCache.get(id);
+  };
+  const period = vatQuarter(today);
+  const vat = estimateVat(invoices, period, invoiceTotal, db.getDashboardPurchaseVat(period.from));
+  const receipts = monthlyReceipts(invoices, today, invoiceTotal);
   const currentReceipt = receipts.at(-1);
   const purchases = db.chantiers().bookedPurchaseTotal(today.slice(0, 7) + '-01', today);
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
@@ -521,13 +529,38 @@ app.get('/', (req, res) => {
       fixedMonthly,
       fixedCount: fixedCosts.length,
       receipts,
+      vat,
       coverage: {
         cents: currentReceipt.htva - purchases.cents - fixedMonthly,
         income: currentReceipt.htva, purchases: purchases.cents, purchaseCount: purchases.count,
       },
-      unpaidTotal: unpaid.reduce((sum, invoice) => sum + summarize(db.getInvoiceLines(invoice.id)).tvac, 0),
+      unpaidTotal: unpaid.reduce((sum, invoice) => sum + invoiceTotal(invoice.id).tvac, 0),
     },
   });
+});
+
+function renderVatEstimate(req, res, period, options = {}) {
+  const vat = estimateVat(db.listInvoices(), period, (id) => summarize(db.getInvoiceLines(id)),
+    db.getDashboardPurchaseVat(period.from));
+  render(req, res.status(options.status || 200), 'vat-estimate', {
+    title: 'TVA estimée', vat, saved: options.saved || false, errors: options.errors || [],
+    amount: options.amount ?? (vat.purchases === null ? '' : formatFixed(vat.purchases, 2)),
+  });
+}
+
+app.get('/tva-estimee', (req, res) => {
+  renderVatEstimate(req, res, vatQuarter(todayISO()), { saved: req.query.ok === '1' });
+});
+
+app.post('/tva-estimee', (req, res) => {
+  const period = vatQuarter(todayISO());
+  if (req.body?.period !== period.from) {
+    return renderVatEstimate(req, res, period, { status: 409, errors: ['La période a changé. Vérifie le trimestre avant de saisir un montant.'] });
+  }
+  const { cents, error } = readPurchaseVat(req.body?.amount);
+  if (error) return renderVatEstimate(req, res, period, { status: 400, errors: [error], amount: String(req.body?.amount ?? '').slice(0, 20) });
+  db.setDashboardPurchaseVat(period.from, cents);
+  return redirect(req, res, '/tva-estimee?ok=1');
 });
 
 app.get('/frais-fixes', (req, res) => {

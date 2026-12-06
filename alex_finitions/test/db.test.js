@@ -109,3 +109,28 @@ test('migration frais fixes : conserve les clients et les charges entre deux dé
   assert.equal(db.getClient(id).name, 'Client avant migration');
   db.closeDatabase();
 });
+
+test('migration TVA : conserve les données et le montant par trimestre après redémarrage', () => {
+  const dir = tempDb();
+  const id = db.createClient({ name: 'Client conservé' });
+  db.saveFixedCost({ title: 'Assurance', amount_cents: 50000, frequency: 'an' });
+  db.closeDatabase();
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(path.join(dir, 'app.db'));
+  old.exec('DROP TABLE dashboard_purchase_vat');
+  old.close();
+  db.openDatabase(dir);
+  assert.equal(db.getDashboardPurchaseVat('2026-10-01'), null);
+  db.setDashboardPurchaseVat('2026-10-01', 0);
+  db.setDashboardPurchaseVat('2027-01-01', 42050);
+  db.closeDatabase();
+  db.openDatabase(dir);
+  assert.equal(db.getClient(id).name, 'Client conservé');
+  assert.equal(db.listFixedCosts()[0].amount_cents, 50000);
+  assert.equal(db.getDashboardPurchaseVat('2026-10-01'), 0);
+  assert.equal(db.getDashboardPurchaseVat('2027-01-01'), 42050);
+  db.setDashboardPurchaseVat('2027-01-01', null);
+  assert.equal(db.getDashboardPurchaseVat('2027-01-01'), null);
+  assert.equal(db.getDashboardPurchaseVat('2026-10-01'), 0);
+  db.closeDatabase();
+});

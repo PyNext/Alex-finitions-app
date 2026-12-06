@@ -24,58 +24,39 @@
     <% } %>
   </nav>
   <section class="mobile-home-section" aria-label="À faire">
-    <h2>À faire</h2>
     <a class="mobile-home-task" href="<%= base %>/devis?statut=a_envoyer">
       <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'devis' }) %></span>
       <span><strong>Devis à envoyer</strong><small><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></small></span>
       <b><%= home.toSend %></b>
     </a>
   </section>
-  <section class="mobile-home-section" aria-label="Frais fixes">
-    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
-      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
-      <span><strong>Frais fixes</strong><small><%= finance.fixedCount ? 'Moyenne mensuelle' : 'Aucun frais ajouté' %></small></span>
-      <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
+  <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
+    <h2 id="mobile-money-title">Argent</h2>
+    <% const coverage = finance.coverage; const months = finance.receipts; %>
+    <details class="mobile-money-coverage">
+      <summary>
+        <span><strong>Solde estimé du mois</strong><small><%= !finance.fixedCount ? 'Frais fixes non renseignés' : coverage.cents < 0 ? 'À couvrir' : coverage.cents > 0 ? 'Après les frais enregistrés' : 'À l’équilibre' %></small></span>
+        <% if (finance.fixedCount) { %>
+          <strong class="coverage-value<%= coverage.cents < 0 ? ' coverage-negative' : '' %>"><%= coverage.cents > 0 ? '+' : '' %><%= formatMoney(coverage.cents) %></strong>
+        <% } %>
+        <span class="mobile-home-chevron" aria-hidden="true">›</span>
+      </summary>
+      <div class="mobile-money-detail">
+        <% if (!finance.fixedCount) { %><p><a href="<%= base %>/frais-fixes">Ajoute tes frais fixes pour obtenir une estimation.</a></p><% } %>
+        <dl>
+          <div><dt>Ventes encaissées HTVA</dt><dd><%= formatMoney(coverage.income) %></dd></div>
+          <div><dt>Achats de chantier saisis HTVA</dt><dd>− <%= formatMoney(coverage.purchases) %></dd></div>
+          <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(finance.fixedMonthly) %></dd></div>
+        </dl>
+        <% if (!coverage.purchaseCount) { %><p>Aucun achat de chantier saisi ce mois-ci.</p><% } %>
+        <p>Achats saisis par date de dépense, hors stock. Frais fixes aux montants saisis, sans retrait de TVA. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
+      </div>
+    </details>
+    <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">
+      <span>À encaisser</span><strong><%= formatMoney(finance.unpaidTotal) %></strong><span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
-  </section>
-  <section class="mobile-home-section" aria-labelledby="mobile-coverage-title">
-    <h2 id="mobile-coverage-title">Solde estimé du mois</h2>
-    <% const coverage = finance.coverage; %>
-    <div class="mobile-receipts mobile-coverage">
-      <% if (finance.fixedCount) { %>
-        <strong class="coverage-value<%= coverage.cents < 0 ? ' coverage-negative' : '' %>"><%= coverage.cents > 0 ? '+' : '' %><%= formatMoney(coverage.cents) %></strong>
-        <small><%= coverage.cents < 0 ? 'à couvrir' : coverage.cents > 0 ? 'après les frais enregistrés' : 'à l’équilibre' %></small>
-      <% } else { %>
-        <a href="<%= base %>/frais-fixes">Ajoute tes frais fixes pour obtenir une estimation.</a>
-      <% } %>
-      <dl>
-        <div><dt>Ventes encaissées HTVA</dt><dd><%= formatMoney(coverage.income) %></dd></div>
-        <div><dt>Achats de chantier saisis HTVA</dt><dd>− <%= formatMoney(coverage.purchases) %></dd></div>
-        <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(finance.fixedMonthly) %></dd></div>
-      </dl>
-      <% if (!coverage.purchaseCount) { %><p>Aucun achat de chantier saisi ce mois-ci.</p><% } %>
-      <p>Estimation d’après les données saisies. Achats par date de dépense, hors stock. Frais fixes aux montants saisis, sans retrait de TVA. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
-    </div>
-  </section>
-  <section class="mobile-home-section" aria-label="Devis envoyés">
-    <h2>Devis envoyés</h2>
-    <a class="mobile-home-amount" href="<%= base %>/devis?statut=envoye">
-      <strong><%= formatMoney(home.sentTvac) %></strong>
-      <small><%= home.recent %> devis · <%= home.acceptedPercent %> % acceptés sur 90 jours</small>
-    </a>
-  </section>
-  <section class="mobile-home-section" aria-label="À encaisser">
-    <h2>À encaisser</h2>
-    <a class="mobile-home-amount" href="<%= base %>/factures?statut=validee">
-      <strong><%= formatMoney(finance.unpaidTotal) %></strong>
-      <small><%= finance.unpaid %> <%= finance.unpaid === 1 ? 'facture validée non payée' : 'factures validées non payées' %></small>
-    </a>
-  </section>
-  <section class="mobile-home-section" aria-labelledby="mobile-receipts-title">
-    <h2 id="mobile-receipts-title">Encaissements</h2>
-    <% const months = finance.receipts; const current = months[months.length - 1]; %>
-    <div class="mobile-receipts">
-      <strong><%= formatMoney(current.cents) %></strong> <small>ce mois-ci · TVAC</small>
+    <div class="mobile-receipts" aria-labelledby="mobile-receipts-title">
+      <h3 id="mobile-receipts-title">Encaissements <small>· 6 mois</small></h3>
       <% const max = Math.max(1, ...months.map((month) => month.cents)); %>
       <div class="receipt-bars" aria-hidden="true">
         <% months.forEach((month, i) => { %>
@@ -92,12 +73,27 @@
             <div><dt><%= month.label %></dt><dd><%= formatMoney(month.cents) %></dd></div>
           <% } %>
         </dl>
+        <% if (!months.some((month) => month.count)) { %>
+          <p>Aucune facture marquée payée sur les six derniers mois.</p>
+        <% } %>
+        <p>Montants TVAC des factures marquées payées, par date de paiement.</p>
       </details>
-      <% if (!months.some((month) => month.count)) { %>
-        <p>Aucune facture marquée payée sur les six derniers mois.</p>
-      <% } %>
-      <p>Factures marquées payées dans Batibot, par date de paiement.</p>
     </div>
+  </section>
+  <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et TVA">
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
+      <span><strong>Frais fixes</strong><small><%= finance.fixedCount ? 'Moyenne mensuelle' : 'Aucun frais ajouté' %></small></span>
+      <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
+      <span class="mobile-home-chevron" aria-hidden="true">›</span>
+    </a>
+    <% const vat = finance.vat; %>
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
+      <span><strong>TVA estimée</strong><small><%= vat.period.label %></small></span>
+      <span class="mobile-home-fixed-total"><% if (vat.balance === null) { %><small class="mobile-vat-incomplete">Estimation incomplète</small><% } else { %><%= formatMoney(Math.abs(vat.balance)) %><small><%= vat.balance > 0 ? 'à payer' : vat.balance < 0 ? 'à récupérer' : 'solde nul' %></small><% } %></span>
+      <span class="mobile-home-chevron" aria-hidden="true">›</span>
+    </a>
   </section>
 </div>
 <header class="today-head desktop-hide">

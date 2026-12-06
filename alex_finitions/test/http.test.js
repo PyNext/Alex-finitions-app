@@ -791,7 +791,7 @@ test('actualisation tactile : pages de consultation uniquement, y compris via In
 test('accueil mobile : le graphique sans encaissement garde les six mois visibles', async () => {
   const page = await request('GET', '/');
   assert.equal(page.status, 200);
-  const chart = page.text.match(/<section class="mobile-home-section" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
+  const chart = page.text.match(/<div class="mobile-receipts" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
   assert.match(chart, /Aucune facture marquée payée sur les six derniers mois/);
   assert.equal([...chart.matchAll(/--receipt-height: 0%/g)].length, 6);
   assert.equal([...chart.matchAll(/<dt>/g)].length, 6);
@@ -826,7 +826,7 @@ test('accueil mobile : raccourcis, encaissements payés et onglet Factures via I
   assert.match(page, /mobile-home-shortcuts[\s\S]*?\/batibot_accueil1234\/clients[\s\S]*?\/batibot_accueil1234\/chantiers[\s\S]*?statut=retard[\s\S]*?Devis à envoyer/);
   assert.match(nav(page), /\/batibot_accueil1234\/factures/);
   assert.doesNotMatch(nav(page), /\/clients/);
-  const chart = (html) => html.match(/<section class="mobile-home-section" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
+  const chart = (html) => html.match(/<div class="mobile-receipts" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
   const amount = formatMoney(summarize(lines).tvac);
   assert.ok(!chart(page).includes(amount));
   assert.ok(db.markInvoicePaid(id, recent));
@@ -924,7 +924,7 @@ test('solde estimé : achats HTVA du mois sans stock, et frais fixes ramenés au
   const receipts = db.listInvoices().filter((i) => i.status === 'payee' && i.paid_on >= firstDay && i.paid_on <= current)
     .reduce((sum, i) => sum + summarize(db.getInvoiceLines(i.id)).htva, 0);
   for (const { id } of db.listFixedCosts()) db.deleteFixedCost(id);
-  const card = (html) => html.match(/<section class="mobile-home-section" aria-labelledby="mobile-coverage-title">[\s\S]*?<\/section>/)[0];
+  const card = (html) => html.match(/<details class="mobile-money-coverage">[\s\S]*?<\/details>/)[0];
   let page = await request('GET', '/');
   assert.match(card(page.text), /Ajoute tes frais fixes/);
   const common = { description: 'Achat', quantity: 3000, supplier: 'Test', invoice: 'INV', reference: '', payment: '', source: '' };
@@ -940,4 +940,68 @@ test('solde estimé : achats HTVA du mois sans stock, et frais fixes ramenés au
   assert.ok(summary.includes(formatMoney(12000)));
   assert.ok(!summary.includes(formatMoney(45000)));
   assert.ok(!summary.includes(formatMoney(80000)));
+});
+
+test('accueil compact : un seul bloc Argent et un seul lien À encaisser sur mobile', async () => {
+  const page = await request('GET', '/');
+  const mobile = page.text.split('<div class="mobile-home">')[1].split('<header class="today-head')[0];
+  assert.equal((mobile.match(/statut=validee/g) || []).length, 1);
+  assert.equal((mobile.match(/À encaisser/g) || []).length, 1);
+  assert.match(mobile, /id="mobile-money-title">Argent/);
+  assert.match(mobile, /<details class="mobile-money-coverage">/);
+  assert.match(mobile, /mobile-home-costs[\s\S]*?href="\/frais-fixes"[\s\S]*?href="\/tva-estimee"[\s\S]*?Estimation incomplète/);
+  assert.match(page.text, /today-cards[\s\S]*?À encaisser/);
+});
+
+test('TVA : accès Ingress, saisie/effacement, zéro confirmé, estimation à payer ou à récupérer', async () => {
+  const { addDays, formatMoney, summarize, todayISO } = require('../src/format');
+  const { vatQuarter } = require('../src/dashboard');
+  const today = todayISO();
+  const period = vatQuarter(today);
+  const client = db.listClients()[0];
+  const quote = db.insertQuote({
+    number: db.nextNumber(Number(today.slice(0, 4))), date: today, validity_days: 30,
+    reference: '', responsable: '', client_id: client.id, client_name: client.name,
+    client_vat: '', client_email: '', client_phone: '', client_billing_address: '',
+    jobsite_address: '', default_vat_rate: 21, payment_conditions: '', remarks: '', status: 'accepte',
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  });
+  db.replaceLines(quote, [{ line_type: 'poste', description: 'Travaux', quantity_milli: 1000, unit: 'u', unit_price_cents: 10000, vat_rate: 21 }]);
+  const { id } = db.createInvoiceFromQuote(quote, today, addDays(today, 15));
+  assert.ok(db.saveInvoice(id, db.getInvoice(id), db.getInvoiceLines(id), { company: {}, logo: null, notice: '' }));
+  const sales = db.listInvoices().filter(i => i.status !== 'brouillon' && i.date >= period.from && i.date <= today)
+    .reduce((sum, i) => { const { vat6, vat21 } = summarize(db.getInvoiceLines(i.id)); return sum + vat6 + vat21; }, 0);
+  assert.ok(sales > 0);
+  const prefix = '/api/hassio_ingress/batibot_tva123456';
+  const route = '/tva-estimee';
+  const hit = async (method, path, form) => {
+    const response = await fetch(base + prefix + path, {
+      method, redirect: 'manual', headers: { 'x-ingress-path': prefix },
+      body: form ? formBody(form) : undefined,
+    });
+    return { status: response.status, text: await response.text(), location: response.headers.get('location') };
+  };
+  const page = await hit('GET', route);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Estimation incomplète/);
+  assert.match(page.text, /TVA facturée sur les ventes Batibot/);
+  assert.doesNotMatch(page.text, /mobile-refresh\.js/);
+  assert.ok(page.text.includes('action="' + prefix + route));
+  const post = (amount, from = period.from) => hit('POST', route, { amount, period: from });
+  assert.equal((await post('100', addDays(period.from, -1))).status, 409);
+  assert.equal((await post('-10')).status, 400);
+  assert.equal(db.getDashboardPurchaseVat(period.from), null);
+  const saved = await post('0');
+  assert.equal(saved.status, 302);
+  assert.equal(saved.location, prefix + route + '?ok=1');
+  assert.equal(db.getDashboardPurchaseVat(period.from), 0);
+  assert.ok((await hit('GET', route)).text.includes(formatMoney(sales) + ' à payer'));
+  assert.equal((await post((sales / 100).toFixed(2))).status, 302);
+  assert.match((await hit('GET', route)).text, /solde nul/);
+  assert.equal((await post(((sales + 42) / 100).toFixed(2).replace('.', ','))).status, 302);
+  const home = (await hit('GET', '/')).text;
+  assert.ok(home.includes(formatMoney(42) + '<small>à récupérer'));
+  assert.equal(db.getDashboardPurchaseVat(addDays(period.to, 1)), null);
+  assert.equal((await post('')).status, 302);
+  assert.match((await hit('GET', route)).text, /Estimation incomplète/);
 });
