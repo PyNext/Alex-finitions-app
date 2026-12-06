@@ -1540,12 +1540,15 @@ app.get('/photo-profil', (req, res, next) => {
 });
 
 app.post('/reglages/photo-profil', (req, res, next) => {
+  const json = req.get('accept') === 'application/json';
   profileUpload.single('profile_photo')(req, res, (error) => {
     const buffer = req.file?.buffer;
     if (error || !profilePhotoMime(buffer)) {
+      const profileMessage = error?.code === 'LIMIT_FILE_SIZE' ? 'La photo dépasse 2 Mo.' : 'Choisissez une image PNG ou JPEG.';
+      if (json) return res.status(400).json({ error: profileMessage });
       return render(req, res.status(400), 'settings', {
         title: 'Réglages', settings: settingsForView(db.getSettings()),
-        profileMessage: error?.code === 'LIMIT_FILE_SIZE' ? 'La photo dépasse 2 Mo.' : 'Choisissez une image PNG ou JPEG.',
+        profileMessage,
       });
     }
     const temp = profilePhotoPath + '.' + crypto.randomBytes(8).toString('hex');
@@ -1556,6 +1559,7 @@ app.post('/reglages/photo-profil', (req, res, next) => {
       try { fs.rmSync(temp, { force: true }); } catch (_) { /* ne pas masquer l’erreur d’origine */ }
       return next(writeError);
     }
+    if (json) return res.sendStatus(204);
     return redirect(req, res, '/?profil=ok');
   });
 });

@@ -20,12 +20,24 @@
 <section id="photo-profil" class="card mobile-profile-settings">
   <h2>Photo de profil</h2>
   <% if (profileMessage) { %><p role="alert" class="errors"><%= profileMessage %></p><% } %>
-  <form method="post" action="<%= base %>/reglages/photo-profil" enctype="multipart/form-data" class="stack">
-    <label>Choisir une photo (PNG ou JPEG, 2 Mo maximum)
+  <form method="post" action="<%= base %>/reglages/photo-profil" enctype="multipart/form-data" class="stack" data-profile-crop data-success-href="<%= base %>/?profil=ok">
+    <label>Choisir une photo (PNG ou JPEG)
       <input type="file" name="profile_photo" accept="image/png,image/jpeg" required>
     </label>
+    <div class="profile-crop-controls" data-crop-controls hidden>
+      <canvas class="profile-crop-preview" data-crop-preview width="512" height="512" tabindex="0"
+        aria-label="Aperçu rond de la photo de profil" aria-describedby="profile-crop-help"></canvas>
+      <p class="hint" id="profile-crop-help">Fais glisser la photo pour la cadrer, ou utilise les flèches du clavier.</p>
+      <label>Zoom
+        <input type="range" min="1" max="4" step="0.05" value="1" data-crop-zoom>
+      </label>
+      <button type="button" class="secondary" data-crop-reset>Recentrer</button>
+    </div>
+    <p class="errors" data-crop-error role="alert" hidden></p>
     <button type="submit">Enregistrer la photo</button>
+    <noscript><p class="hint">Sans JavaScript : enregistrement sans recadrage, 2 Mo maximum.</p></noscript>
   </form>
+  <script src="<%= base %>/profile-crop.js?v=1.8.15" defer></script>
   <% if (hasProfilePhoto) { %>
   <form method="post" action="<%= base %>/reglages/photo-profil/retirer">
     <button type="submit" class="secondary">Revenir aux initiales</button>

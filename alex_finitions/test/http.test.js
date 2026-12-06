@@ -880,3 +880,27 @@ test('frais fixes : accueil, suggestions, ajout, modification et suppression sou
   assert.equal(db.getFixedCost(id), null);
   assert.ok((await hit('GET', route)).text.includes(formatMoney(37500)));
 });
+
+test('profil : recadrage sur Réglages, sauvegarde JSON et PNG/JPEG via Ingress', async () => {
+  const prefix = '/api/hassio_ingress/batibot_profil1234';
+  const page = await fetch(base + prefix + '/reglages', { headers: { 'x-ingress-path': prefix } });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes('src="' + prefix + '/profile-crop.js'));
+  assert.ok(html.includes('data-success-href="' + prefix + '/?profil=ok"'));
+  assert.match(html, /data-crop-preview width="512" height="512"/);
+  const headers = { 'x-ingress-path': prefix, accept: 'application/json' };
+  const post = (body) => fetch(base + prefix + '/reglages/photo-profil', { method: 'POST', headers, body });
+  const invalid = new FormData();
+  invalid.append('profile_photo', new Blob(['not an image'], { type: 'image/jpeg' }), 'profil.jpg');
+  const error = await post(invalid);
+  assert.equal(error.status, 400);
+  assert.match((await error.json()).error, /PNG ou JPEG/);
+  const jpeg = fs.readFileSync(path.join(__dirname, '../public/logo-alex-finitions.jpg'));
+  const valid = new FormData();
+  valid.append('profile_photo', new Blob([jpeg], { type: 'image/jpeg' }), 'profil.jpg');
+  assert.equal((await post(valid)).status, 204);
+  const avatar = await fetch(base + prefix + '/photo-profil', { headers });
+  assert.equal(avatar.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await avatar.arrayBuffer()), jpeg);
+});
