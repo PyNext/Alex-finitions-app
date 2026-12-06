@@ -828,3 +828,55 @@ test('accueil mobile : raccourcis, encaissements payés et onglet Factures via I
   assert.match(invoices, /\/factures" class="on"\s+aria-current="page"/);
   assert.doesNotMatch(invoices, /\/menu" class="on"/);
 });
+
+test('frais fixes : accueil, suggestions, ajout, modification et suppression sous Ingress', async () => {
+  const { formatMoney } = require('../src/format');
+  const prefix = '/api/hassio_ingress/batibot_frais1234';
+  const route = '/frais-fixes';
+  const hit = async (method, path, form) => {
+    const response = await fetch(base + prefix + path, {
+      method, redirect: 'manual', headers: { 'x-ingress-path': prefix },
+      body: form ? formBody(form) : undefined,
+    });
+    return { status: response.status, text: await response.text(), location: response.headers.get('location') };
+  };
+  let page = await hit('GET', route);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Aucun frais fixe ajouté/);
+  assert.match(page.text, /suggestion=telephone/);
+  assert.match(page.text, /suggestion=xerius/);
+  assert.equal(db.listFixedCosts().length, 0);
+  page = await hit('GET', route + '/nouveau?suggestion=rc');
+  assert.match(page.text, /value="Assurance RC professionnelle"/);
+  assert.match(page.text, /<option value="an" selected/);
+  assert.match(page.text, /name="amount" inputmode="decimal" value=""/);
+  assert.doesNotMatch(page.text, /mobile-refresh\.js/);
+  assert.equal((await hit('POST', route, { title: 'Négatif', amount: '-5', frequency: 'mois' })).status, 400);
+  assert.equal(db.listFixedCosts().length, 0);
+  for (const [title, amount, frequency] of [
+    ['Téléphone / internet', '49,95', 'mois'],
+    ['Cotisations sociales Xerius', '900', 'trimestre'],
+    ['Assurance RC professionnelle', '900', 'an'],
+  ]) {
+    const added = await hit('POST', route, { title, amount, frequency });
+    assert.equal(added.status, 302);
+    assert.equal(added.location, prefix + route);
+  }
+  page = await hit('GET', route);
+  assert.ok(page.text.includes(formatMoney(42495)));
+  assert.ok(page.text.includes('≈ ' + formatMoney(7500) + ' / mois'));
+  assert.ok(!page.text.includes('suggestion=xerius'));
+  assert.match(page.text, /mobile-refresh\.js/);
+  const card = (await hit('GET', '/')).text;
+  assert.ok(card.includes('href="' + prefix + route + '"'));
+  assert.ok(card.includes(formatMoney(42495)));
+  const id = db.listFixedCosts()[0].id;
+  page = await hit('GET', route + '/' + id);
+  assert.match(page.text, /name="amount" inputmode="decimal" value="49,95"/);
+  assert.equal((await hit('POST', route + '/' + id, { title: 'Téléphone / internet', amount: '55', frequency: 'mois' })).status, 302);
+  assert.equal(db.getFixedCost(id).amount_cents, 5500);
+  assert.equal((await hit('GET', route + '/' + id + '/supprimer')).status, 404);
+  assert.equal((await hit('POST', route + '/' + id + '/supprimer')).status, 302);
+  assert.equal(db.getFixedCost(id), null);
+  assert.ok((await hit('GET', route)).text.includes(formatMoney(37500)));
+});

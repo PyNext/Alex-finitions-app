@@ -31,6 +31,13 @@
       <b><%= home.toSend %></b>
     </a>
   </section>
+  <section class="mobile-home-section" aria-label="Frais fixes">
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
+      <span><strong>Frais fixes</strong><small><%= finance.fixedCount ? 'Moyenne mensuelle' : 'Aucun frais ajouté' %></small></span>
+      <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
+    </a>
+  </section>
   <section class="mobile-home-section" aria-label="Devis envoyés">
     <h2>Devis envoyés</h2>
     <a class="mobile-home-amount" href="<%= base %>/devis?statut=envoye">

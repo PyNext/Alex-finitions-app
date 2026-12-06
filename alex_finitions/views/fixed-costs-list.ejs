@@ -1,0 +1,36 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Frais fixes</h1>
+  <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
+</div>
+<div class="fixed-cost-total">
+  <strong><%= formatMoney(total) %> / mois</strong>
+  <p>Moyenne mensuelle des montants saisis, pas le total des prélèvements de ce mois.</p>
+</div>
+<% if (costs.length) { %>
+<div class="record-list fixed-cost-list">
+  <% for (const cost of costs) { %>
+    <a class="record" href="<%= base %>/frais-fixes/<%= cost.id %>">
+      <strong><%= cost.title %></strong>
+      <p class="record-meta">
+        <span><%= formatMoney(cost.amount_cents) %> / <%= cost.frequency %></span>
+        <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>
+      </p>
+    </a>
+  <% } %>
+</div>
+<% } else { %>
+  <p class="empty">Aucun frais fixe ajouté.</p>
+<% } %>
+<% if (suggestions.length) { %>
+<details class="fixed-cost-suggestions"<% if (!costs.length) { %> open<% } %>>
+  <summary>Idées de frais à ajouter</summary>
+  <p class="hint">Choisis un poste pour préremplir son nom. Rien n’est ajouté sans ton montant.</p>
+  <ul>
+    <% for (const [key, label] of suggestions) { %>
+      <li><a href="<%= base %>/frais-fixes/nouveau?suggestion=<%= key %>"><span aria-hidden="true">＋</span> <%= label %></a></li>
+    <% } %>
+  </ul>
+</details>
+<% } %>
+<%- include('partials/foot') %>

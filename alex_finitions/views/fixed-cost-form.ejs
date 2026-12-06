@@ -1,0 +1,36 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1><%= title %></h1>
+</div>
+<%- include('partials/alerts') %>
+<form method="post" class="card stack" action="<%= base %>/frais-fixes<%= id ? '/' + id : '' %>">
+  <label>Libellé
+    <input name="title" value="<%= fields.title %>" maxlength="100" required>
+  </label>
+  <div class="fixed-cost-inputs">
+    <label>Montant payé (€)
+      <input name="amount" inputmode="decimal" value="<%= fields.amount %>" placeholder="0,00" required maxlength="20">
+    </label>
+    <label>Fréquence
+      <select name="frequency" required>
+        <% for (const frequency of ['mois', 'trimestre', 'an']) { %>
+          <option value="<%= frequency %>"<% if (fields.frequency === frequency) { %> selected<% } %>>Par <%= frequency %></option>
+        <% } %>
+      </select>
+    </label>
+  </div>
+  <div class="fixed-cost-actions">
+    <button type="submit">Enregistrer</button>
+    <a class="btn secondary" href="<%= base %>/frais-fixes">Annuler</a>
+  </div>
+</form>
+<% if (id) { %>
+  <details class="fixed-cost-suggestions">
+    <summary>Supprimer ce frais fixe</summary>
+    <form method="post" action="<%= base %>/frais-fixes/<%= id %>/supprimer">
+      <p class="hint">Ce poste ne fera plus partie de tes frais fixes.</p>
+      <button class="secondary" type="submit">Confirmer la suppression</button>
+    </form>
+  </details>
+<% } %>
+<%- include('partials/foot') %>

@@ -2,6 +2,7 @@
 
 - Accueil mobile : raccourcis Clients, Chantiers et factures en retard. Factures remplace Clients dans la barre du bas.
 - Graphique des encaissements sur six mois, à partir des factures marquées payées dans Batibot.
+- Frais fixes : carte sur l’accueil mobile, liste modifiable, idées de postes et conversion en moyenne mensuelle.
 
 ## 1.8.14
 

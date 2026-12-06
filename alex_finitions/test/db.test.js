@@ -89,3 +89,23 @@ test('numéros, duplication et client supprimé', () => {
   assert.equal(kept.client_name, 'Sophie Lambert');
   db.closeDatabase();
 });
+
+test('migration frais fixes : conserve les clients et les charges entre deux démarrages', () => {
+  const dir = tempDb();
+  const id = db.createClient({ name: 'Client avant migration' });
+  db.closeDatabase();
+  // Recreate the schema state of the prior release without touching existing business rows.
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(path.join(dir, 'app.db'));
+  old.exec('DROP TABLE fixed_costs');
+  old.close();
+  db.openDatabase(dir);
+  assert.equal(db.getClient(id).name, 'Client avant migration');
+  assert.deepEqual(db.listFixedCosts(), []);
+  db.saveFixedCost({ title: 'Assurance', amount_cents: 50000, frequency: 'an' });
+  db.closeDatabase();
+  db.openDatabase(dir);
+  assert.equal(db.listFixedCosts()[0].amount_cents, 50000);
+  assert.equal(db.getClient(id).name, 'Client avant migration');
+  db.closeDatabase();
+});

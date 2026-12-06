@@ -901,6 +901,8 @@ body.login main {
     position: absolute; top: -5px; right: -3px; padding: 1px 5px; border-radius: 100px;
     color: var(--accent-ink); background: var(--accent); font-size: .67rem;
   }
+  .mobile-home-fixed { min-height: 58px; }
+  .mobile-home-fixed-total { margin-left: auto; text-align: right; font-weight: 750; color: var(--accent); overflow-wrap: anywhere; }
   .mobile-receipts { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 10px; }
   .mobile-receipts strong { font-size: 1.24rem; font-variant-numeric: tabular-nums; }
   .mobile-receipts :is(p, small) { color: var(--muted); font-size: .74rem; }
@@ -1138,3 +1140,21 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
   html.mobile-refresh-enabled > body > main { transform: none; transition: none; }
   html[data-mobile-refresh-phase="loading"] .mobile-refresh-indicator svg { animation: none; }
 }
+
+.fixed-cost-total {
+  padding: 12px; margin-bottom: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px;
+}
+.fixed-cost-total strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.fixed-cost-total p { margin: 4px 0 0; color: var(--muted); font-size: .82rem; }
+.fixed-cost-suggestions { margin: 14px 0; }
+.fixed-cost-suggestions summary { padding: 8px 0; cursor: pointer; font-weight: 650; }
+.fixed-cost-suggestions ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 7px; padding: 0; list-style: none; }
+.fixed-cost-suggestions li a {
+  display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 7px 9px;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+  text-decoration: none; font-size: .82rem;
+}
+.fixed-cost-suggestions li span { color: var(--accent); }
+.fixed-cost-list.record-list { display: grid; gap: 8px; }
+.fixed-cost-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fixed-cost-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

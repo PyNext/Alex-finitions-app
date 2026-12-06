@@ -173,6 +173,13 @@ function migrate() {
       PRIMARY KEY (invoice_id, position)
     );
 
+    CREATE TABLE IF NOT EXISTS fixed_costs (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 100),
+      amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents BETWEEN 1 AND 999999999),
+      frequency TEXT NOT NULL CHECK (frequency IN ('mois', 'trimestre', 'an'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);
     CREATE INDEX IF NOT EXISTS idx_lines_quote ON quote_lines(quote_id, position);
   `);
@@ -588,6 +595,27 @@ function updateSettings(input) {
   );
 }
 
+function listFixedCosts() {
+  return db.prepare('SELECT id, title, amount_cents, frequency FROM fixed_costs ORDER BY id').all().map(plain);
+}
+
+function getFixedCost(id) {
+  return plain(db.prepare('SELECT id, title, amount_cents, frequency FROM fixed_costs WHERE id = ?').get(id));
+}
+
+function saveFixedCost({ title, amount_cents, frequency }, id = null) {
+  if (id === null) {
+    return db.prepare('INSERT INTO fixed_costs (title, amount_cents, frequency) VALUES (?, ?, ?)')
+      .run(title, amount_cents, frequency).changes === 1;
+  }
+  return db.prepare('UPDATE fixed_costs SET title = ?, amount_cents = ?, frequency = ? WHERE id = ?')
+    .run(title, amount_cents, frequency, id).changes === 1;
+}
+
+function deleteFixedCost(id) {
+  return db.prepare('DELETE FROM fixed_costs WHERE id = ?').run(id).changes === 1;
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   chantiers: () => chantierStore,
@@ -617,6 +645,10 @@ module.exports = {
   getInvoice,
   invoiceForQuote,
   listInvoices,
+  listFixedCosts,
+  getFixedCost,
+  saveFixedCost,
+  deleteFixedCost,
   deleteDraftInvoice,
   getInvoiceLines,
   createInvoiceFromQuote,

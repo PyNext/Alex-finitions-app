@@ -12,6 +12,7 @@ const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = 
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts } = require('./dashboard');
+const { monthlyCost, readFixedCost, suggestions } = require('./fixed-costs');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -299,6 +300,8 @@ function navFor(req) {
 
 function mobileBack(view, data) {
   switch (view) {
+    case 'fixed-costs-list': return '/';
+    case 'fixed-cost-form': return '/frais-fixes';
     case 'client-form': return safeLocalPath(data.retour) || '/clients';
     case 'article-form': return '/articles';
     case 'settings':
@@ -320,7 +323,7 @@ function mobileBack(view, data) {
 // Opt-in only: editor, payment and upload views must never reload on a swipe.
 const mobileRefreshViews = new Set([
   'home', 'menu', 'quotes-list', 'invoices-list', 'clients-list',
-  'chantiers-list', 'chantier-detail', 'articles-list',
+  'chantiers-list', 'chantier-detail', 'articles-list', 'fixed-costs-list',
 ]);
 
 function render(req, res, view, data = {}) {
@@ -497,6 +500,7 @@ app.get('/', (req, res) => {
     totals: summarize(db.getLines(quote.id)),
   }));
   const invoices = db.listInvoices();
+  const fixedCosts = db.listFixedCosts();
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
@@ -510,10 +514,69 @@ app.get('/', (req, res) => {
     finance: {
       unpaid: unpaid.length,
       late: late.length,
+      fixedMonthly: monthlyCost(fixedCosts),
+      fixedCount: fixedCosts.length,
       receipts: monthlyReceipts(invoices, today, (id) => summarize(db.getInvoiceLines(id)).tvac),
       unpaidTotal: unpaid.reduce((sum, invoice) => sum + summarize(db.getInvoiceLines(invoice.id)).tvac, 0),
     },
   });
+});
+
+app.get('/frais-fixes', (req, res) => {
+  const costs = db.listFixedCosts();
+  const added = new Set(costs.map(({ title }) => searchText(title)));
+  render(req, res, 'fixed-costs-list', {
+    title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]) })),
+    total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
+  });
+});
+
+function renderFixedCost(req, res, id, fields, errors = []) {
+  res.status(errors.length ? 400 : 200);
+  render(req, res, 'fixed-cost-form', { title: id ? 'Modifier le frais fixe' : 'Ajouter un frais fixe', id, fields, errors });
+}
+
+function fixedCostId(req) {
+  const id = Number(req.params.id);
+  return Number.isSafeInteger(id) && id > 0 && String(id) === req.params.id ? id : null;
+}
+
+function fixedCostMissing(res) {
+  return res.status(404).type('text').send('Frais fixe introuvable.');
+}
+
+app.get('/frais-fixes/nouveau', (req, res) => {
+  const suggestion = suggestions.find(([key]) => key === req.query.suggestion);
+  renderFixedCost(req, res, null, { title: suggestion?.[1] || '', amount: '', frequency: suggestion?.[2] || 'mois' });
+});
+
+app.post('/frais-fixes', (req, res) => {
+  const { fields, cost, errors } = readFixedCost(req.body);
+  if (errors.length) return renderFixedCost(req, res, null, fields, errors);
+  db.saveFixedCost(cost);
+  return redirect(req, res, '/frais-fixes');
+});
+
+app.get('/frais-fixes/:id', (req, res) => {
+  const id = fixedCostId(req);
+  const cost = id && db.getFixedCost(id);
+  if (!cost) return fixedCostMissing(res);
+  renderFixedCost(req, res, id, { ...cost, amount: formatFixed(cost.amount_cents, 2) });
+});
+
+app.post('/frais-fixes/:id', (req, res) => {
+  const id = fixedCostId(req);
+  if (!id || !db.getFixedCost(id)) return fixedCostMissing(res);
+  const { fields, cost, errors } = readFixedCost(req.body);
+  if (errors.length) return renderFixedCost(req, res, id, fields, errors);
+  if (!db.saveFixedCost(cost, id)) return fixedCostMissing(res);
+  return redirect(req, res, '/frais-fixes');
+});
+
+app.post('/frais-fixes/:id/supprimer', (req, res) => {
+  const id = fixedCostId(req);
+  if (!id || !db.deleteFixedCost(id)) return fixedCostMissing(res);
+  return redirect(req, res, '/frais-fixes');
 });
 
 app.get('/menu', (req, res) => {
