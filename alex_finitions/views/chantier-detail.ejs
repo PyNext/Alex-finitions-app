@@ -39,20 +39,30 @@
 </section>
 <section class="card" id="depenses">
   <div class="page-head"><h2>Dépenses</h2><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>/depenses/nouvelle">Ajouter une dépense</a></div>
-  <% if (!expenses.length) { %><p class="empty">Aucune dépense enregistrée.</p><% } %>
+  <% if (!expenses.length && !supplierPurchases.length) { %><p class="empty">Aucune dépense enregistrée.</p><% } %>
   <div class="stack">
     <% for (const e of expenses) { const vat = purchaseVat(e.net_cents); %>
     <article class="chantier-line">
       <div><a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>"><strong><%= e.description %></strong></a>
       <span class="hint"><%= formatDate(e.day) %> · <%= e.supplier %> · Qté <%= formatQtyInput(e.quantity_milli) %></span></div>
+      <% if (e.kind === 'facture') { %>
+        <a href="<%= base %>/tva-estimee/achats/chantier/<%= e.id %>">Vérifier la TVA</a>
+      <% } %>
       <% if (e.photo_count) { %>
         <a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>#justificatifs">Voir <%= e.photo_count %> photo<%= e.photo_count > 1 ? 's' : '' %></a>
       <% } %>
-      <p><strong><%= formatMoney(e.net_cents) %> HTVA</strong> · TVA 21 % : <%= formatMoney(vat) %> · <%= formatMoney(e.net_cents + vat) %> TVAC<% if (e.kind === 'stock') { %> <span class="hint">(indicatif)</span><% } %></p>
+      <p><strong><%= formatMoney(e.net_cents) %> HTVA</strong> · TVA 21 % : <%= formatMoney(vat) %> · <%= formatMoney(e.net_cents + vat) %> TVAC <span class="hint">(indicatif)</span></p>
       <% if (e.invoice_number || e.reference || e.payment || e.source) { %><p class="hint"><%= [
         e.invoice_number ? 'Facture ' + e.invoice_number : '', e.reference, e.payment, e.source,
       ].filter(Boolean).join(' · ') %></p><% } %>
     </article>
+    <% } %>
+    <% for (const purchase of supplierPurchases) { %>
+      <article class="chantier-line">
+        <a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
+        <span class="hint"><%= formatDate(purchase.day) %> · Facture d’achat</span>
+        <p><strong><%= formatMoney(purchase.net_cents) %> HTVA</strong> · <%= formatMoney(purchase.vat) %> de TVA · <%= formatMoney(purchase.gross) %> facturés</p>
+      </article>
     <% } %>
   </div>
 </section>

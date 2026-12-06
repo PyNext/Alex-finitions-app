@@ -1,0 +1,15 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Factures à classer</h1></div>
+<section class="card stack">
+  <p class="hint">Batibot propose des chantiers d’après la référence client ou chantier. Aucun achat n’est rattaché tant que tu ne l’as pas confirmé.</p>
+  <% if(!pending.length) { %><p class="empty">Aucune facture à classer.</p><% } %>
+  <ul class="vat-rows">
+    <% for(const item of pending) { %>
+      <li><div><strong><%= item.supplier %> · <%= item.reference %></strong><small><%= formatDate(item.day) %><%= item.job_reference?' · '+item.job_reference:'' %></small>
+        <% if(item.matches.length) { %><small><%= item.matches.map(p=>p.name+' · '+p.address).join(' / ') %></small><% } else { %><small>Aucun chantier proposé</small><% } %>
+      </div><a class="btn secondary" href="<%= base %>/tva-estimee/achats/<%= item.id %>#classement">Choisir le classement</a></li>
+    <% } %>
+  </ul>
+  <div><a class="btn secondary" href="<%= base %>/">Retour à l’accueil</a></div>
+</section>
+<%- include('partials/foot') %>

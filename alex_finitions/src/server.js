@@ -11,7 +11,8 @@ const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
-const { monthlyReceipts, vatQuarter, estimateVat, readPurchaseVat } = require('./dashboard');
+const { monthlyReceipts, vatQuarter } = require('./dashboard');
+const { installVatRoutes } = require('./vat-routes');
 const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
@@ -324,6 +325,8 @@ function mobileBack(view, data) {
     case 'chantier-detail': return '/chantiers';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
     case 'vat-estimate': return '/';
+    case 'vat-inbox': return '/';
+    case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
     default: return '';
   }
@@ -373,7 +376,7 @@ app.use((req, res, next) => {
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
 
-registerChantierPages(app, { render, redirect });
+registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {
@@ -517,10 +520,14 @@ app.get('/', (req, res) => {
     return totalCache.get(id);
   };
   const period = vatQuarter(today);
-  const vat = estimateVat(invoices, period, invoiceTotal, db.getDashboardPurchaseVat(period.from));
+  const vat = vatRegister.overview(period, invoices, invoiceTotal, fixedCosts);
   const receipts = monthlyReceipts(invoices, today, invoiceTotal);
   const currentReceipt = receipts.at(-1);
-  const purchases = db.chantiers().bookedPurchaseTotal(today.slice(0, 7) + '-01', today);
+  const from = today.slice(0, 7) + '-01';
+  const purchases = db.chantiers().bookedPurchaseTotal(from, today);
+  const addedPurchases = vatRegister.projectBookedTotal(from, today);
+  purchases.cents += addedPurchases.cents;
+  purchases.count += addedPurchases.count;
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
@@ -538,6 +545,8 @@ app.get('/', (req, res) => {
       fixedCount: fixedCosts.length,
       receipts,
       vat,
+      vatReminder: vatRegister.reminder(today),
+      pendingPurchases: vatRegister.pendingCount(),
       coverage: {
         cents: currentReceipt.htva - purchases.cents - fixedMonthly,
         income: currentReceipt.htva, purchases: purchases.cents, purchaseCount: purchases.count,
@@ -547,28 +556,9 @@ app.get('/', (req, res) => {
   });
 });
 
-function renderVatEstimate(req, res, period, options = {}) {
-  const vat = estimateVat(db.listInvoices(), period, (id) => summarize(db.getInvoiceLines(id)),
-    db.getDashboardPurchaseVat(period.from));
-  render(req, res.status(options.status || 200), 'vat-estimate', {
-    title: 'TVA estimée', vat, saved: options.saved || false, errors: options.errors || [],
-    amount: options.amount ?? (vat.purchases === null ? '' : formatFixed(vat.purchases, 2)),
-  });
-}
-
-app.get('/tva-estimee', (req, res) => {
-  renderVatEstimate(req, res, vatQuarter(todayISO()), { saved: req.query.ok === '1' });
-});
-
-app.post('/tva-estimee', (req, res) => {
-  const period = vatQuarter(todayISO());
-  if (req.body?.period !== period.from) {
-    return renderVatEstimate(req, res, period, { status: 409, errors: ['La période a changé. Vérifie le trimestre avant de saisir un montant.'] });
-  }
-  const { cents, error } = readPurchaseVat(req.body?.amount);
-  if (error) return renderVatEstimate(req, res, period, { status: 400, errors: [error], amount: String(req.body?.amount ?? '').slice(0, 20) });
-  db.setDashboardPurchaseVat(period.from, cents);
-  return redirect(req, res, '/tva-estimee?ok=1');
+const vatRegister = installVatRoutes(app,{
+  file: path.join(dataDir, 'app.db'), db, fixedCostStore, render, redirect,
+  invoiceTotal: (id) => summarize(db.getInvoiceLines(id)),
 });
 
 app.get('/frais-fixes', (req, res) => {

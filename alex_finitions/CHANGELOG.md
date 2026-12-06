@@ -1,3 +1,12 @@
+## 1.8.22
+
+- Estimation TVA par trimestre civil : ventes Batibot validées, achats vérifiés et échéances fixes séparés.
+- Date de facture de référence pour placer chaque frais fixe dans le bon mois, sans confondre facture et paiement.
+- Registre des achats avec justificatif PDF/photo, proposition de lecture locale et détection de doublons.
+- Achats à classer et suggestions de chantier par référence, nom proche ou adresse, avec confirmation manuelle.
+- Contrôle des débits CSV Belfius, suivi des opérations vérifiées et rappel sur l’accueil jusqu’à clôture.
+- Aucune transmission Octopus ou Peppol et aucune notification push dans cette version.
+
 ## 1.8.21
 
 - Frais fixes : menu ⋯ avec Modifier et Effacer. Sur mobile, glisse vers la gauche sur un frais, un devis effaçable ou un brouillon de facture pour révéler Effacer. La suppression reste soumise à confirmation.

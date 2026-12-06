@@ -1,28 +1,76 @@
 <%- include('partials/head') %>
-<div class="page-head">
-  <h1>TVA estimée</h1>
-</div>
+<div class="page-head"><h1>TVA estimée</h1></div>
 <%- include('partials/alerts') %>
 <section class="card stack" aria-label="Estimation du trimestre">
+  <nav class="fixed-cost-actions" aria-label="Trimestres">
+    <a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= previous %>">‹ Trimestre précédent</a>
+    <% if (closed) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= current %>">Trimestre en cours</a><% } %>
+  </nav>
   <div>
     <p class="kicker"><%= vat.period.label %> · du <%= formatDate(vat.period.from) %> au <%= formatDate(vat.period.to) %></p>
     <h2><% if (vat.balance === null) { %>Estimation incomplète<% } else if (vat.balance === 0) { %><%= formatMoney(0) %> · solde nul<% } else { %><%= formatMoney(Math.abs(vat.balance)) %> <%= vat.balance > 0 ? 'à payer' : 'à récupérer' %><% } %></h2>
   </div>
   <dl class="vat-estimate-detail">
     <div><dt>TVA facturée sur les ventes Batibot</dt><dd><%= formatMoney(vat.sales) %></dd></div>
-    <div><dt>TVA déductible sur les achats (saisie)</dt><dd><%= vat.purchases === null ? 'Non renseignée' : formatMoney(vat.purchases) %></dd></div>
+    <div><dt>TVA déductible sur les achats confirmés</dt><dd><%= formatMoney(vat.confirmed) %></dd></div>
+    <div><dt>TVA prévue sur les frais fixes non rapprochés</dt><dd><%= formatMoney(vat.planned) %></dd></div>
+    <% if (vat.usingLegacy) { %><div><dt>Ancienne saisie globale utilisée à la place du détail</dt><dd><%= formatMoney(vat.legacy) %></dd></div><% } %>
   </dl>
-  <p class="hint">Les ventes incluent les factures Batibot validées, payées ou non, datées du début du trimestre au <%= formatDate(vat.period.today) %>. Les ventes hors Batibot ne sont pas incluses. Ce calcul ne remplace pas la déclaration TVA.</p>
+  <p class="hint">Factures de vente validées, même impayées, jusqu’au <%= formatDate(vat.period.today) %>. L’estimation suppose les frais prévus entièrement déductibles tant que la facture n’est pas confirmée ; ce n’est pas une déclaration TVA.</p>
+  <% if (vat.unknown) { %><p class="hint"><%= vat.unknown %> frais fixes sans mois d’échéance ou donnée TVA sont exclus. <a href="<%= base %>/frais-fixes">Vérifier les frais fixes</a>.</p><% } %>
+  <% if (vat.legacy !== null && vat.usingRegister) { %><p class="hint">L’ancien total de <%= formatMoney(vat.legacy) %> est conservé à titre indicatif, mais n’est pas ajouté au nouveau registre pour éviter les doublons.</p><% } %>
+  <details><summary>Ventes comptées (<%= sales.length %>)</summary>
+    <% if (!sales.length) { %><p class="hint">Aucune vente validée dans la période.</p><% } %>
+    <ul class="vat-rows"><% for(const sale of sales) { %><li><a href="<%= base %>/factures/<%= sale.id %>"><%= sale.number || 'Facture' %> · <%= formatDate(sale.date) %></a><strong><%= formatMoney(sale.vatCents) %></strong></li><% } %></ul>
+  </details>
+  <details><summary>Frais prévus (<%= vat.occurrences.length %>)</summary>
+    <ul class="vat-rows"><% for(const row of vat.occurrences) { %><li><a href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>&amp;frais=<%= row.id %>&amp;mois=<%= row.month %>"><%= row.title %> · <%= row.day ? formatDate(row.day) : row.month.slice(5) + '/' + row.month.slice(0,4) %></a><strong><%= formatMoney(row.cents) %></strong></li><% } %></ul>
+  </details>
 </section>
-<form method="post" class="card stack" action="<%= base %>/tva-estimee">
-  <input type="hidden" name="period" value="<%= vat.period.from %>">
-  <label>TVA déductible sur les achats du trimestre à ce jour (€)
-    <input name="amount" inputmode="decimal" value="<%= amount %>" placeholder="Non renseignée" maxlength="20" aria-describedby="vat-purchase-help">
-  </label>
-  <p id="vat-purchase-help" class="hint">Saisis le total déductible, pas le total des achats. Mets-le à jour quand il change. Laisse vide si le montant est inconnu, ou saisis 0 si tu as confirmé qu’il n’y en a pas.</p>
-  <div class="fixed-cost-actions">
-    <button type="submit">Enregistrer</button>
-    <a class="btn secondary" href="<%= base %>/">Retour à l’accueil</a>
-  </div>
-</form>
+<section class="card stack vat-page-section" id="achats">
+  <div class="fixed-cost-actions"><h2>Factures d’achat</h2><a href="<%= base %>/tva-estimee/achats-a-classer">À classer</a><a class="btn" href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>">Ajouter une facture</a></div>
+  <% if (!purchases.length) { %><p class="hint">Aucun achat confirmé sur ce trimestre.</p><% } %>
+  <ul class="vat-rows"><% for(const row of purchases) { %>
+    <li><div><a href="<%= base %>/tva-estimee/achats/<%= row.id %>"><strong><%= row.supplier %></strong> · <%= row.reference %></a><small><%= formatDate(row.day) %> · <%= formatMoney(row.gross) %> TVAC<%= row.fixed_id ? ' · frais fixe' : '' %></small></div><strong><%= formatMoney(row.vat_deductible) %> de TVA</strong></li>
+  <% } %></ul>
+  <% if (chantier.length) { %><details><summary>Achats saisis sur les chantiers à vérifier (<%= chantier.length %>)</summary>
+    <p class="hint">Le montant HTVA seul ne suffit pas. Reprends le taux ou la TVA du justificatif.</p>
+    <ul class="vat-rows"><% for(const e of chantier) { %><li><span><a href="<%= base %>/chantiers/<%= e.chantier_id %>/depenses/<%= e.id %>"><%= e.supplier || e.description %></a><small><%= formatDate(e.day) %> · <%= formatMoney(e.net_cents) %> HTVA</small></span><a href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>&amp;chantier=<%= e.id %>">Vérifier la TVA</a></li><% } %></ul>
+  </details><% } %>
+</section>
+<section class="card stack vat-page-section" id="controle">
+  <h2>Contrôle TVA du trimestre<%= completed ? ' · terminé' : '' %></h2>
+  <p class="hint">Compare les débits du CSV Belfius avec le registre. Un débit peut aussi être un virement, une cotisation ou un salaire. Aucun CSV n’est conservé et aucun taux n’en est déduit.</p>
+  <form class="stack" method="post" enctype="multipart/form-data" action="<%= base %>/tva-estimee/banque#controle">
+    <input type="hidden" name="period" value="<%= vat.period.from %>">
+    <label>Extraits Belfius du trimestre (CSV)<input type="file" name="statements" accept=".csv,text/csv" multiple required></label>
+    <div><button type="submit">Comparer les débits</button></div>
+  </form>
+  <% if (bankRows !== null) { %>
+    <details open><summary><%= bankRows.length %> débits importés · <b data-vat-count><%= bankRows.filter(r=>!r.checked).length %></b> à vérifier</summary>
+      <ul class="vat-rows"><% for (const row of bankRows) { %>
+        <li><div><strong><%= row.payee %></strong><small><%= formatDate(row.day) %> · <%= formatMoney(row.cents) %></small>
+        <% if(row.candidate) { %><small>Facture possible : <a href="<%= base %>/tva-estimee/achats/<%= row.candidate.id %>"><%= row.candidate.reference %></a></small><% } else { %><small>Pas de facture identifiée automatiquement · <a href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>" target="_blank" rel="noopener">Ajouter une facture</a></small><% } %></div>
+        <% if(row.checked) { %><small>Vérifié</small><% } else { %><button type="button" class="secondary" data-vat-check="<%= row.hash %>" data-period="<%= vat.period.from %>" data-action="<%= base %>/tva-estimee/banque/verifier">Marquer vérifié</button><% } %></li>
+      <% } %></ul>
+    </details>
+  <% } %>
+  <% if (closed) { %><form method="post" action="<%= base %>/tva-estimee/controle" class="stack">
+    <input type="hidden" name="period" value="<%= vat.period.from %>">
+    <% if(completed) { %><button type="submit" class="secondary" name="reopen" value="1">Rouvrir le contrôle</button><% } else { %>
+      <label class="vat-check"><input type="checkbox" name="checked" value="1" required> J’ai vérifié les justificatifs de ce trimestre.</label>
+      <div><button type="submit">Marquer le contrôle terminé</button></div>
+    <% } %>
+  </form><% } %>
+</section>
+<% if (!closed) { %><details class="card stack vat-page-section" <%= vat.usingLegacy ? 'open' : '' %>>
+  <summary>Ancienne saisie du total déductible</summary>
+  <form method="post" class="stack" action="<%= base %>/tva-estimee">
+    <input type="hidden" name="period" value="<%= vat.period.from %>">
+    <label>Total de TVA déductible (€)<input name="amount" inputmode="decimal" value="<%= amount %>" placeholder="Non renseignée" maxlength="20"></label>
+    <p class="hint">Ce total n’est pas additionné aux achats confirmés ni aux frais prévus. Après le premier achat confirmé, la carte passe au nouveau registre.</p>
+    <div><button type="submit">Enregistrer</button></div>
+  </form>
+</details><% } %>
+<script src="<%= base %>/vat-register.js?v=1.8.22" defer></script>
 <%- include('partials/foot') %>

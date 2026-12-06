@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { isValidISODate, formatFixed } = require('./format');
 const { purchaseVat } = require('./chantier');
 const { EXTENSIONS } = require('./receipt-photos');
+const { buyerReference } = require('./purchase-chantier-match');
 
 const run = promisify(execFile);
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase();
@@ -119,6 +120,33 @@ function readReceiptFields(text, ownCompany) {
   ) };
 }
 
+function registeredVat(text) {
+  const preferred = new Set(), rows = [];
+  for (const original of text.split(/\r?\n/).slice(0,350)) {
+    const line = fold(original.trim());
+    const total = /^(?:total\s+(?:t\.?v\.?a\.?|btw|vat)|totaal\s+btw|(?:t\.?v\.?a\.?|btw|vat)\s+total(?:e)?)\s*[:=]?\s*(.+)$/.exec(line);
+    if (total) {
+      const cents = receiptAmount(total[1]);
+      if (cents !== null) preferred.add(cents);
+    }
+    const explicit = /^(?:\d{2,5}\s+)?(?:t\.?v\.?a\.?|btw|vat)\s*\(\s*(?:tarif\s+)?\d+(?:[,.]\d+)?\s*%\s*\)\s+\(\s*base\s+[^)]+\)\s+(\d+[,.]\d{2})\s*$/.exec(line);
+    if (explicit) rows.push(receiptAmount(explicit[1]));
+  }
+  if (preferred.size === 1) return formatFixed([...preferred][0], 2);
+  if (!preferred.size && rows.length === 1 && rows[0] !== null) return formatFixed(rows[0], 2);
+  return '';
+}
+
+function readRegisteredReceipt(text, ownCompany) {
+  const result = readReceiptFields(text, ownCompany);
+  const gross = text.split(/\r?\n/).slice(0,350).flatMap(line => {
+    const m = /^\s*(?:total\s*(?:a payer)?|montant a payer)\s*[:=]?\s+(.+?)\s*$/.exec(fold(line));
+    const cents = m && receiptAmount(m[1]);
+    return Number.isInteger(cents) ? [cents] : [];
+  });
+  return { ...result, jobReference: buyerReference(text), vat: registeredVat(text), gross: result.gross || (new Set(gross).size === 1 ? formatFixed(gross[0],2) : '') };
+}
+
 const THUMB_W = 160;
 const THUMB_H = 320;
 const median = (n) => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)];
@@ -176,7 +204,7 @@ async function preparePhoto(path, dir, opts) {
   }
 }
 
-async function readReceiptPhoto(photo, ownCompany) {
+async function readReceiptPhoto(photo, ownCompany, forRegister = false) {
   const dir = await mkdtemp(join(tmpdir(), 'batibot-ocr-'));
   const opts = { cwd: dir, timeout: 18000, maxBuffer: 128 * 1024, env: { ...process.env, OMP_THREAD_LIMIT: '1' } };
   try {
@@ -189,7 +217,7 @@ async function readReceiptPhoto(photo, ownCompany) {
     }
     path = await preparePhoto(path, dir, opts);
     const { stdout } = await run('tesseract', [path, 'stdout', '-l', 'fra+nld+eng', '--psm', '6'], opts);
-    const result = readReceiptFields(stdout, ownCompany);
+    const result = forRegister ? readRegisteredReceipt(stdout, ownCompany) : readReceiptFields(stdout, ownCompany);
     if (!result.gross && !result.fields.net) {
       // A totals box can be sparse even when the main invoice is a dense table.
       // Keep only the explicitly labelled TVAC from the footer pass; never turn it into HTVA.
@@ -224,4 +252,4 @@ async function readReceiptPhoto(photo, ownCompany) {
   }
 }
 
-module.exports = { readReceiptFields, readReceiptPhoto };
+module.exports = { readReceiptFields, readReceiptPhoto, readRegisteredReceipt };

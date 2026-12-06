@@ -7,7 +7,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
-# PDF.js runs in the browser; its optional native Node canvas is not needed.
+# PDF.js previews in the browser and extracts text locally; no server canvas rendering.
 RUN npm ci --omit=dev --omit=optional
 
 COPY src ./src

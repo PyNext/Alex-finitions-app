@@ -21,6 +21,14 @@
     </label>
   </div>
   <%- include('partials/fixed-cost-vat-basis', { selectedBasis: fields.vat_basis, rateValue: fields.vat_rate, suggestedVatBasis: '' }) %>
+  <label>Première date de facture à compter
+    <input type="date" name="vat_invoice_date" min="2000-01-01" max="2100-12-31" value="<%= fields.vat_invoice_date || '' %>" aria-describedby="vat-cost-date-help">
+  </label>
+  <p id="vat-cost-date-help" class="hint">Indique la date de la facture, pas la date du prélèvement ou la limite de paiement. Batibot prévoit ensuite les prochaines factures à la fréquence choisie, sans remonter avant cette date.</p>
+  <details<%= fields.vat_month && !fields.vat_invoice_date ? ' open' : '' %>><summary>Je connais le mois, pas le jour</summary>
+    <%- include('partials/fixed-cost-vat-month', { vatMonth: fields.vat_month }) %>
+    <p class="hint">Ce mois sert de repère uniquement si aucune date de facture n’est renseignée. Un frais annuel ou trimestriel sans repère n’entre pas dans la TVA prévue.</p>
+  </details>
   <div class="fixed-cost-actions">
     <button type="submit">Enregistrer</button>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Annuler</a>

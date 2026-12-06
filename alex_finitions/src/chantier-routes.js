@@ -42,7 +42,7 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect }) {
+function registerChantierPages(app, { render, redirect, projectPurchases = () => [] }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: 'Chantiers', projects: store().list(), fiche: null,
   }));
@@ -103,7 +103,7 @@ function registerChantierPages(app, { render, redirect }) {
   app.get('/chantiers/:id/synthese', project, (req, res) => {
     res.set('Cache-Control', 'no-store');
     const id = req.chantier.id;
-    const values = totals(store().days(id), store().expenses(id));
+    const values = totals(store().days(id), [...store().expenses(id), ...projectPurchases(id)]);
     return res.json({
       hours: hourFormat.format(values.hours) + ' h', labor: formatMoney(values.labor),
       materials: formatMoney(values.materials), margin: formatMoney(values.margin), billable: formatMoney(values.billable),
@@ -113,8 +113,9 @@ function registerChantierPages(app, { render, redirect }) {
     const p = req.chantier;
     const days = store().days(p.id);
     const expenses = store().expenses(p.id);
+    const supplierPurchases = projectPurchases(p.id);
     return render(req, res, 'chantier-detail', {
-      title: p.name, p, days, expenses, summary: totals(days, expenses),
+      title: p.name, p, days, expenses, supplierPurchases, summary: totals(days, [...expenses,...supplierPurchases]),
       today: dayKey(), token: p.managed_state ? '' : store().token(p.id), managed: store().managed(p.id), purchaseVat, clock, hourFormat,
       rate: RATE_CENTS, margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
     });

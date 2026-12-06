@@ -1,0 +1,80 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1><%= title %></h1></div>
+<%- include('partials/alerts') %>
+<form method="post" enctype="multipart/form-data" class="card stack" action="<%= base %>/tva-estimee/achats<%= existing ? '/' + existing.id : '' %>" data-vat-form>
+  <input type="hidden" name="period" value="<%= period.from %>">
+  <input type="hidden" name="chantier_id" value="<%= fields.chantier_id || '' %>">
+  <label>Justificatif (PDF ou photo)<input type="file" name="document" accept=".pdf,.heic,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label>
+  <% if (existing?.mime) { %><a href="<%= base %>/tva-estimee/achats/<%= existing.id %>/document">Télécharger le justificatif enregistré</a><% } %>
+  <% if(sourcePhotos.length) { %>
+  <label>Ou reprendre une photo déjà jointe au chantier
+    <select name="source_photo" data-vat-source-photo><option value="">Choisir une photo</option><% sourcePhotos.forEach((photo,i)=> { %><option value="<%= photo.id %>"<%= String(fields.source_photo || '')===String(photo.id) ? ' selected' : '' %>>Justificatif <%= i+1 %></option><% }); %></select>
+  </label>
+  <% } %>
+  <div><button class="secondary" type="button" data-vat-read="<%= base %>/tva-estimee/achats/lire">Lire le justificatif localement</button></div>
+  <p class="hint" data-vat-read-status aria-live="polite">La lecture propose uniquement ce qu’elle reconnaît. Vérifie les montants sur la facture avant d’enregistrer.</p>
+  <div class="fixed-cost-inputs">
+    <label>Fournisseur <input name="supplier" required maxlength="120" value="<%= fields.supplier || '' %>"></label>
+    <label>N° de facture ou référence <input name="reference" required maxlength="100" value="<%= fields.reference || '' %>"></label>
+  </div>
+  <label>Date de facture <input type="date" name="day" required min="<%= period.from %>" max="<%= period.today %>" value="<%= fields.day || '' %>"></label>
+  <div class="fixed-cost-inputs">
+    <label>Total facturé (€) <input name="gross" required inputmode="decimal" maxlength="20" value="<%= fields.gross || '' %>"></label>
+    <label>TVA facturée (€) <input name="vat" required inputmode="decimal" maxlength="20" value="<%= fields.vat || '' %>" placeholder="0 si sans TVA"></label>
+  </div>
+  <label>TVA déductible (€) <input name="deductible" required inputmode="decimal" maxlength="20" value="<%= fields.deductible || '' %>"></label>
+  <div><button type="button" class="secondary" data-vat-all>Toute la TVA est déductible</button></div>
+  <p class="hint">Si tu ne peux déduire qu’une partie de la TVA, saisis cette partie seulement.</p>
+  <section class="stack" id="classement">
+    <h2>Classer la facture</h2>
+    <% if(fields.chantier_id) { %>
+    <p class="hint">Déjà liée à une dépense de chantier. Le coût reste sur cette dépense, sans doublon.</p>
+    <% } else { %>
+      <label>Référence client ou chantier (facultatif)
+        <input name="job_reference" maxlength="200" value="<%= fields.job_reference || '' %>" placeholder="Ex. Catleen ou chantier Waterloo">
+      </label>
+      <div><button type="button" class="secondary" data-suggest-project="<%= base %>/tva-estimee/suggestions-chantier" data-project-create="<%= base %>/chantiers/nouveau">Proposer les chantiers</button></div>
+      <div aria-live="polite" data-project-matches>
+        <% if(matches.length) { %><p class="hint">Chantiers proposés. Sélectionne celui qui correspond :</p>
+          <ul class="vat-rows"><% for(const p of matches) { %>
+            <li><div><strong><%= p.name %></strong><small><%= p.client %> · <%= p.address %><%= p.quote ? ' · Devis '+p.quote : '' %></small><small><%= p.reason %></small></div>
+              <% if(p.draftQuoteId) { %>
+                <a class="btn secondary" href="<%= base %>/chantiers/nouveau?devis=<%= p.draftQuoteId %>" target="_blank" rel="noopener">Créer le chantier</a>
+              <% } else { %><button type="button" class="secondary" data-vat-project="<%= p.id %>">Choisir</button><% } %>
+            </li>
+          <% } %></ul>
+        <% } %>
+      </div>
+      <div class="fixed-cost-inputs">
+        <label>Catégorie
+          <select name="bucket">
+          <% for(const [key,label] of Object.entries(buckets)) { %><option value="<%= key %>"<%= (fields.bucket || 'a_classer')===key?' selected':'' %>><%= label %></option><% } %>
+          </select>
+        </label>
+        <label>Chantier à rattacher
+          <select name="project_id">
+            <option value="">Aucun chantier sélectionné</option>
+            <% for(const p of projects) { %><option value="<%= p.id %>"<%= Number(fields.project_id)===p.id?' selected':'' %>><%= p.name %> · <%= p.client %> · <%= p.address %><%= p.quote ? ' · Devis '+p.quote : '' %></option><% } %>
+          </select>
+        </label>
+      </div>
+      <p class="hint">Si tu hésites, garde « À classer ». Les achats de stock ne sont pas affectés à un chantier ici.</p>
+    <% } %>
+  </section>
+  <div class="fixed-cost-inputs">
+    <label>Rapprocher avec un frais fixe
+      <select name="fixed_id"><option value="">Aucun</option>
+      <% for(const item of costs) { %><option value="<%= item.id %>"<%= item.selected?' selected':'' %>><%= item.title %></option><% } %>
+      <% if(existing?.fixed_id && !costs.some(c=>c.id===existing.fixed_id)) { %><option value="<%= existing.fixed_id %>" selected>Ancien frais fixe</option><% } %>
+      </select>
+    </label>
+    <label>Mois de l’échéance (facultatif)<input type="month" name="fixed_month" value="<%= fields.fixed_month || '' %>"></label>
+  </div>
+  <p class="hint">Quand une facture remplace un frais prévu, choisis ce frais pour éviter un doublon. Si la facture est arrivée plus tôt ou plus tard que prévu, choisis le mois prévu. La TVA confirmée reste dans le trimestre de la facture réelle.</p>
+  <div class="fixed-cost-actions"><button type="submit">Confirmer l’achat</button><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= period.from %>#achats">Annuler</a></div>
+</form>
+<% if(existing) { %><details class="card vat-page-section"><summary>Supprimer cet achat du registre</summary>
+  <form class="stack" method="post" action="<%= base %>/tva-estimee/achats/<%= existing.id %>/supprimer"><p class="hint">Le justificatif ajouté au registre sera aussi retiré. La dépense d’origine du chantier ne sera pas modifiée.</p><div><button type="submit" class="secondary">Confirmer la suppression</button></div></form>
+</details><% } %>
+<script src="<%= base %>/vat-register.js?v=1.8.22" defer></script>
+<%- include('partials/foot') %>

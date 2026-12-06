@@ -90,10 +90,23 @@
     <% const vat = finance.vat; %>
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
-      <span><strong>TVA estimée</strong><small><%= vat.period.label %></small></span>
+      <span><strong>TVA estimée</strong><small><%= vat.period.label %><%= vat.planned && !vat.usingLegacy ? ' · frais prévus inclus' : '' %></small></span>
       <span class="mobile-home-fixed-total"><% if (vat.balance === null) { %><small class="mobile-vat-incomplete">Estimation incomplète</small><% } else { %><%= formatMoney(Math.abs(vat.balance)) %><small><%= vat.balance > 0 ? 'à payer' : vat.balance < 0 ? 'à récupérer' : 'solde nul' %></small><% } %></span>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
+    <% if (finance.pendingPurchases) { %>
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee/achats-a-classer">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
+      <span><strong>Factures à classer</strong><small>Vérifier le chantier ou la catégorie</small></span><b><%= finance.pendingPurchases %></b>
+    </a>
+    <% } %>
+    <% if (finance.vatReminder) { %>
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
+      <span><strong>Contrôle TVA du trimestre</strong><small><%= finance.vatReminder.label %> · Vérifier les extraits</small></span>
+      <span class="mobile-home-chevron" aria-hidden="true">›</span>
+    </a>
+    <% } %>
   </section>
 </div>
 <header class="today-head desktop-hide">
@@ -103,6 +116,9 @@
 <div class="desktop-only desktop-home-title desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
+<div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee">TVA estimée · <%= finance.vat.period.label %></a>
+<% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
+<% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
 <div class="today-cards">
   <a class="today-card" href="<%= base %>/devis?statut=a_envoyer">
     <p class="kicker">Devis à envoyer</p>

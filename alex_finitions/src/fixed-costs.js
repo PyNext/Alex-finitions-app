@@ -1,6 +1,6 @@
 'use strict';
 
-const { cleanText, divRound, formatFixed, parseDecimal } = require('./format');
+const { cleanText, divRound, formatFixed, parseDecimal, isValidISODate } = require('./format');
 const periods = Object.freeze({ mois: 1, trimestre: 3, an: 12 });
 const vatBases = Object.freeze({
   non_precise: 'Non précisé',
@@ -53,19 +53,26 @@ function readFixedCost(body, existing = {}, requireVat = false) {
   const rate = /^[0-9]{1,3}(?:[.,][0-9]{1,2})?$/.test(rateInput) ? parseDecimal(rateInput, 2) : null;
   const taxed = vat_basis === 'htva' || vat_basis === 'tvac';
   const vat_rate_bps = vat_basis === 'sans_tva' ? 0 : taxed ? rate : null;
+  const anchor = body.vat_month;
+  const vat_month = anchor === undefined ? existing.vat_month : /^[1-9]$|^1[0-2]$/.test(anchor) && typeof anchor === 'string' ? Number(anchor) : null;
+  const rawDate = body.vat_invoice_date;
+  const validDate = isValidISODate(rawDate) && rawDate >= '2000-01-01' && rawDate <= '2100-12-31';
+  const vat_invoice_date = rawDate === undefined ? existing.vat_invoice_date : validDate ? rawDate : null;
   const errors = [];
+  if (rawDate !== undefined && rawDate !== '' && !validDate) errors.push('Indique une date de facture valide.');
   if (!title || title.length > 100) errors.push('Indique un libellé de 1 à 100 caractères.');
   if (!Number.isSafeInteger(amount_cents) || amount_cents <= 0 || amount_cents > 999999999)
     errors.push('Indique un montant supérieur à 0 € et inférieur à 10 000 000 €.');
   if (!Object.hasOwn(periods, frequency)) errors.push('Choisis une fréquence : mois, trimestre ou an.');
+  if (anchor !== undefined && anchor !== '' && !vat_month) errors.push('Choisis un mois d’échéance valide.');
   if (!validVatBasis) errors.push('Choisis le type de montant : HTVA, TVAC ou Sans TVA.');
   if (!legacy && taxed && (!Number.isInteger(rate) || rate <= 0 || rate > 10000)) {
     errors.push('Indique le taux de TVA figurant sur la facture.');
   }
   return {
     errors,
-    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : '', vat_rate: rateInput },
-    cost: { title, amount_cents, frequency, vat_basis, vat_rate_bps },
+    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : '', vat_rate: rateInput, vat_month, vat_invoice_date },
+    cost: { title, amount_cents, frequency, vat_basis, vat_rate_bps, ...(vat_month === undefined ? {} : { vat_month }), ...(vat_invoice_date === undefined ? {} : { vat_invoice_date }) },
   };
 }
 

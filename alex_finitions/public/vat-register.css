@@ -1,0 +1,10 @@
+/* Registre et contrôle TVA */
+.vat-page-section { margin-top: 1rem; }
+.vat-page-section .fixed-cost-actions { align-items: center; }
+.vat-page-section summary, .vat-page-section h2 { overflow-wrap: anywhere; }
+.vat-rows { list-style: none; margin: .4rem 0 0; padding: 0; }
+.vat-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; padding: .65rem 0; border-top: 1px solid rgba(103,121,99,.25); overflow-wrap: anywhere; }
+.vat-rows li small { display: block; opacity: .8; }
+.vat-check { display: flex; gap: .5rem; align-items: center; }
+.vat-check input { width: auto; min-height: auto; }
+.vat-home-desktop { margin: 0 0 .75rem; }

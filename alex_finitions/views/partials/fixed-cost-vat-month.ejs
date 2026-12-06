@@ -1,0 +1,7 @@
+<label>Mois d’échéance de référence (trimestriel ou annuel)
+  <select name="vat_month">
+    <option value="">Non renseigné</option>
+    <% const months = new Intl.DateTimeFormat('fr-BE',{month:'long',timeZone:'UTC'}); %>
+    <% for (let i=1;i<=12;i++) { %><option value="<%= i %>"<%= vatMonth === i ? ' selected' : '' %>><%= months.format(new Date(Date.UTC(2026,i-1,1))) %></option><% } %>
+  </select>
+</label>

@@ -34,5 +34,9 @@ test('migration TVA des frais fixes : aucun montant changé, choix conservé au 
   assert.equal(db.getFixedCost(1).vat_basis, 'tvac');
   assert.equal(db.getFixedCost(1).amount_cents, 3995);
   assert.equal(db.getFixedCost(1).vat_rate_bps, 2100);
+  db.saveFixedCost({ ...db.getFixedCost(1), vat_invoice_date: '2026-10-31' },1);
+  assert.equal(createFixedCostVatStore(sql).getFixedCost(1).vat_invoice_date, '2026-10-31');
+  db.saveFixedCost({ ...db.getFixedCost(1), vat_invoice_date: null },1);
+  assert.equal(db.getFixedCost(1).vat_invoice_date, undefined);
   assert.throws(() => db.saveFixedCost({ ...db.getFixedCost(1), vat_rate_bps: 10001 }, 1), /CHECK constraint/);
 });

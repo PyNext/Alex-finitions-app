@@ -41,6 +41,11 @@
           </label>
         </div>
         <%- include('partials/fixed-cost-vat-basis', { selectedBasis: '', rateValue: '', suggestedVatBasis: suggestion.category === 'Assurance' ? 'sans_tva' : '' }) %>
+        <label>Première date de facture à compter (facultatif)
+          <input type="date" name="vat_invoice_date" min="2000-01-01" max="2100-12-31">
+        </label>
+        <p class="hint">Vérifie la date sur la facture : le CSV indique la date du débit, pas celle de la facture.</p>
+        <%- include('partials/fixed-cost-vat-month', { vatMonth: ['trimestre','an'].includes(suggestion.frequency) && suggestion.latest ? Number(suggestion.latest.slice(5,7)) : null }) %>
         <p class="hint">Le montant est prérempli depuis le débit. Pour un montant HTVA ou TVAC, vérifie le montant et indique le taux inscrit sur la facture.</p>
         <div class="fixed-cost-actions">
           <button type="submit">Ajouter ce frais</button>
