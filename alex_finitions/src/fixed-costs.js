@@ -1,6 +1,6 @@
 'use strict';
 
-const { cleanText, divRound, parseDecimal } = require('./format');
+const { cleanText, divRound, formatFixed, parseDecimal } = require('./format');
 const periods = Object.freeze({ mois: 1, trimestre: 3, an: 12 });
 const vatBases = Object.freeze({
   non_precise: 'Non précisé',
@@ -32,24 +32,41 @@ function monthlyCost(costs) {
   return divRound(annual, 12);
 }
 
-function readFixedCost(body, existingVatBasis = 'non_precise') {
+function fixedCostVatCents({ vat_basis, vat_rate_bps, amount_cents }) {
+  if (vat_basis === 'sans_tva') return 0;
+  if (!Number.isInteger(vat_rate_bps) || vat_rate_bps <= 0 || !['htva', 'tvac'].includes(vat_basis)) return null;
+  return divRound(amount_cents * vat_rate_bps, vat_basis === 'tvac' ? 10000 + vat_rate_bps : 10000);
+}
+
+function readFixedCost(body, existing = {}, requireVat = false) {
   const title = typeof body.title === 'string' ? cleanText(body.title) : '';
   const amount = typeof body.amount === 'string' ? body.amount.slice(0, 60) : '';
   const amount_cents = parseDecimal(amount, 2);
   const frequency = typeof body.frequency === 'string' ? body.frequency : '';
-  const vat_basis = body.vat_basis === undefined ? existingVatBasis : body.vat_basis;
-  const validVatBasis = typeof vat_basis === 'string' && Object.hasOwn(vatBases, vat_basis);
+  const legacy = !requireVat && body.vat_basis === undefined && body.vat_rate === undefined;
+  const vat_basis = legacy ? (existing.vat_basis ?? 'non_precise') : body.vat_basis;
+  const validVatBasis = typeof vat_basis === 'string' && Object.hasOwn(vatBases, vat_basis)
+    && (legacy || vat_basis !== 'non_precise');
+  const rateInput = legacy && Number.isInteger(existing.vat_rate_bps)
+    ? formatFixed(existing.vat_rate_bps, 2, { trim: true })
+    : typeof body.vat_rate === 'string' ? body.vat_rate.trim().slice(0, 20) : '';
+  const rate = /^[0-9]{1,3}(?:[.,][0-9]{1,2})?$/.test(rateInput) ? parseDecimal(rateInput, 2) : null;
+  const taxed = vat_basis === 'htva' || vat_basis === 'tvac';
+  const vat_rate_bps = vat_basis === 'sans_tva' ? 0 : taxed ? rate : null;
   const errors = [];
   if (!title || title.length > 100) errors.push('Indique un libellé de 1 à 100 caractères.');
   if (!Number.isSafeInteger(amount_cents) || amount_cents <= 0 || amount_cents > 999999999)
     errors.push('Indique un montant supérieur à 0 € et inférieur à 10 000 000 €.');
   if (!Object.hasOwn(periods, frequency)) errors.push('Choisis une fréquence : mois, trimestre ou an.');
-  if (!validVatBasis) errors.push('Choisis HTVA, TVAC, Sans TVA ou Non précisé.');
+  if (!validVatBasis) errors.push('Choisis le type de montant : HTVA, TVAC ou Sans TVA.');
+  if (!legacy && taxed && (!Number.isInteger(rate) || rate <= 0 || rate > 10000)) {
+    errors.push('Indique le taux de TVA figurant sur la facture.');
+  }
   return {
     errors,
-    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : 'non_precise' },
-    cost: { title, amount_cents, frequency, vat_basis },
+    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : '', vat_rate: rateInput },
+    cost: { title, amount_cents, frequency, vat_basis, vat_rate_bps },
   };
 }
 
-module.exports = { monthlyCost, readFixedCost, suggestions, vatBases };
+module.exports = { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents };

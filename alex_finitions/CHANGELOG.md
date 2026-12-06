@@ -1,3 +1,7 @@
+## 1.8.20
+
+- Frais fixes : choix TVA requis et taux à saisir pour HTVA/TVAC. Les imports d’assurance proposent « Sans TVA », à confirmer. Montant de TVA indicatif par frais, sans report dans la déclaration ou la carte TVA estimée.
+
 ## 1.8.19
 
 - Frais fixes : choix HTVA, TVAC, Sans TVA ou Non précisé, à la saisie manuelle et à l’import CSV. Aucun montant ni calcul de TVA n’est modifié automatiquement.

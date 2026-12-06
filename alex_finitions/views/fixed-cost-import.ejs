@@ -40,8 +40,8 @@
             </select>
           </label>
         </div>
-        <%- include('partials/fixed-cost-vat-basis', { selectedBasis: 'non_precise' }) %>
-        <p class="hint">Le montant est prérempli depuis le débit. Si tu choisis HTVA, vérifie et corrige le montant d’après la facture.</p>
+        <%- include('partials/fixed-cost-vat-basis', { selectedBasis: '', rateValue: '', suggestedVatBasis: suggestion.category === 'Assurance' ? 'sans_tva' : '' }) %>
+        <p class="hint">Le montant est prérempli depuis le débit. Pour un montant HTVA ou TVAC, vérifie le montant et indique le taux inscrit sur la facture.</p>
         <div class="fixed-cost-actions">
           <button type="submit">Ajouter ce frais</button>
           <p class="hint" role="status" data-candidate-status></p>
@@ -52,6 +52,7 @@
     <% if (!result.suggestions.length) { %><p class="empty">Aucun frais récurrent repéré. Essaie un export sur une période plus longue ou ajoute le frais manuellement.</p><% } %>
     <% if (result.omitted) { %><p class="hint">100 suggestions affichées. Essaie une période plus courte pour voir les autres.</p><% } %>
   </section>
-  <script src="<%= base %>/fixed-cost-import.js?v=1.8.19" defer></script>
+  <script src="<%= base %>/fixed-cost-vat.js?v=1.8.20" defer></script>
+  <script src="<%= base %>/fixed-cost-import.js?v=1.8.20" defer></script>
 <% } %>
 <%- include('partials/foot') %>

@@ -12,7 +12,7 @@ const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = 
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter, estimateVat, readPurchaseVat } = require('./dashboard');
-const { monthlyCost, readFixedCost, suggestions, vatBases } = require('./fixed-costs');
+const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
@@ -572,7 +572,8 @@ app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();
   const added = new Set(costs.map(({ title }) => searchText(title)));
   render(req, res, 'fixed-costs-list', {
-    title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]) })),
+    title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]), vatCents: fixedCostVatCents(cost),
+      vatRate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' })),
     total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
   });
 });
@@ -639,7 +640,7 @@ app.post('/frais-fixes/import', (req, res) => {
 
 app.post('/frais-fixes/import/ajouter', (req, res) => {
   const wantsJson = req.get('accept') === 'application/json';
-  const { fields, cost, errors } = readFixedCost(req.body);
+  const { fields, cost, errors } = readFixedCost(req.body, {}, true);
   if (!errors.length && fixedCostStore.listFixedCosts().some(({ title }) => fixedCostImportKey(title) === fixedCostImportKey(cost.title))) {
     errors.push('Il existe déjà un frais portant ce nom. Modifie le frais existant ou distingue les deux contrats.');
   }
@@ -656,14 +657,15 @@ app.get('/frais-fixes/:id', (req, res) => {
   const id = fixedCostId(req);
   const cost = id && fixedCostStore.getFixedCost(id);
   if (!cost) return fixedCostMissing(res);
-  renderFixedCost(req, res, id, { ...cost, amount: formatFixed(cost.amount_cents, 2) });
+  renderFixedCost(req, res, id, { ...cost, amount: formatFixed(cost.amount_cents, 2),
+    vat_rate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' });
 });
 
 app.post('/frais-fixes/:id', (req, res) => {
   const id = fixedCostId(req);
   const current = id && fixedCostStore.getFixedCost(id);
   if (!current) return fixedCostMissing(res);
-  const { fields, cost, errors } = readFixedCost(req.body, current.vat_basis);
+  const { fields, cost, errors } = readFixedCost(req.body, current);
   if (errors.length) return renderFixedCost(req, res, id, fields, errors);
   if (!fixedCostStore.saveFixedCost(cost, id)) return fixedCostMissing(res);
   return redirect(req, res, '/frais-fixes');

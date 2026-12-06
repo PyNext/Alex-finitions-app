@@ -1,7 +1,16 @@
-<label>Type de montant
-  <select name="vat_basis">
-    <% for (const [value, label] of Object.entries(fixedCostVatBases)) { %>
-      <option value="<%= value %>"<% if ((selectedBasis || 'non_precise') === value) { %> selected<% } %>><%= label %></option>
-    <% } %>
-  </select>
-</label>
+<div class="fixed-cost-inputs" data-fixed-vat>
+  <label>Type de montant
+    <select name="vat_basis" required>
+      <option value=""<% if (!selectedBasis || selectedBasis === 'non_precise') { %> selected<% } %>>À préciser</option>
+      <% for (const [value, label] of Object.entries(fixedCostVatBases)) { %>
+        <% if (value !== 'non_precise') { %>
+          <option value="<%= value %>"<% if (selectedBasis === value) { %> selected<% } %>><%= label %><%= value === suggestedVatBasis ? ' (suggéré)' : '' %></option>
+        <% } %>
+      <% } %>
+    </select>
+  </label>
+  <label data-fixed-vat-rate>Taux TVA (%)
+    <input name="vat_rate" inputmode="decimal" value="<%= rateValue || '' %>" maxlength="6" placeholder="Sur la facture">
+  </label>
+</div>
+<% if (suggestedVatBasis === 'sans_tva') { %><p class="hint">Assurance repérée : « Sans TVA » est proposé. Confirme d’après le document.</p><% } %>

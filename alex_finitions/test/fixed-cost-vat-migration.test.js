@@ -22,10 +22,10 @@ test('migration TVA des frais fixes : aucun montant changé, choix conservé au 
   INSERT INTO fixed_costs VALUES (1, 'Abonnement démo', 3995, 'mois');`);
   let db = createFixedCostVatStore(sql);
   assert.deepEqual(db.getFixedCost(1), {
-    id: 1, title: 'Abonnement démo', amount_cents: 3995, frequency: 'mois', vat_basis: 'non_precise',
+    id: 1, title: 'Abonnement démo', amount_cents: 3995, frequency: 'mois', vat_basis: 'non_precise', vat_rate_bps: null,
   });
   assert.throws(() => db.saveFixedCost({ ...db.getFixedCost(1), vat_basis: 'taux_inventé' }, 1), /CHECK constraint/);
-  db.saveFixedCost({ ...db.getFixedCost(1), vat_basis: 'tvac' }, 1);
+  db.saveFixedCost({ ...db.getFixedCost(1), vat_basis: 'tvac', vat_rate_bps: 2100 }, 1);
   sql.close();
   sql = new DatabaseSync(location);
   db = createFixedCostVatStore(sql);
@@ -33,4 +33,6 @@ test('migration TVA des frais fixes : aucun montant changé, choix conservé au 
   db.saveFixedCost({ title: 'Abonnement démo', amount_cents: 3995, frequency: 'mois' }, 1);
   assert.equal(db.getFixedCost(1).vat_basis, 'tvac');
   assert.equal(db.getFixedCost(1).amount_cents, 3995);
+  assert.equal(db.getFixedCost(1).vat_rate_bps, 2100);
+  assert.throws(() => db.saveFixedCost({ ...db.getFixedCost(1), vat_rate_bps: 10001 }, 1), /CHECK constraint/);
 });

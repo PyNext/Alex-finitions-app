@@ -20,7 +20,7 @@
       </select>
     </label>
   </div>
-  <%- include('partials/fixed-cost-vat-basis', { selectedBasis: fields.vat_basis }) %>
+  <%- include('partials/fixed-cost-vat-basis', { selectedBasis: fields.vat_basis, rateValue: fields.vat_rate, suggestedVatBasis: '' }) %>
   <div class="fixed-cost-actions">
     <button type="submit">Enregistrer</button>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Annuler</a>
@@ -35,4 +35,5 @@
     </form>
   </details>
 <% } %>
+<script src="<%= base %>/fixed-cost-vat.js?v=1.8.20" defer></script>
 <%- include('partials/foot') %>

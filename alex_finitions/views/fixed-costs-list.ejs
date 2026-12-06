@@ -17,6 +17,11 @@
       <strong><%= cost.title %></strong>
       <p class="record-meta">
         <span><%= formatMoney(cost.amount_cents) %> / <%= cost.frequency %> · <%= cost.vat_basis === 'non_precise' ? 'TVA non précisée' : fixedCostVatBases[cost.vat_basis] %></span>
+        <% if (cost.vatRate) { %>
+          <span><%= cost.vatRate %> % · TVA <%= formatMoney(cost.vatCents) %></span>
+        <% } else if (['htva', 'tvac'].includes(cost.vat_basis)) { %>
+          <span>Taux à préciser</span>
+        <% } %>
         <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>
       </p>
     </a>
