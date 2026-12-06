@@ -4,7 +4,7 @@ const { Worker } = require('node:worker_threads');
 const path = require('node:path');
 const { formatFixed, isValidISODate, todayISO, addDays } = require('./format');
 const { vatQuarter, readPurchaseVat } = require('./dashboard');
-const { selectPeriod, previousQuarter, computeVat, readPurchase, checkBank, vatStore } = require('./vat-register');
+const { selectPeriod, previousQuarter, computeVat, readPurchase, checkBank, bankSuggestions, vatStore } = require('./vat-register');
 const { readReceiptPhoto, readRegisteredReceipt } = require('./receipt-ocr');
 const { suggestChantiers } = require('./purchase-chantier-match');
 const { photoType } = require('./receipt-photos');
@@ -26,7 +26,7 @@ const pdfText = (buffer) => new Promise(resolve => {
 
 const buckets = {a_classer:'À classer',chantier:'Chantier',frais_fixe:'Frais fixe',stock:'Achat de stock',autre:'Autre'};
 const cleanReference = (text) => typeof text === 'string' ? text.trim().slice(0,200) : '';
-function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTotal}) {
+function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTotal,bankRows=()=>[]}) {
   const store = vatStore(file);
   const periodFor = (from) => selectPeriod(todayISO(),from);
   const link = (p) => '/tva-estimee?periode=' + p.from;
@@ -41,10 +41,13 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     return render(req,res.status(options.status||200),'vat-estimate',{
       title:'TVA estimée',vat,purchases,sales,closed:period.from<current.from,completed:store.completed(period.from),
       previous:previousQuarter(period),current:current.from, amount:options.amount??decimal(vat.legacy),
-      chantier:store.chantier(period), bankRows:options.bankRows??null,saved:options.saved??false,errors:options.errors??[],
+      chantier:store.chantier(period),
+      bankRows:options.bankRows??(options.showBank ? bankSuggestions(bankRows(period.from,period.today),
+        store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from)) : null),
+      saved:options.saved??false,errors:options.errors??[],
     });
   }
-  app.get('/tva-estimee',(req,res)=>display(req,res,periodFor(req.query.periode),{saved:req.query.ok==='1'}));
+  app.get('/tva-estimee',(req,res)=>display(req,res,periodFor(req.query.periode),{saved:req.query.ok==='1',showBank:req.query.banque==='1'}));
   app.post('/tva-estimee',(req,res)=>{
     const period=periodFor();
     if(req.body?.period!==period.from) return display(req,res,period,{status:409,errors:['La période a changé. Vérifie le trimestre.']});

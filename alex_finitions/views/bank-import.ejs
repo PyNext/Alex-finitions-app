@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Banque</h1></div>
+<%- include('partials/alerts') %>
+<% if (message) { %><p class="notice cash-notice" role="status"><%= message %>.</p><% } %>
+<section class="card stack">
+  <h2>Importer un CSV Belfius</h2>
+  <% if (bank.count) { %><p class="hint"><%= bank.count %> mouvement<%= bank.count===1?'':'s' %> importé<%= bank.count===1?'':'s' %> · du <%= formatDate(bank.first) %> au <%= formatDate(bank.last) %>.</p><% } %>
+  <form method="post" class="stack" enctype="multipart/form-data" action="<%= base %>/banque/import">
+    <label>Historique Belfius (CSV)
+      <input type="file" name="statements" accept=".csv,text/csv" multiple required>
+    </label>
+    <p class="hint">Importe jusqu’à cinq fichiers d’un seul compte à la fois. Les mouvements sont rangés à leur date bancaire et les doublons sont ignorés.</p>
+    <div><button type="submit">Importer le CSV</button></div>
+  </form>
+  <p class="hint">Batibot conserve localement les dates, montants et libellés nécessaires, pas le CSV ni l’IBAN en clair. Importer ne modifie ni tes factures ni ta TVA.</p>
+</section>
+<section class="card stack vat-page-section">
+  <h2>Utiliser les mouvements</h2>
+  <p class="hint">Plus besoin de recharger le fichier dans chaque rubrique.</p>
+  <div class="fixed-cost-actions">
+    <a class="btn secondary" href="<%= base %>/solde">Solde</a>
+    <a class="btn secondary" href="<%= base %>/frais-fixes/import">Frais fixes</a>
+    <a class="btn secondary" href="<%= base %>/tva-estimee?banque=1#controle">Contrôle TVA</a>
+  </div>
+</section>
+<%- include('partials/foot') %>

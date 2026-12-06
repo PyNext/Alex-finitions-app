@@ -1,17 +1,14 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1><%= title %></h1></div>
 <%- include('partials/alerts') %>
-<form method="post" enctype="multipart/form-data" action="<%= base %>/frais-fixes/import" class="card stack">
-  <p class="hint">Utilise l’export CSV des transactions Belfius, pas les PDF ou les photos. Le CSV donne le montant débité, sans détail TVA. Tu peux sélectionner jusqu’à 5 CSV, même si leurs périodes se chevauchent.</p>
-  <label>Extraits CSV
-    <input type="file" name="statements" accept=".csv,text/csv" multiple required>
-  </label>
+<section class="card stack">
+  <p class="hint">Les propositions ci-dessous utilisent les mouvements déjà importés dans Batibot. Pas besoin de recharger le même CSV ici.</p>
   <div class="fixed-cost-actions">
-    <button type="submit">Analyser les extraits</button>
+    <a class="btn" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Voir les frais fixes</a>
   </div>
-  <p class="hint">Analyse sur le serveur Batibot. Les fichiers et les opérations ne sont pas conservés ; seuls les ajouts et changements que tu confirmes sont enregistrés.</p>
-</form>
+  <% if(!result) { %><p class="hint">Pas encore de mouvements importés.</p><% } %>
+</section>
 <% if (result) { %>
   <section class="stack" aria-labelledby="fixed-cost-update-results">
     <h2 id="fixed-cost-update-results">Mettre à jour les frais existants</h2>

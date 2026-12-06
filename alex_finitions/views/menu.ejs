@@ -13,7 +13,7 @@
   <nav aria-label="Menu Batibot" id="mobile-menu-groups">
     <% for (const [section, items] of [
       ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers']]],
-      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent']]],
+      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent']]],
       ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
       ['Compte', [['Profil et réglages', '/reglages', 'compte']]],
     ]) { %>
@@ -35,6 +35,7 @@
   <nav class="menu-list" aria-label="Menu">
     <a href="<%= base %>/chantiers">Chantiers</a>
     <a href="<%= base %>/factures">Factures</a>
+    <a href="<%= base %>/banque">Banque</a>
     <a href="<%= base %>/articles">Articles</a>
     <a href="<%= base %>/reglages">Réglages</a>
   </nav>

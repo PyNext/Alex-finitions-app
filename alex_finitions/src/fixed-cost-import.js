@@ -78,8 +78,9 @@ function parseBelfius(buffer) {
     // Preserve two identical payments in one export while removing their overlap in another.
     const fingerprint = JSON.stringify([iban, day, cents, currencyCode, readBankDate(row[booking]) || '',
       row[peer]?.replace(/\s/g, '').toUpperCase() || '', normalize(row[name]), normalize(row[label]), normalize(row[message])]);
-    if (/^\d+$/.test(row[statement]) && /^\d+$/.test(row[transaction])) {
-      const sequence = [iban, day.slice(0, 4), Number(row[statement]), Number(row[transaction])].join('|');
+    let sequence = null;
+    if (/^\d{1,15}$/.test(row[statement]) && /^\d{1,15}$/.test(row[transaction])) {
+      sequence = [iban, day.slice(0, 4), Number(row[statement]), Number(row[transaction])].join('|');
       if (seenReferences.has(sequence)) {
         if (seenReferences.get(sequence) !== fingerprint) throw new Error('Une référence bancaire désigne deux opérations différentes.');
         return [];
@@ -89,7 +90,7 @@ function parseBelfius(buffer) {
     const position = (occurrences.get(fingerprint) || 0) + 1;
     occurrences.set(fingerprint, position);
     const payee = cleanText(row[name]).slice(0, 75);
-    return [{ account: iban, day, cents, key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
+    return [{ account: iban, day, cents, sequence, key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
   });
 }
 
@@ -114,7 +115,6 @@ function cadence(items) {
 function suggestFixedCosts(buffers, existing = [], today = todayISO()) {
   const transactions = new Map();
   let duplicates = 0;
-  let rejectedCurrency = 0;
   const accounts = new Set();
   for (const buffer of buffers) {
     for (const row of parseBelfius(buffer)) {
@@ -125,9 +125,14 @@ function suggestFixedCosts(buffers, existing = [], today = todayISO()) {
       } else transactions.set(row.key, row);
     }
   }
-  const review = reviewExisting(transactions.values(), existing.filter(cost=>Number.isSafeInteger(cost.id)), cadence, today);
+  return suggestFromTransactions([...transactions.values()],existing,today,{duplicates});
+}
+
+function suggestFromTransactions(transactions,existing=[],today=todayISO(),{duplicates=0}={}) {
+  let rejectedCurrency=0;
+  const review = reviewExisting(transactions, existing.filter(cost=>Number.isSafeInteger(cost.id)), cadence, today);
   const groups = new Map();
-  for (const row of transactions.values()) {
+  for (const row of transactions) {
     if (row.currency !== 'EUR') { rejectedCurrency++; continue; }
     if (row.cents >= 0 || !Number.isSafeInteger(row.cents) || -row.cents > 999999999) continue;
     const category = categories.find(([, pat]) => pat.test(normalize(row.payee) + ' ' + row.label))?.[0] || '';
@@ -163,11 +168,11 @@ function suggestFixedCosts(buffers, existing = [], today = todayISO()) {
       });
     }
   }
-  const days = [...transactions.values()].map((item) => item.day).sort();
+  const days = transactions.map((item) => item.day).sort();
   suggestions.sort((a, b) => Number(a.already) - Number(b.already) || Number(Boolean(b.frequency)) - Number(Boolean(a.frequency))
     || Number(Boolean(b.category)) - Number(Boolean(a.category)) || a.title.localeCompare(b.title, 'fr'));
   return { suggestions: suggestions.slice(0, 100), omitted: Math.max(0, suggestions.length - 100),
-    count: transactions.size, duplicates, rejectedCurrency, from: days[0], to: days.at(-1), updates: review.updates, ambiguous: review.unresolved };
+    count: transactions.length, duplicates, rejectedCurrency, from: days[0], to: days.at(-1), updates: review.updates, ambiguous: review.unresolved };
 }
 
-module.exports = { parseBelfius, suggestFixedCosts, fixedCostImportKey: normalize };
+module.exports = { parseBelfius, suggestFixedCosts, suggestFromTransactions, fixedCostImportKey: normalize };

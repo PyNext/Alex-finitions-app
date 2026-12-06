@@ -1,0 +1,76 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1><%= title %></h1></div>
+<%- include('partials/alerts') %>
+<% if (message) { %><p class="notice cash-notice" role="status"><%= message %>.</p><% } %>
+<section class="card stack cashflow-card" aria-label="Mouvements de la période">
+  <nav class="fixed-cost-actions cashflow-period-tabs" aria-label="Vue du solde">
+    <% for (const link of links) { %><a class="btn<%= link.view===data.period.view?'':' secondary' %>" href="<%= base %><%= link.url %>"<% if(link.view===data.period.view){ %> aria-current="page"<% } %>><%= link.label %></a><% } %>
+  </nav>
+  <nav class="fixed-cost-actions" aria-label="Période">
+    <% if(previous) { %><a class="btn secondary" href="<%= base %><%= previous %>">‹ Précédent</a><% } %>
+    <% if(next) { %><a class="btn secondary" href="<%= base %><%= next %>">Suivant ›</a><% } %>
+    <% if(currentHref) { %><a href="<%= base %><%= currentHref %>">Période en cours</a><% } %>
+  </nav>
+  <div>
+    <p class="kicker"><%= data.period.label %> · <%= formatDate(data.period.from) %> au <%= formatDate(data.period.to) %></p>
+    <% if(data.mixed) { %><h2>Plusieurs comptes importés</h2><p class="hint">Les mouvements proviennent de comptes différents selon les trimestres. Aucun total annuel n’est affiché. Consulte les trimestres séparément.</p>
+    <% } else if(data.count) { %>
+      <h2 class="cashflow-net <%= data.net < 0?'cashflow-negative':'' %>"><%= data.net>0?'+':'' %><%= formatMoney(data.net) %></h2>
+      <p class="hint">Différence entre entrées et sorties importées · <%= data.count %> mouvement(s) du <%= formatDate(data.from) %> au <%= formatDate(data.to) %>.</p>
+    <% } else { %><h2>Aucun CSV importé</h2><% } %>
+  </div>
+  <dl class="vat-estimate-detail">
+    <div><dt>Entrées d’argent</dt><dd><%= data.count&&!data.mixed?formatMoney(data.entries):'—' %></dd></div>
+    <div><dt>Sorties d’argent</dt><dd><%= data.count&&!data.mixed?formatMoney(data.exits):'—' %></dd></div>
+  </dl>
+  <p class="hint">Les calculs portent sur les mouvements importés en euros d’un compte Belfius. Si le CSV ne couvre qu’une partie de la période, le résultat est partiel. Ce n’est ni le bénéfice ni le solde de ton compte.</p>
+</section>
+<section class="card stack vat-page-section" id="import">
+  <h2>Mouvements Belfius</h2>
+  <div class="fixed-cost-actions">
+    <a class="btn" href="<%= base %>/solde?vue=<%= data.period.view %>&amp;periode=<%= data.period.from %>&amp;maj=1">Mettre à jour</a>
+    <a class="btn secondary" href="<%= base %>/banque">Importer un CSV dans Banque</a>
+  </div>
+  <p class="hint">Mettre à jour reprend les mouvements déjà importés dans Banque, sans recharger un fichier.</p>
+</section>
+<% if(data.count) { %>
+<section class="card stack vat-page-section">
+  <% if(!data.mixed) { %>
+  <h2>Détail par mois</h2>
+  <ul class="vat-rows cashflow-months">
+    <% for(const month of data.months) { %>
+      <li><div><strong><%= month.label %></strong><small><%= month.count ? month.count+' mouvement(s)' : 'Aucun mouvement importé' %></small></div>
+        <% if(month.count) { %><small>Entrées <%= formatMoney(month.entries) %><br>Sorties <%= formatMoney(month.exits) %></small><strong class="<%= month.net<0?'cashflow-negative':'' %>"><%= month.net>0?'+':'' %><%= formatMoney(month.net) %></strong><% } %>
+      </li>
+    <% } %>
+  </ul>
+  <details><summary>Voir les mouvements<%= data.count>data.movements.length?' les plus récents':'' %></summary>
+    <ul class="vat-rows"><% for(const row of data.movements) { %><li><span><%= formatDate(row.day) %> · <%= row.cents>0?'Entrée':'Sortie' %></span><strong><%= row.cents>0?'+':'' %><%= formatMoney(row.cents) %></strong></li><% } %></ul>
+  </details>
+  <% } %>
+  <details><summary>Effacer les mouvements de cette période</summary>
+    <form method="post" class="stack" action="<%= base %>/solde/effacer">
+      <input type="hidden" name="period" value="<%= data.period.from %>">
+    <input type="hidden" name="view" value="<%= data.period.view %>">
+      <label class="vat-check"><input type="checkbox" name="confirm" value="1" required> Retirer les mouvements bancaires de cette période du solde et des comparaisons. Les factures et les frais déjà enregistrés restent en place.</label>
+      <div><button class="danger" type="submit">Effacer les mouvements</button></div>
+    </form>
+  </details>
+</section>
+<% } %>
+<% if(estimate) { %><details class="card vat-page-section" id="estimation">
+  <summary>Estimation mensuelle Batibot (hors CSV)</summary>
+  <% if (!estimate.hasFixed) { %><p><a href="<%= base %>/frais-fixes">Ajoute tes frais fixes pour obtenir une estimation.</a></p><% } else { %>
+  <p><strong><%= formatMoney(estimate.cents) %></strong></p><% } %>
+  <dl class="vat-estimate-detail">
+    <div><dt>Ventes encaissées HTVA</dt><dd><%= formatMoney(estimate.income) %></dd></div>
+    <div><dt>Achats de chantier saisis HTVA, hors stock</dt><dd>− <%= formatMoney(estimate.purchases) %></dd></div>
+    <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(estimate.fixed) %></dd></div>
+  </dl>
+  <p class="hint">Calcul indicatif sur les données saisies dans Batibot, distinct des mouvements bancaires importés.</p>
+</details><% } %>
+<div class="fixed-cost-actions vat-page-section">
+  <a class="btn secondary" href="<%= base %>/">Accueil</a>
+  <a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= vatPeriod %>">TVA du trimestre</a>
+</div>
+<%- include('partials/foot') %>

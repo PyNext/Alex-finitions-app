@@ -926,9 +926,10 @@ test('solde estimé : achats HTVA du mois sans stock, et frais fixes ramenés au
   const receipts = db.listInvoices().filter((i) => i.status === 'payee' && i.paid_on >= firstDay && i.paid_on <= current)
     .reduce((sum, i) => sum + summarize(db.getInvoiceLines(i.id)).htva, 0);
   for (const { id } of db.listFixedCosts()) db.deleteFixedCost(id);
-  const card = (html) => html.match(/<details class="mobile-money-coverage">[\s\S]*?<\/details>/)[0];
+  const card = (html) => html.match(/<a class="mobile-money-coverage"[^>]*>[\s\S]*?<\/a>/)[0];
   let page = await request('GET', '/');
-  assert.match(card(page.text), /Ajoute tes frais fixes/);
+  assert.match(card(page.text), /Importer un CSV/);
+  assert.match((await request('GET','/solde')).text,/Ajoute tes frais fixes/);
   const common = { description: 'Achat', quantity: 3000, supplier: 'Test', invoice: 'INV', reference: '', payment: '', source: '' };
   db.chantiers().saveExpense(chantier, null, { ...common, day: current, net: 12000, kind: 'facture' });
   db.chantiers().saveExpense(chantier, null, { ...common, day: addDays(firstDay, -1), net: 80000, kind: 'facture' });
@@ -939,9 +940,10 @@ test('solde estimé : achats HTVA du mois sans stock, et frais fixes ramenés au
   const summary = card(page.text);
   assert.match(summary, /coverage-value coverage-negative/);
   assert.ok(summary.includes(formatMoney(receipts - 12000 - 60000)));
-  assert.ok(summary.includes(formatMoney(12000)));
-  assert.ok(!summary.includes(formatMoney(45000)));
-  assert.ok(!summary.includes(formatMoney(80000)));
+  const detail = (await request('GET','/solde')).text;
+  assert.ok(detail.includes(formatMoney(12000)));
+  assert.ok(!detail.includes(formatMoney(45000)));
+  assert.ok(!detail.includes(formatMoney(80000)));
 });
 
 test('accueil compact : un seul bloc Argent et un seul lien À encaisser sur mobile', async () => {
@@ -950,7 +952,8 @@ test('accueil compact : un seul bloc Argent et un seul lien À encaisser sur mob
   assert.equal((mobile.match(/statut=validee/g) || []).length, 1);
   assert.equal((mobile.match(/À encaisser/g) || []).length, 1);
   assert.match(mobile, /id="mobile-money-title">Argent/);
-  assert.match(mobile, /<details class="mobile-money-coverage">/);
+  assert.equal((mobile.match(/href="\/solde"/g) || []).length, 1);
+  assert.match(mobile, /<a class="mobile-money-coverage" href="\/solde">/);
   assert.match(mobile, /mobile-home-costs[\s\S]*?href="\/frais-fixes"[\s\S]*?href="\/tva-estimee"[\s\S]*?Estimation incomplète/);
   assert.match(page.text, /today-cards[\s\S]*?À encaisser/);
 });

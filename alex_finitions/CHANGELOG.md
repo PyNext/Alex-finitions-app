@@ -1,3 +1,9 @@
+## 1.8.24
+
+- La carte Solde existante ouvre les vues Mois, Trimestre et Année : entrées, sorties et différence depuis l’historique Belfius.
+- Réimport sans doublons, détail par mois et historique des trimestres indépendants de la TVA.
+- Menu → Banque : un seul import. Les boutons Mettre à jour réutilisent les mouvements dans Solde, Frais fixes et TVA. Dates, montants, empreintes et libellés utiles conservés localement, sans CSV brut ni IBAN en clair.
+
 ## 1.8.23
 
 - L’import Belfius rapproche aussi les frais existants et propose séparément une date bancaire, un montant ou une fréquence à confirmer.

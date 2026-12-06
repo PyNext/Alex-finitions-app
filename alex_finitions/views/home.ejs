@@ -32,26 +32,14 @@
   </section>
   <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
     <h2 id="mobile-money-title">Argent</h2>
-    <% const coverage = finance.coverage; const months = finance.receipts; %>
-    <details class="mobile-money-coverage">
-      <summary>
-        <span><strong>Solde estimé du mois</strong><small><%= !finance.fixedCount ? 'Frais fixes non renseignés' : coverage.cents < 0 ? 'À couvrir' : coverage.cents > 0 ? 'Après les frais enregistrés' : 'À l’équilibre' %></small></span>
-        <% if (finance.fixedCount) { %>
-          <strong class="coverage-value<%= coverage.cents < 0 ? ' coverage-negative' : '' %>"><%= coverage.cents > 0 ? '+' : '' %><%= formatMoney(coverage.cents) %></strong>
-        <% } %>
-        <span class="mobile-home-chevron" aria-hidden="true">›</span>
-      </summary>
-      <div class="mobile-money-detail">
-        <% if (!finance.fixedCount) { %><p><a href="<%= base %>/frais-fixes">Ajoute tes frais fixes pour obtenir une estimation.</a></p><% } %>
-        <dl>
-          <div><dt>Ventes encaissées HTVA</dt><dd><%= formatMoney(coverage.income) %></dd></div>
-          <div><dt>Achats de chantier saisis HTVA</dt><dd>− <%= formatMoney(coverage.purchases) %></dd></div>
-          <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(finance.fixedMonthly) %></dd></div>
-        </dl>
-        <% if (!coverage.purchaseCount) { %><p>Aucun achat de chantier saisi ce mois-ci.</p><% } %>
-        <p>Achats saisis par date de dépense, hors stock. Frais fixes aux montants saisis, sans conversion entre HTVA et TVAC. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
-      </div>
-    </details>
+    <% const coverage = finance.coverage; const months = finance.receipts; const cash = finance.cashflow;
+       const fallback = !cash.count && cash.period.view === 'mois';
+       const value = cash.mixed ? null : cash.count ? cash.net : fallback && coverage.hasFixed ? coverage.cents : null; %>
+    <a class="mobile-money-coverage" href="<%= base %>/solde">
+      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label + ' · selon les CSV' : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small></span>
+      <% if(value !== null) { %><strong class="coverage-value<%= value < 0 ? ' coverage-negative' : '' %>"><%= value > 0 ? '+' : '' %><%= formatMoney(value) %></strong><% } %>
+      <span class="mobile-home-chevron" aria-hidden="true">›</span>
+    </a>
     <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">
       <span>À encaisser</span><strong><%= formatMoney(finance.unpaidTotal) %></strong><span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
@@ -117,6 +105,7 @@
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
 <div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee">TVA estimée · <%= finance.vat.period.label %></a>
+<a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
 <div class="today-cards">

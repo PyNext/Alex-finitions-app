@@ -77,8 +77,12 @@ function checkBank(buffers, period, purchases, reviews) {
     if (accounts.size > 1) throw new Error('Choisis des CSV d’un seul compte à la fois.');
     if (row.day >= period.from && row.day <= period.today && row.cents < 0 && row.currency === 'EUR') rows.set(row.key, row);
   }
-  const out = [...rows.values()].map(({ key, payee, label, day, cents }) => {
-    const hash = createHash('sha256').update(key).digest('hex');
+  return bankSuggestions([...rows.values()],purchases,reviews);
+}
+
+function bankSuggestions(rows,purchases,reviews) {
+  const out = rows.filter(row=>row.cents<0&&row.currency==='EUR').map(({key,reviewKey,payee,label,day,cents}) => {
+    const hash = reviewKey || createHash('sha256').update(key).digest('hex');
     const words = normalize(payee);
     const candidates = purchases.filter(p => p.gross === -cents && p.day <= day && words
       && (words === normalize(p.supplier) || (' '+words+' ').includes(' '+normalize(p.supplier)+' ')
@@ -161,4 +165,4 @@ function vatStore(file) {
   };
 }
 
-module.exports = { selectPeriod, previousQuarter, computeVat, readPurchase, checkBank, vatStore };
+module.exports = { selectPeriod, previousQuarter, computeVat, readPurchase, checkBank, bankSuggestions, vatStore };

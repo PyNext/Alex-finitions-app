@@ -13,9 +13,10 @@ const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter } = require('./dashboard');
 const { installVatRoutes } = require('./vat-routes');
+const { installCashflowRoutes } = require('./cashflow');
 const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
-const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
+const { suggestFixedCosts, suggestFromTransactions, fixedCostImportKey } = require('./fixed-cost-import');
 const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection } = require('./fixed-cost-review');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
@@ -300,6 +301,7 @@ function navFor(req) {
   if (req.path.startsWith('/clients')) return 'clients';
   if (req.path.startsWith('/articles')) return 'articles';
   if (req.path.startsWith('/reglages')) return 'reglages';
+  if (req.path.startsWith('/banque')) return 'banque';
   if (req.path === '/menu') return 'menu';
   return '';
 }
@@ -325,7 +327,9 @@ function mobileBack(view, data) {
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return '/chantiers';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
-    case 'vat-estimate': return '/';
+    case 'vat-estimate':
+    case 'cashflow': return '/';
+    case 'bank-import': return '/menu';
     case 'vat-inbox': return '/';
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
@@ -505,6 +509,14 @@ function invoiceIsLate(invoice, today) {
   return invoice.status === 'validee' && Boolean(invoice.due_date) && invoice.due_date < today;
 }
 
+function monthlyCoverage(today, income, costs, fixed = monthlyCost(costs)) {
+  const from = today.slice(0,7) + '-01';
+  const purchases = db.chantiers().bookedPurchaseTotal(from,today);
+  const addedPurchases = vatRegister.projectBookedTotal(from,today);
+  return {cents:income-purchases.cents-addedPurchases.cents-fixed,income,
+    purchases:purchases.cents+addedPurchases.cents,fixed,hasFixed:costs.length>0};
+}
+
 app.get('/', (req, res) => {
   const today = todayISO();
   const quotes = db.listQuotes(null).map((quote) => ({
@@ -523,12 +535,7 @@ app.get('/', (req, res) => {
   const period = vatQuarter(today);
   const vat = vatRegister.overview(period, invoices, invoiceTotal, fixedCosts);
   const receipts = monthlyReceipts(invoices, today, invoiceTotal);
-  const currentReceipt = receipts.at(-1);
-  const from = today.slice(0, 7) + '-01';
-  const purchases = db.chantiers().bookedPurchaseTotal(from, today);
-  const addedPurchases = vatRegister.projectBookedTotal(from, today);
-  purchases.cents += addedPurchases.cents;
-  purchases.count += addedPurchases.count;
+  const coverage = monthlyCoverage(today,receipts.at(-1).htva,fixedCosts,fixedMonthly);
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
@@ -546,12 +553,10 @@ app.get('/', (req, res) => {
       fixedCount: fixedCosts.length,
       receipts,
       vat,
+      cashflow: cashflow.home(req,today),
       vatReminder: vatRegister.reminder(today),
       pendingPurchases: vatRegister.pendingCount(),
-      coverage: {
-        cents: currentReceipt.htva - purchases.cents - fixedMonthly,
-        income: currentReceipt.htva, purchases: purchases.cents, purchaseCount: purchases.count,
-      },
+      coverage,
       unpaidTotal: unpaid.reduce((sum, invoice) => sum + invoiceTotal(invoice.id).tvac, 0),
     },
   });
@@ -560,6 +565,14 @@ app.get('/', (req, res) => {
 const vatRegister = installVatRoutes(app,{
   file: path.join(dataDir, 'app.db'), db, fixedCostStore, render, redirect,
   invoiceTotal: (id) => summarize(db.getInvoiceLines(id)),
+  bankRows: (from,to)=>cashflow.bankRows(from,to),
+});
+
+const cashflow = installCashflowRoutes(app,{
+  file:path.join(dataDir,'app.db'),render,redirect,monthlyEstimate(today) {
+    const receipts=monthlyReceipts(db.listInvoices(),today,id=>summarize(db.getInvoiceLines(id)));
+    return monthlyCoverage(today,receipts.at(-1).htva,fixedCostStore.listFixedCosts());
+  },
 });
 
 app.get('/frais-fixes', (req, res) => {
@@ -616,7 +629,13 @@ function renderBankImport(req, res, result = null, errors = [], status = errors.
   });
 }
 
-app.get('/frais-fixes/import', (req, res) => renderBankImport(req, res));
+app.get('/frais-fixes/import', (req,res)=>{
+  const today=todayISO(), start=(Number(today.slice(0,4))-3)+'-01-01';
+  const imported=cashflow.bankRows(start,today);
+  // When the company changes bank account, use only its most recent account for recurring-cost matching.
+  const source=imported.length?imported.filter(row=>row.account===imported[0].account):[];
+  return renderBankImport(req,res,source.length?suggestFromTransactions(source,fixedCostStore.listFixedCosts(),today):null);
+});
 
 app.post('/frais-fixes/import', (req, res) => {
   importBankCsv(req, res, (error) => {

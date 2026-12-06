@@ -8,3 +8,17 @@
 .vat-check { display: flex; gap: .5rem; align-items: center; }
 .vat-check input { width: auto; min-height: auto; }
 .vat-home-desktop { margin: 0 0 .75rem; }
+
+.cashflow-net { margin: 0; font-size: clamp(1.7rem, 5vw, 2.8rem); font-variant-numeric: tabular-nums; }
+.cashflow-negative { color: #a23832 !important; }
+.cashflow-months li { font-variant-numeric: tabular-nums; }
+.cash-notice { margin-bottom: .85rem; }
+
+.cashflow-period-tabs .btn[aria-current="page"] { font-weight: 750; }
+@media (max-width: 999px) {
+  a.mobile-money-coverage { display: flex; align-items: center; gap: 7px; min-height: 44px; color: var(--ink); text-decoration: none; }
+  a.mobile-money-coverage > :first-child { font-size: .8rem; }
+  a.mobile-money-coverage > .coverage-value { margin-left: auto; }
+  a.mobile-money-coverage > .mobile-home-chevron:last-child { margin-left: auto; }
+  a.mobile-money-coverage > .coverage-value + .mobile-home-chevron:last-child { margin-left: 0; }
+}

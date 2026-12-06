@@ -153,7 +153,7 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
     return fetch(base + route, { method: 'POST', headers, body });
   };
   const list = await fetch(base + '/frais-fixes', { headers });
-  assert.match(await list.text(), /Importer un CSV/);
+  assert.match(await list.text(), /Mettre à jour/);
   assert.equal((await upload([[Buffer.from('test'), 'photo.png']])).status, 400);
   const a = buf(...tx, row('18/02/2026', 'Assurance Démo', '-200,00'));
   const r = await upload([[a, 'demo.csv'], [a, 'doublons.csv']]);
