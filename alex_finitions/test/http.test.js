@@ -788,6 +788,15 @@ test('actualisation tactile : pages de consultation uniquement, y compris via In
   assert.match(await asset.text(), /window\.location\.reload\(\)/);
 });
 
+test('accueil mobile : le graphique sans encaissement garde les six mois visibles', async () => {
+  const page = await request('GET', '/');
+  assert.equal(page.status, 200);
+  const chart = page.text.match(/<section class="mobile-home-section" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
+  assert.match(chart, /Aucune facture marquée payée sur les six derniers mois/);
+  assert.equal([...chart.matchAll(/--receipt-height: 0%/g)].length, 6);
+  assert.equal([...chart.matchAll(/<dt>/g)].length, 6);
+});
+
 test('accueil mobile : raccourcis, encaissements payés et onglet Factures via Ingress', async () => {
   const { addDays, formatMoney, summarize, todayISO } = require('../src/format');
   const today = todayISO();

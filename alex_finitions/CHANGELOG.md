@@ -1,3 +1,7 @@
+## 1.8.16
+
+- Accueil mobile : le graphique des encaissements montre les six mois même sans facture payée.
+
 ## 1.8.15
 
 - Accueil mobile : raccourcis Clients, Chantiers et factures en retard. Factures remplace Clients dans la barre du bas.
