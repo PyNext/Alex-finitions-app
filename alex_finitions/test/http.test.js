@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.BATIBOT_VAT_ESTIMATE_ENABLED = '1';
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -790,16 +792,16 @@ test('actualisation tactile : pages de consultation uniquement, y compris via In
   assert.match(await asset.text(), /window\.location\.reload\(\)/);
 });
 
-test('accueil mobile : le graphique sans encaissement garde les six mois visibles', async () => {
+test('accueil mobile : le graphique sans CSV distingue l’absence de données', async () => {
   const page = await request('GET', '/');
   assert.equal(page.status, 200);
-  const chart = page.text.match(/<div class="mobile-receipts" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
-  assert.match(chart, /Aucune facture marquée payée sur les six derniers mois/);
-  assert.equal([...chart.matchAll(/--receipt-height: 0%/g)].length, 6);
-  assert.equal([...chart.matchAll(/<dt>/g)].length, 6);
+  const chart = page.text.match(/<div class="cash-history" aria-labelledby="cash-history-mobile">[\s\S]*?<\/section>/)[0];
+  assert.match(chart, /Aucun mouvement importé ce mois/);
+  assert.equal([...chart.matchAll(/--cash-height: 0%/g)].length, 12);
+  assert.equal([...chart.matchAll(/data-month="/g)].length, 6);
 });
 
-test('accueil mobile : raccourcis, encaissements payés et onglet Factures via Ingress', async () => {
+test('accueil mobile : raccourcis, facture payée sans CSV et onglet Factures via Ingress', async () => {
   const { addDays, formatMoney, summarize, todayISO } = require('../src/format');
   const today = todayISO();
   const recent = addDays(today, -1);
@@ -828,13 +830,14 @@ test('accueil mobile : raccourcis, encaissements payés et onglet Factures via I
   assert.match(page, /mobile-home-shortcuts[\s\S]*?\/batibot_accueil1234\/clients[\s\S]*?\/batibot_accueil1234\/chantiers[\s\S]*?statut=retard[\s\S]*?Devis à envoyer/);
   assert.match(nav(page), /\/batibot_accueil1234\/factures/);
   assert.doesNotMatch(nav(page), /\/clients/);
-  const chart = (html) => html.match(/<div class="mobile-receipts" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
+  const chart = (html) => html.match(/<div class="cash-history" aria-labelledby="cash-history-mobile">[\s\S]*?<\/section>/)[0];
   const amount = formatMoney(summarize(lines).tvac);
   assert.ok(!chart(page).includes(amount));
   assert.ok(db.markInvoicePaid(id, recent));
   page = await get('/');
   assert.match(chart(page), /Détail des 6 derniers mois/);
-  assert.ok(chart(page).includes(amount));
+  assert.ok(!chart(page).includes(amount));
+  assert.match(chart(page), /Aucun mouvement importé ce mois/);
   const invoices = nav(await get('/factures'));
   assert.match(invoices, /\/factures" class="on"\s+aria-current="page"/);
   assert.doesNotMatch(invoices, /\/menu" class="on"/);

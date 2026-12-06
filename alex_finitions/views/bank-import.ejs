@@ -24,11 +24,13 @@
       <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import?maj=1">Voir les propositions</a></li>
     <li><div><strong>Factures clients</strong><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
       <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
+    <% if(vatEstimateEnabled) { %>
     <li><div><strong>TVA</strong><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
       <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
         <a href="<%= base %>/tva-estimee?periode=<%= p.from %>&amp;banque=1#controle"><%= p.label %> (<%= p.count %>)</a>
       <% } %></small><% } %></div>
       <a class="btn <%= review.vat?'':'secondary' %>" href="<%= base %>/tva-estimee?<%= review.vatItems.length ? 'periode='+review.vatItems[0].from+'&' : '' %>banque=1#controle">Voir le contrôle TVA</a></li>
+    <% } %>
   </ul>
   <div><a class="btn secondary" href="<%= base %>/menu">Plus tard</a></div>
 </section>

@@ -57,6 +57,8 @@ const pdfJsDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
 const pdfJsPath = '/apercu-pdf/' + pdfJsPackage.version;
 const defaultLogoPath = path.join(publicDir, 'logo-alex-finitions.jpg');
 const ingressMode = process.env.INGRESS_MODE === '1';
+// Réactivation uniquement après validation du circuit Peppol. Aucun changement de données.
+const vatEstimateEnabled = process.env.BATIBOT_VAT_ESTIMATE_ENABLED === '1';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(rootDir, 'data'));
 const profilePhotoPath = path.join(dataDir, 'uploads', 'profile-photo');
 const port = Number(process.env.PORT || 4789);
@@ -335,6 +337,7 @@ function mobileBack(view, data) {
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
     case 'vat-demo': return '/tva-estimee?periode=' + data.period.from;
     case 'vat-estimate':
+    case 'vat-paused':
     case 'cashflow': return '/';
     case 'bank-import': return '/menu';
     case 'vat-inbox': return '/';
@@ -363,6 +366,7 @@ function render(req, res, view, data = {}) {
     mobileBackHref: mobileBack(view, data),
     base: req.basePath || '',
     logoVersion: logoStamp(),
+    vatEstimateEnabled,
     hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),
     bodyClass: '',
     profileMessage: '',
@@ -540,7 +544,7 @@ app.get('/', (req, res) => {
     return totalCache.get(id);
   };
   const period = vatQuarter(today);
-  const vat = vatRegister.overview(period, invoices, invoiceTotal, fixedCosts);
+  const vat = vatEstimateEnabled ? vatRegister.overview(period, invoices, invoiceTotal, fixedCosts) : null;
   const paidAmounts = credits.settlements();
   const receipts = monthlyReceipts(invoices, today, id => {
     const actual = paidAmounts.get(id);
@@ -564,15 +568,25 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      receipts,
       vat,
       cashflow: cashflow.home(req,today),
-      vatReminder: vatRegister.reminder(today),
-      pendingPurchases: vatRegister.pendingCount(),
+      cashflowHistory: cashflow.history(today),
+      vatReminder: vatEstimateEnabled ? vatRegister.reminder(today) : null,
+      pendingPurchases: vatEstimateEnabled ? vatRegister.pendingCount() : 0,
       coverage,
       unpaidTotal: unpaid.reduce((sum, invoice) => sum + invoice.due, 0),
     },
   });
+});
+
+app.use('/tva-estimee', (req,res,next)=>{
+  if(vatEstimateEnabled) return next();
+  if(req.method!=='GET'&&req.method!=='HEAD') {
+    return res.status(409).type('text/plain').send('TVA estimée en pause : en attente de la connexion Peppol.');
+  }
+  // Les justificatifs déjà enregistrés restent téléchargeables depuis leur chantier.
+  if(/^\/achats\/[1-9]\d{0,14}\/document\/?$/i.test(req.path)) return next();
+  return render(req,res,'vat-paused',{title:'Connexion Peppol'});
 });
 
 const vatRegister = installVatRoutes(app,{
@@ -583,6 +597,7 @@ const vatRegister = installVatRoutes(app,{
 
 const cashflow = installCashflowRoutes(app,{
   file:path.join(dataDir,'app.db'),render,redirect,receiptCount:credits.bankCount,bankReviewSummary(today) {
+    if(!vatEstimateEnabled) return {fixed:bankFixedReview(today).count,vat:0,vatItems:[]};
     const current=vatQuarter(today), lastDay=addDays(current.from,-1);
     const previous={...vatQuarter(lastDay),today:lastDay};
     const vatItems=[previous,current].map(p=>({from:p.from,label:p.label,count:vatRegister.bankPending(p)})).filter(p=>p.count);

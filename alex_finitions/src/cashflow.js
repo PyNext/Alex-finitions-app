@@ -27,6 +27,10 @@ function cashflowPeriod(today,view='mois',anchor=today) {
   return {view,from,to,today:to<today?to:today,title:titles[view],
     label:view==='annee'?String(year):view==='trimestre'?vatQuarter(from).label:shortMonth.format(first)+' '+year};
 }
+function cashflowHistoryPeriod(today) {
+  const year=Number(today.slice(0,4)),month=Number(today.slice(5,7))-1;
+  return {from:new Date(Date.UTC(year,month-5,1)).toISOString().slice(0,10),today};
+}
 function cookieView(req) {
   const match=/(?:^|;\s*)batibot_cash_view=(mois|trimestre|annee)(?:;|$)/.exec(req.get('cookie')||'');
   return match?.[1]||'mois';
@@ -163,14 +167,16 @@ function cashflowStore(file) {
           SUM(CASE WHEN cents<0 THEN -cents ELSE 0 END) AS exits,
           COUNT(*) AS count, MIN(day) AS first, MAX(day) AS last
           FROM cashflow_movements WHERE ${scans} GROUP BY month ORDER BY month`).all(...args);
-        const firstMonth=Number(period.from.slice(5,7)),lastMonth=Number(period.today.slice(5,7));
+        const groups=new Map(sums.map(group=>[group.month,group]));
         const months=[];
-        for(let month=firstMonth;month<=lastMonth;month++){
-          const date=new Date(Date.UTC(Number(period.from.slice(0,4)),month-1,1));
+        const date=new Date(period.from+'T00:00:00Z');
+        const end=period.today.slice(0,7);
+        while(date.toISOString().slice(0,7)<=end){
           const key=date.toISOString().slice(0,7);
-          const group=sums.find(r=>r.month===key);
+          const group=groups.get(key);
           months.push({month:key,label:shortMonth.format(date),entries:group?.entries||0,exits:group?.exits||0,count:group?.count||0,
             net:(group?.entries||0)-(group?.exits||0)});
+          date.setUTCMonth(date.getUTCMonth()+1,1);
         }
         const total=months.reduce((acc,m)=>({entries:acc.entries+m.entries,exits:acc.exits+m.exits,count:acc.count+m.count}),{entries:0,exits:0,count:0});
         const movements=detail&&!mixed?sql.prepare('SELECT day,cents FROM cashflow_movements WHERE '+scans+' ORDER BY day DESC,id DESC LIMIT 200').all(...args):[];
@@ -288,6 +294,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
     }
     return redirect(req,res,href(period.view,period.from));
   });
-  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),bankRows:store.bankRows};
+  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),
+    history:today=>store.summary(cashflowHistoryPeriod(today)),bankRows:store.bankRows};
 }
-module.exports={cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};
+module.exports={cashflowHistoryPeriod,cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

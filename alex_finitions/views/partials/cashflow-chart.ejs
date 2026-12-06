@@ -1,0 +1,48 @@
+<% const current = chart.months.at(-1);
+   const max = Math.max(1, ...chart.months.flatMap(month => [month.entries, month.exits]));
+   const signed = cents => (cents > 0 ? '+' : '') + formatMoney(cents);
+   const date = new Intl.DateTimeFormat('fr-BE',{month:'short',timeZone:'UTC'});
+   const monthShort = month => date.format(new Date(month.month+'-01T00:00:00Z')); %>
+<div class="cash-history" aria-labelledby="<%= chartId %>">
+  <h3 id="<%= chartId %>">Trésorerie <small>· 6 mois</small></h3>
+  <% if (chart.mixed) { %>
+    <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte le détail dans <a href="<%= base %>/banque">Banque</a>.</p>
+  <% } else { %>
+    <div class="cash-history-total">
+      <span>Variation du mois</span>
+      <% if (current.count) { %>
+        <strong class="cash-history-net-<%= current.net < 0 ? 'negative' : 'positive' %>"><%= signed(current.net) %></strong>
+      <% } else { %>
+        <span>Aucun mouvement importé ce mois</span>
+      <% } %>
+    </div>
+    <div class="cash-bars" aria-hidden="true">
+      <% for (const month of chart.months) { %>
+        <div class="cash-bar-month">
+          <div class="cash-bar-rail">
+            <span class="cash-bar-entry" style="--cash-height: <%= 100 * month.entries / max %>%"></span>
+            <span class="cash-bar-exit" style="--cash-height: <%= 100 * month.exits / max %>%"></span>
+          </div>
+          <%= monthShort(month) %>
+        </div>
+      <% } %>
+    </div>
+    <div class="cash-legend"><span><i class="cash-bar-entry"></i>Entrées</span><span><i class="cash-bar-exit"></i>Sorties</span></div>
+    <details>
+      <summary>Détail des 6 derniers mois</summary>
+      <% for (const month of [...chart.months].reverse()) { %>
+        <div class="cash-history-detail" data-month="<%= month.month %>">
+          <strong><%= month.label %> <%= month.month.slice(0,4) %></strong>
+          <% if (month.count) { %>
+            <dl>
+              <div><dt>Entrées</dt><dd><%= formatMoney(month.entries) %></dd></div>
+              <div><dt>Sorties</dt><dd><%= formatMoney(month.exits) %></dd></div>
+              <div><dt>Variation</dt><dd><%= signed(month.net) %></dd></div>
+            </dl>
+          <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
+        </div>
+      <% } %>
+    </details>
+    <p class="cash-history-note">Selon les mouvements importés dans <a href="<%= base %>/banque">Banque</a>. La variation n’est ni le solde du compte ni le bénéfice.</p>
+  <% } %>
+</div>

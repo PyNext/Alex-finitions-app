@@ -1,12 +1,14 @@
 'use strict';
 
+process.env.BATIBOT_VAT_ESTIMATE_ENABLED = '1';
+
 const {test}=require('node:test');
 const {DatabaseSync}=require('node:sqlite');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {reviewCashflowFiles,cashflowStore,cashflowPeriod}=require('../src/cashflow');
+const {reviewCashflowFiles,cashflowStore,cashflowPeriod,cashflowHistoryPeriod}=require('../src/cashflow');
 const {selectPeriod,previousQuarter}=require('../src/vat-register');
 const {todayISO,addDays}=require('../src/format');
 const columns="Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Compte contrepartie;Nom contrepartie contient;Transaction;Date valeur;Montant;Devise;Communications";
@@ -111,7 +113,11 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(page,/2 nouveaux mouvements dans Banque/);
   const homeBefore=await(await get('/')).text();
   assert.match(homeBefore,/Nouveaux mouvements · mettre à jour/);
-  assert.doesNotMatch(homeBefore,/\+118,00\s+€/);
+  assert.doesNotMatch(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
+  const chartBefore=homeBefore.split('id="cash-history-mobile"')[1].split('</section>')[0];
+  const rowBefore=chartBefore.split('data-month="'+p.from.slice(0,7)+'"')[1].split('data-month=')[0];
+  assert.match(rowBefore,/Entrées<\/dt><dd>150,00\s+€[\s\S]*Sorties<\/dt><dd>32,00\s+€[\s\S]*Variation<\/dt><dd>\+118,00\s+€/);
+  assert.match(homeBefore,/id="cash-history-desktop"/);
   assert.doesNotMatch(await(await get('/solde?vue=trimestre&ok=1')).text(),/\+118,00\s+€/);
   const apply = () => post('/solde/actualiser',new URLSearchParams({period:p.from,view:'trimestre'}));
   const applied=await apply();
@@ -146,6 +152,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   statement.append('statements',new Blob([csv(row(bankDay(prior),'-55,00',{payee:'Logiciel Annuel Démo'}))]),'banque.csv');
   const shared=await post('/banque/import',statement);
   assert.equal(shared.status,200);
+  const chartAfter= (await (await get('/')).text()).split('id="cash-history-mobile"')[1].split('</section>')[0];
+  const monthAfter=chartAfter.split('data-month="'+prior.slice(0,7)+'"')[1].split('data-month=')[0];
+  assert.match(monthAfter,/Sorties<\/dt><dd>55,00\s+€[\s\S]*Variation<\/dt><dd>-55,00\s+€/);
   const recap=await shared.text();
   assert.match(recap,/1 mouvement\(s\) ajouté/);
   assert.match(recap,/1 mise à jour · 1 nouveau mouvement/);
@@ -248,4 +257,28 @@ test('migration 1.8.24 : conserve le solde existant et met les prochains imports
   store.applyBalance();
   assert.equal(cashflowStore(location).summary(period,false,true).net,9500);
   assert.equal(store.summary(period,false,true).pending,0);
+});
+
+test('historique bancaire : six mois sur deux années, bornes, dédoublonnage et absence de mélange',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'batibot-history-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const store=cashflowStore(path.join(dir,'cash.sqlite'));
+  const d='2027-01-08', history=cashflowHistoryPeriod(d), span={from:'2026-07-01',today:'2027-01-09'};
+  assert.deepEqual(history,{from:'2026-08-01',today:d});
+  const income=row('08/01/2027','15000,00'), expense=row('08/01/2027','-10000,00');
+  const batch=reviewCashflowFiles([csv(row('31/07/2026','500,00'),row('01/08/2026','100,00'),
+    row('30/12/2026','-35,00'),income,expense,row('09/01/2027','900,00'))],span);
+  store.add(span,batch);
+  assert.equal(store.add(span,reviewCashflowFiles([csv(income,expense)],span)).dupes,2);
+  const result=store.summary(history);
+  assert.deepEqual(result.months.map(m=>[m.month,m.net,m.count]),[
+    ['2026-08',10000,1],['2026-09',0,0],['2026-10',0,0],['2026-11',0,0],['2026-12',-3500,1],['2027-01',500000,2],
+  ]);
+  assert.equal(result.net,506500);
+  assert.equal(store.summary(history,false,true).count,0);
+  const mixed=cashflowStore(path.join(dir,'mixed.sqlite'));
+  mixed.add(span,reviewCashflowFiles([csv(income)],span));
+  mixed.add(span,reviewCashflowFiles([csv(row('04/10/2026','50,00',{account:'AUTRE'}))],span));
+  assert.equal(mixed.summary(history).mixed,true);
+  assert.equal(mixed.summary(history).net,null);
 });

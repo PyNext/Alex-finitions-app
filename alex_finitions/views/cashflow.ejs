@@ -79,6 +79,6 @@
 </details><% } %>
 <div class="fixed-cost-actions vat-page-section">
   <a class="btn secondary" href="<%= base %>/">Accueil</a>
-  <a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= vatPeriod %>">TVA du trimestre</a>
+  <% if(vatEstimateEnabled) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= vatPeriod %>">TVA du trimestre</a><% } %>
 </div>
 <%- include('partials/foot') %>

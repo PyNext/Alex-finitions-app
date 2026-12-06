@@ -1,3 +1,13 @@
+## 1.8.29
+
+- Accueil mobile et ordinateur : graphique de trésorerie sur six mois, avec entrées, sorties et variation du mois d’après les CSV de Banque.
+- Le graphique s’actualise après import, sans additionner les paiements des factures aux virements. La carte Solde garde sa mise à jour manuelle.
+
+## 1.8.28
+
+- TVA estimée, contrôle des achats et simulation mis en pause jusqu’à la connexion Peppol ; données conservées.
+- Accueil : statut de connexion Peppol. Les devis, factures et mouvements bancaires restent disponibles.
+
 ## 1.8.27
 
 - Contrôle TVA après actualisation : frais fixes possibles, cas particuliers (Amazon, mention étrangère ou code pays), autres débits et débits traités.

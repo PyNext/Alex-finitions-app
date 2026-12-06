@@ -32,7 +32,7 @@
   </section>
   <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
     <h2 id="mobile-money-title">Argent</h2>
-    <% const coverage = finance.coverage; const months = finance.receipts; const cash = finance.cashflow;
+    <% const coverage = finance.coverage; const cash = finance.cashflow;
        const fallback = !cash.count && cash.period.view === 'mois';
        const value = cash.mixed ? null : cash.count ? cash.net : fallback && coverage.hasFixed ? coverage.cents : null; %>
     <a class="mobile-money-coverage" href="<%= base %>/solde">
@@ -43,39 +43,16 @@
     <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">
       <span>À encaisser</span><strong><%= formatMoney(finance.unpaidTotal) %></strong><span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
-    <div class="mobile-receipts" aria-labelledby="mobile-receipts-title">
-      <h3 id="mobile-receipts-title">Encaissements <small>· 6 mois</small></h3>
-      <% const max = Math.max(1, ...months.map((month) => month.cents)); %>
-      <div class="receipt-bars" aria-hidden="true">
-        <% months.forEach((month, i) => { %>
-          <div class="receipt-month<%= i === months.length - 1 ? ' receipt-current' : '' %>">
-            <div class="receipt-rail"><span style="--receipt-height: <%= Math.max(0, Math.round(100 * month.cents / max)) %>%"></span></div>
-            <span><%= month.shortLabel %></span>
-          </div>
-        <% }) %>
-      </div>
-      <details>
-        <summary>Détail des 6 derniers mois</summary>
-        <dl>
-          <% for (const month of months) { %>
-            <div><dt><%= month.label %></dt><dd><%= formatMoney(month.cents) %></dd></div>
-          <% } %>
-        </dl>
-        <% if (!months.some((month) => month.count)) { %>
-          <p>Aucune facture marquée payée sur les six derniers mois.</p>
-        <% } %>
-        <p>Montants TVAC des factures marquées payées, par date de paiement.</p>
-      </details>
-    </div>
+    <%- include('partials/cashflow-chart', { chart: finance.cashflowHistory, chartId: 'cash-history-mobile' }) %>
   </section>
-  <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et TVA">
+  <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et facturation">
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
       <span><strong>Frais fixes</strong><small><%= finance.fixedCount ? 'Moyenne mensuelle' : 'Aucun frais ajouté' %></small></span>
       <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
-    <% const vat = finance.vat; %>
+    <% if (vatEstimateEnabled) { const vat = finance.vat; %>
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
       <span><strong>TVA estimée</strong><small><%= vat.period.label %><%= vat.reverse || vat.pending ? ' · estimation partielle' : '' %><%= vat.planned && !vat.usingLegacy ? ' · frais prévus inclus' : '' %></small></span>
@@ -95,6 +72,13 @@
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
     <% } %>
+    <% } else { %>
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
+      <span><strong>Peppol</strong><small>En attente de la connexion Peppol</small></span>
+      <span class="mobile-home-chevron" aria-hidden="true">›</span>
+    </a>
+    <% } %>
   </section>
 </div>
 <header class="today-head desktop-hide">
@@ -104,7 +88,7 @@
 <div class="desktop-only desktop-home-title desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
-<div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee">TVA estimée · <%= finance.vat.period.label %></a>
+<div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
 <a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.pending ? 'À mettre à jour' : finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
@@ -129,6 +113,9 @@
     <p class="today-value"><%= finance.late %></p>
     <p class="today-sub">Échéance dépassée</p>
   </a>
+</div>
+<div class="desktop-cash-history">
+  <%- include('partials/cashflow-chart', { chart: finance.cashflowHistory, chartId: 'cash-history-desktop' }) %>
 </div>
 <script src="<%= base %>/mobile-home.js?v=1.7.4" defer></script>
 <%- include('partials/foot') %>

@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.BATIBOT_VAT_ESTIMATE_ENABLED = '1';
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -504,6 +506,9 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
     return fetch(base+'/banque/import',{method:'POST',body,redirect:'manual'});
   }
   let r=await importCsv();assert.equal(r.status,200);assert.match(await r.text(),/3 entrées à traiter/);
+  const readChart=async()=> (await (await get('/')).text()).split('id="cash-history-mobile"')[1].split('</section>')[0];
+  const beforeChart=await readChart();
+  assert.ok(beforeChart.includes(formatMoney(day.slice(0,7)===today.slice(0,7)?16000:12000)));
   const bank=await(await get('/banque/encaissements')).text();
   assert.match(bank,/Référence trouvée : facture/);
   const items=[...new Set(Array.from(bank.matchAll(/href="(\/banque\/encaissements\/\d+)"/g),m=>m[1]))].reverse();
@@ -545,6 +550,7 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const bankStore=cashflowStore(path.join(dataDir,'app.db'));
   const all=cashflowPeriod(today,'annee');
   assert.equal(bankStore.summary(all).entries,16000);
+  assert.equal(await readChart(),beforeChart);
   assert.equal((await post('/solde/effacer',{period:period.from,view:'trimestre',confirm:'1'})).status,409);
 });
 

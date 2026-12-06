@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.BATIBOT_VAT_ESTIMATE_ENABLED = '1';
+
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
