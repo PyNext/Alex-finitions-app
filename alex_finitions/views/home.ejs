@@ -10,6 +10,19 @@
       <h1><%= todayLabel %></h1>
     </div>
   </header>
+  <nav class="mobile-home-shortcuts" aria-label="Raccourcis">
+    <% for (const [label, url, icon] of [
+      ['Clients', '/clients', 'compte'],
+      ['Chantiers', '/chantiers', 'chantiers'],
+      ['En retard', '/factures?statut=retard', 'factures'],
+    ]) { %>
+      <a href="<%= base %><%= url %>" <% if (label === 'En retard') { %>aria-label="Factures en retard : <%= finance.late %>"<% } %>>
+        <%- include('partials/mobile-icon', { icon }) %>
+        <span><%= label %></span>
+        <% if (label === 'En retard' && finance.late) { %><b aria-hidden="true"><%= finance.late %></b><% } %>
+      </a>
+    <% } %>
+  </nav>
   <section class="mobile-home-section" aria-label="À faire">
     <h2>À faire</h2>
     <a class="mobile-home-task" href="<%= base %>/devis?statut=a_envoyer">
@@ -31,6 +44,35 @@
       <strong><%= formatMoney(finance.unpaidTotal) %></strong>
       <small><%= finance.unpaid %> <%= finance.unpaid === 1 ? 'facture validée non payée' : 'factures validées non payées' %></small>
     </a>
+  </section>
+  <section class="mobile-home-section" aria-labelledby="mobile-receipts-title">
+    <h2 id="mobile-receipts-title">Encaissements</h2>
+    <% const months = finance.receipts; const current = months[months.length - 1]; %>
+    <div class="mobile-receipts">
+      <strong><%= formatMoney(current.cents) %></strong> <small>ce mois-ci · TVAC</small>
+      <% if (months.some((month) => month.count)) { %>
+        <% const max = Math.max(1, ...months.map((month) => month.cents)); %>
+        <div class="receipt-bars" aria-hidden="true">
+          <% months.forEach((month, i) => { %>
+            <div class="receipt-month<%= i === months.length - 1 ? ' receipt-current' : '' %>">
+              <div class="receipt-rail"><span style="--receipt-height: <%= Math.max(0, Math.round(100 * month.cents / max)) %>%"></span></div>
+              <span><%= month.shortLabel %></span>
+            </div>
+          <% }) %>
+        </div>
+        <details>
+          <summary>Détail des 6 derniers mois</summary>
+          <dl>
+            <% for (const month of months) { %>
+              <div><dt><%= month.label %></dt><dd><%= formatMoney(month.cents) %></dd></div>
+            <% } %>
+          </dl>
+        </details>
+      <% } else { %>
+        <p>Aucune facture marquée payée sur les six derniers mois.</p>
+      <% } %>
+      <p>Factures marquées payées dans Batibot, par date de paiement.</p>
+    </div>
   </section>
 </div>
 <header class="today-head desktop-hide">

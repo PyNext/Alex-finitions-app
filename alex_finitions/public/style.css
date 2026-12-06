@@ -889,6 +889,31 @@ body.login main {
   #mobile-connection::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; border-radius: 50%; margin: 0 5px 1px 0; }
   .mobile-home-profile h1 { font-size: 1.12rem; }
   .mobile-home-profile h1::first-letter { text-transform: uppercase; }
+  .mobile-home-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 16px; }
+  .mobile-home-shortcuts a {
+    display: grid; grid-template-columns: auto auto; justify-content: center; align-content: center;
+    align-items: center; gap: 4px; min-height: 48px; padding: 5px 3px; position: relative;
+    border: 1px solid var(--line); border-radius: 11px; background: var(--paper); color: var(--ink);
+    text-decoration: none; font-size: .73rem; font-weight: 650;
+  }
+  .mobile-home-shortcuts svg { width: 16px; height: 16px; color: var(--accent); }
+  .mobile-home-shortcuts b {
+    position: absolute; top: -5px; right: -3px; padding: 1px 5px; border-radius: 100px;
+    color: var(--accent-ink); background: var(--accent); font-size: .67rem;
+  }
+  .mobile-receipts { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 10px; }
+  .mobile-receipts strong { font-size: 1.24rem; font-variant-numeric: tabular-nums; }
+  .mobile-receipts :is(p, small) { color: var(--muted); font-size: .74rem; }
+  .mobile-receipts p { margin: 7px 0 0; }
+  .receipt-bars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin: 10px 0 5px; }
+  .receipt-month { min-width: 0; text-align: center; font-size: .65rem; color: var(--muted); }
+  .receipt-rail { display: flex; justify-content: center; align-items: end; height: 76px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .receipt-rail span { display: block; width: min(58%, 32px); height: var(--receipt-height); border-radius: 4px 4px 0 0; background: #b7d0ac; }
+  .receipt-current .receipt-rail span { background: var(--accent); }
+  .mobile-receipts summary { display: list-item; padding: 10px 0; font-size: .8rem; cursor: pointer; }
+  .mobile-receipts dl { margin: 0; font-size: .8rem; }
+  .mobile-receipts dl div { display: flex; justify-content: space-between; gap: 5px; border-top: 1px solid var(--line); padding: 5px 0; }
+  .mobile-receipts dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
   .mobile-home-section { margin: 0 0 16px; }
   .mobile-home-section h2 { margin: 0 0 7px; font-size: .98rem; }
   .mobile-home-task, .mobile-home-amount {

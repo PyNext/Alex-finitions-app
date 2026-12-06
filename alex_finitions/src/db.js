@@ -472,7 +472,7 @@ function deleteDraftInvoice(id) {
 
 function listInvoices() {
   return db.prepare(`
-    SELECT id, number, quote_number, client_name, jobsite_address, status, date, due_date
+    SELECT id, number, quote_number, client_name, jobsite_address, status, date, due_date, paid_on
     FROM invoices ORDER BY date DESC, sequence_number DESC, id DESC
   `).all().map(plain);
 }

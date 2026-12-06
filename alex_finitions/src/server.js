@@ -11,6 +11,7 @@ const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
+const { monthlyReceipts } = require('./dashboard');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -509,6 +510,7 @@ app.get('/', (req, res) => {
     finance: {
       unpaid: unpaid.length,
       late: late.length,
+      receipts: monthlyReceipts(invoices, today, (id) => summarize(db.getInvoiceLines(id)).tvac),
       unpaidTotal: unpaid.reduce((sum, invoice) => sum + summarize(db.getInvoiceLines(invoice.id)).tvac, 0),
     },
   });

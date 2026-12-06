@@ -1,3 +1,8 @@
+## 1.8.15
+
+- Accueil mobile : raccourcis Clients, Chantiers et factures en retard. Factures remplace Clients dans la barre du bas.
+- Graphique des encaissements sur six mois, à partir des factures marquées payées dans Batibot.
+
 ## 1.8.14
 
 - Le contenu suit le doigt quand on tire pour actualiser. La petite roue tourne au centre, sous l’en-tête, pendant le rechargement.

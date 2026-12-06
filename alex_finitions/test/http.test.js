@@ -787,3 +787,44 @@ test('actualisation tactile : pages de consultation uniquement, y compris via In
   assert.equal(asset.status, 200);
   assert.match(await asset.text(), /window\.location\.reload\(\)/);
 });
+
+test('accueil mobile : raccourcis, encaissements payés et onglet Factures via Ingress', async () => {
+  const { addDays, formatMoney, summarize, todayISO } = require('../src/format');
+  const today = todayISO();
+  const recent = addDays(today, -1);
+  const old = addDays(today, -180);
+  const client = db.listClients()[0];
+  const quote = db.insertQuote({
+    number: db.nextNumber(Number(old.slice(0, 4))), date: old, validity_days: 30,
+    reference: '', responsable: '', client_id: client.id, client_name: client.name,
+    client_vat: '', client_email: '', client_phone: '', client_billing_address: '',
+    jobsite_address: '', default_vat_rate: 6, payment_conditions: '', remarks: '', status: 'accepte',
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  });
+  db.replaceLines(quote, [{ line_type: 'poste', description: 'Travaux', quantity_milli: 1000, unit: 'u', unit_price_cents: 54321, vat_rate: 6 }]);
+  const { id } = db.createInvoiceFromQuote(quote, old, addDays(old, 15));
+  const invoice = db.getInvoice(id);
+  const lines = db.getInvoiceLines(id);
+  assert.ok(db.saveInvoice(id, invoice, lines, { company: {}, logo: null, notice: '' }));
+  const prefix = '/api/hassio_ingress/batibot_accueil1234';
+  const get = async (path) => {
+    const response = await fetch(base + prefix + path, { headers: { 'x-ingress-path': prefix } });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const nav = (html) => html.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
+  let page = await get('/');
+  assert.match(page, /mobile-home-shortcuts[\s\S]*?\/batibot_accueil1234\/clients[\s\S]*?\/batibot_accueil1234\/chantiers[\s\S]*?statut=retard[\s\S]*?Devis à envoyer/);
+  assert.match(nav(page), /\/batibot_accueil1234\/factures/);
+  assert.doesNotMatch(nav(page), /\/clients/);
+  const chart = (html) => html.match(/<section class="mobile-home-section" aria-labelledby="mobile-receipts-title">[\s\S]*?<\/section>/)[0];
+  const amount = formatMoney(summarize(lines).tvac);
+  assert.ok(!chart(page).includes(amount));
+  assert.ok(db.markInvoicePaid(id, recent));
+  page = await get('/');
+  assert.match(chart(page), /Détail des 6 derniers mois/);
+  assert.ok(chart(page).includes(amount));
+  const invoices = nav(await get('/factures'));
+  assert.match(invoices, /\/factures" class="on"\s+aria-current="page"/);
+  assert.doesNotMatch(invoices, /\/menu" class="on"/);
+});
