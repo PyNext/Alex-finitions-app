@@ -1,6 +1,7 @@
 ## 1.8.16
 
 - Accueil mobile : le graphique des encaissements montre les six mois même sans facture payée.
+- Accueil mobile : estimation du reste du mois après achats enregistrés et frais fixes moyens.
 
 ## 1.8.15
 

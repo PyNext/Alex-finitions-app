@@ -13,6 +13,7 @@ function monthlyReceipts(invoices, today, invoiceTotal) {
       label: monthYear.format(date),
       shortLabel: shortMonth.format(date),
       cents: 0,
+      htva: 0,
       count: 0,
     }];
   }));
@@ -20,7 +21,9 @@ function monthlyReceipts(invoices, today, invoiceTotal) {
     if (status !== 'payee' || !isValidISODate(paid_on) || paid_on > today) continue;
     const bucket = months.get(paid_on.slice(0, 7));
     if (!bucket) continue;
-    bucket.cents += invoiceTotal(id);
+    const total = invoiceTotal(id);
+    bucket.cents += total.tvac;
+    bucket.htva += total.htva;
     bucket.count++;
   }
   return [...months.values()];

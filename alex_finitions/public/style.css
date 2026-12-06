@@ -915,6 +915,9 @@ body.login main {
   .mobile-receipts summary { display: list-item; padding: 10px 0; font-size: .8rem; cursor: pointer; }
   .mobile-receipts dl { margin: 0; font-size: .8rem; }
   .mobile-receipts dl div { display: flex; justify-content: space-between; gap: 5px; border-top: 1px solid var(--line); padding: 5px 0; }
+  .mobile-coverage dl { margin-top: 8px; }
+  .mobile-coverage .coverage-negative { color: #ffb6a3; }
+  .mobile-coverage > a { color: var(--accent); }
   .mobile-receipts dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
   .mobile-home-section { margin: 0 0 16px; }
   .mobile-home-section h2 { margin: 0 0 7px; font-size: .98rem; }

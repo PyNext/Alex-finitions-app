@@ -38,6 +38,25 @@
       <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
     </a>
   </section>
+  <section class="mobile-home-section" aria-labelledby="mobile-coverage-title">
+    <h2 id="mobile-coverage-title">Solde estimé du mois</h2>
+    <% const coverage = finance.coverage; %>
+    <div class="mobile-receipts mobile-coverage">
+      <% if (finance.fixedCount) { %>
+        <strong class="coverage-value<%= coverage.cents < 0 ? ' coverage-negative' : '' %>"><%= coverage.cents > 0 ? '+' : '' %><%= formatMoney(coverage.cents) %></strong>
+        <small><%= coverage.cents < 0 ? 'à couvrir' : coverage.cents > 0 ? 'après les frais enregistrés' : 'à l’équilibre' %></small>
+      <% } else { %>
+        <a href="<%= base %>/frais-fixes">Ajoute tes frais fixes pour obtenir une estimation.</a>
+      <% } %>
+      <dl>
+        <div><dt>Ventes encaissées HTVA</dt><dd><%= formatMoney(coverage.income) %></dd></div>
+        <div><dt>Achats de chantier saisis HTVA</dt><dd>− <%= formatMoney(coverage.purchases) %></dd></div>
+        <div><dt>Frais fixes moyens</dt><dd>− <%= formatMoney(finance.fixedMonthly) %></dd></div>
+      </dl>
+      <% if (!coverage.purchaseCount) { %><p>Aucun achat de chantier saisi ce mois-ci.</p><% } %>
+      <p>Estimation d’après les données saisies. Achats par date de dépense, hors stock. Frais fixes aux montants saisis, sans retrait de TVA. Ce n’est ni le solde bancaire ni le bénéfice comptable.</p>
+    </div>
+  </section>
   <section class="mobile-home-section" aria-label="Devis envoyés">
     <h2>Devis envoyés</h2>
     <a class="mobile-home-amount" href="<%= base %>/devis?statut=envoye">

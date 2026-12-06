@@ -501,6 +501,10 @@ app.get('/', (req, res) => {
   }));
   const invoices = db.listInvoices();
   const fixedCosts = db.listFixedCosts();
+  const fixedMonthly = monthlyCost(fixedCosts);
+  const receipts = monthlyReceipts(invoices, today, (id) => summarize(db.getInvoiceLines(id)));
+  const currentReceipt = receipts.at(-1);
+  const purchases = db.chantiers().bookedPurchaseTotal(today.slice(0, 7) + '-01', today);
   const unpaid = invoices.filter((invoice) => invoice.status === 'validee');
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
@@ -514,9 +518,13 @@ app.get('/', (req, res) => {
     finance: {
       unpaid: unpaid.length,
       late: late.length,
-      fixedMonthly: monthlyCost(fixedCosts),
+      fixedMonthly,
       fixedCount: fixedCosts.length,
-      receipts: monthlyReceipts(invoices, today, (id) => summarize(db.getInvoiceLines(id)).tvac),
+      receipts,
+      coverage: {
+        cents: currentReceipt.htva - purchases.cents - fixedMonthly,
+        income: currentReceipt.htva, purchases: purchases.cents, purchaseCount: purchases.count,
+      },
       unpaidTotal: unpaid.reduce((sum, invoice) => sum + summarize(db.getInvoiceLines(invoice.id)).tvac, 0),
     },
   });

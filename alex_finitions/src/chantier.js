@@ -266,6 +266,11 @@ function createChantierStore(sql, transaction) {
         ON CONFLICT(chantier_id, day) DO UPDATE SET edits = excluded.edits`).run(id, key, JSON.stringify(edits));
     },
     expense,
+    bookedPurchaseTotal(from, through) {
+      // The purchase date is stored, not the bank payment date. Stock is not a new purchase.
+      return sql.prepare(`SELECT COALESCE(SUM(net_cents), 0) AS cents, COUNT(*) AS count
+        FROM chantier_expenses WHERE kind = 'facture' AND day BETWEEN ? AND ?`).get(from, through);
+    },
     expenses(id) {
       return sql.prepare(`SELECT e.*, (SELECT count(*) FROM chantier_expense_photos p WHERE p.expense_id = e.id) AS photo_count
         FROM chantier_expenses e WHERE e.chantier_id = ? ORDER BY e.day DESC, e.id DESC`).all(id);

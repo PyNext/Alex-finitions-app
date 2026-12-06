@@ -18,10 +18,11 @@ test('encaissements par mois de paiement, sur six mois à cheval sur deux année
   ];
   const months = monthlyReceipts(fixtures, '2027-01-20', (id) => {
     assert.ok(id <= 3, 'ne charge les lignes que des factures éligibles');
-    return [10600, 12100, 5000][id - 1];
+    return { tvac: [10600, 12100, 5000][id - 1], htva: [10000, 10000, 4500][id - 1] };
   });
   assert.equal(months[0].label, 'août 2026');
   assert.equal(months[5].label, 'janvier 2027');
+  assert.equal(months[5].htva, 20000);
   assert.deepEqual(months.map(({ cents, count }) => [cents, count]), [
     [0, 0], [0, 0], [0, 0], [0, 0], [5000, 1], [22700, 2],
   ]);

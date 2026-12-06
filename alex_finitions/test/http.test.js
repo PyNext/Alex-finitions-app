@@ -913,3 +913,31 @@ test('profil : recadrage sur Réglages, sauvegarde JSON et PNG/JPEG via Ingress'
   assert.equal(avatar.headers.get('content-type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await avatar.arrayBuffer()), jpeg);
 });
+
+test('solde estimé : achats HTVA du mois sans stock, et frais fixes ramenés au mois', async () => {
+  const { addDays, formatMoney, summarize, todayISO } = require('../src/format');
+  const current = todayISO();
+  const firstDay = current.slice(0, 7) + '-01';
+  const client = db.listClients()[0];
+  const chantier = db.chantiers().create({ client: client.id, quote: null, name: 'Chantier test solde', address: 'Rue Exemple', zone: 'Test solde' });
+  assert.ok(chantier);
+  const receipts = db.listInvoices().filter((i) => i.status === 'payee' && i.paid_on >= firstDay && i.paid_on <= current)
+    .reduce((sum, i) => sum + summarize(db.getInvoiceLines(i.id)).htva, 0);
+  for (const { id } of db.listFixedCosts()) db.deleteFixedCost(id);
+  const card = (html) => html.match(/<section class="mobile-home-section" aria-labelledby="mobile-coverage-title">[\s\S]*?<\/section>/)[0];
+  let page = await request('GET', '/');
+  assert.match(card(page.text), /Ajoute tes frais fixes/);
+  const common = { description: 'Achat', quantity: 3000, supplier: 'Test', invoice: 'INV', reference: '', payment: '', source: '' };
+  db.chantiers().saveExpense(chantier, null, { ...common, day: current, net: 12000, kind: 'facture' });
+  db.chantiers().saveExpense(chantier, null, { ...common, day: addDays(firstDay, -1), net: 80000, kind: 'facture' });
+  db.chantiers().saveExpense(chantier, null, { ...common, day: current, net: 45000, kind: 'stock' });
+  db.saveFixedCost({ title: 'Assurance', amount_cents: 720000, frequency: 'an' });
+  page = await request('GET', '/');
+  assert.equal(page.status, 200);
+  const summary = card(page.text);
+  assert.match(summary, /coverage-value coverage-negative/);
+  assert.ok(summary.includes(formatMoney(receipts - 12000 - 60000)));
+  assert.ok(summary.includes(formatMoney(12000)));
+  assert.ok(!summary.includes(formatMoney(45000)));
+  assert.ok(!summary.includes(formatMoney(80000)));
+});
