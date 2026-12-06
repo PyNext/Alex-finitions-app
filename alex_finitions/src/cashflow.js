@@ -76,16 +76,25 @@ function cashflowStore(file) {
     );
     CREATE INDEX IF NOT EXISTS cashflow_by_period_day ON cashflow_movements(period,day);
     CREATE INDEX IF NOT EXISTS cashflow_by_signature ON cashflow_movements(period,signature);
+    CREATE TABLE IF NOT EXISTS cashflow_bank_state (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision INTEGER NOT NULL, applied_revision INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO cashflow_bank_state VALUES (1, 0, 0);
   `));
   withDb(sql=>{
     const names=new Set(sql.prepare('PRAGMA table_info(cashflow_movements)').all().map(row=>row.name));
     for(const name of ['payee','label','memo'])if(!names.has(name))sql.exec(`ALTER TABLE cashflow_movements ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+    // Rows from 1.8.24 were already displayed; keep those as revision zero.
+    if(!names.has('created_revision'))sql.exec('ALTER TABLE cashflow_movements ADD COLUMN created_revision INTEGER NOT NULL DEFAULT 0');
+    sql.exec('CREATE INDEX IF NOT EXISTS cashflow_by_revision ON cashflow_movements(created_revision)');
+
   });
   return {
     add(period,batch) {
       return withDb(sql=>{
         sql.exec('BEGIN IMMEDIATE');
         try {
+          const revision=sql.prepare('SELECT revision FROM cashflow_bank_state WHERE singleton=1').get().revision+1;
           const byAccount=sql.prepare('SELECT account_hash FROM cashflow_quarters WHERE period=?');
           const insertAccount=sql.prepare('INSERT INTO cashflow_quarters VALUES (?,?)');
           const count=sql.prepare('SELECT COUNT(*) AS n FROM cashflow_movements WHERE period=?');
@@ -99,7 +108,7 @@ function cashflowStore(file) {
           const byRef=sql.prepare('SELECT id,day,cents FROM cashflow_movements WHERE period=? AND reference_hash=?');
           const bySig=sql.prepare('SELECT id,reference_hash FROM cashflow_movements WHERE period=? AND signature=? ORDER BY id');
           const markRef=sql.prepare('UPDATE cashflow_movements SET reference_hash=? WHERE id=?');
-          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo) VALUES(?,?,?,?,?,?,?,?)');
+          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo,created_revision) VALUES(?,?,?,?,?,?,?,?,?)');
           // Import numbered operations first. An overlapping export without numbers can then
           // match the same operation by fingerprint without hiding distinct numbered debits.
           let added=0,dupes=0;
@@ -117,19 +126,29 @@ function cashflowStore(file) {
             const unnumbered=same.find(it=>!it.reference_hash);
             if(row.reference&&unnumbered){markRef.run(row.reference,unnumbered.id);dupes++;continue;}
             if(sizes.get(quarter)>=MAX_ROWS)throw new Error('Ce trimestre dépasse 20 000 mouvements. Aucun mouvement de cet import n’a été ajouté.');
-            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo);
+            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo,revision);
             sizes.set(quarter,sizes.get(quarter)+1);
             added++;
           }
+          if(added)sql.prepare('UPDATE cashflow_bank_state SET revision=? WHERE singleton=1').run(revision);
           sql.exec('COMMIT');
           return {added,dupes,outside:batch.outside,ignored:batch.ignored};
         }catch(e){sql.exec('ROLLBACK');throw e;}
       });
     },
-    summary(period,detail=false) {
+    applyBalance() {
+      return withDb(sql=>sql.prepare('UPDATE cashflow_bank_state SET applied_revision=revision WHERE singleton=1').run());
+    },
+    summary(period,detail=false,appliedOnly=false) {
       return withDb(sql=>{
-        const args=[quarterOf(period.from),quarterOf(period.today),period.from,period.today];
-        const scans='period BETWEEN ? AND ? AND day BETWEEN ? AND ?';
+        const {applied_revision,revision}=sql.prepare('SELECT revision,applied_revision FROM cashflow_bank_state WHERE singleton=1').get();
+        const baseArgs=[quarterOf(period.from),quarterOf(period.today),period.from,period.today];
+        const scans='period BETWEEN ? AND ? AND day BETWEEN ? AND ? AND created_revision <= ?';
+        const args=[...baseArgs,appliedOnly?applied_revision:revision];
+        const pending=sql.prepare('SELECT COUNT(*) AS n FROM cashflow_movements WHERE period BETWEEN ? AND ? AND day BETWEEN ? AND ? AND created_revision > ?')
+          .get(...baseArgs,applied_revision).n;
+        const anyPending=Boolean(pending||(revision>applied_revision
+          &&sql.prepare('SELECT 1 FROM cashflow_movements WHERE created_revision>? LIMIT 1').get(applied_revision)));
         const mixed=sql.prepare(`SELECT COUNT(DISTINCT q.account_hash) AS n FROM cashflow_quarters q
           WHERE q.period IN(SELECT DISTINCT period FROM cashflow_movements WHERE ${scans})`).get(...args).n>1;
         const sums=sql.prepare(`SELECT substr(day,1,7) AS month,
@@ -148,11 +167,13 @@ function cashflowStore(file) {
         }
         const total=months.reduce((acc,m)=>({entries:acc.entries+m.entries,exits:acc.exits+m.exits,count:acc.count+m.count}),{entries:0,exits:0,count:0});
         const movements=detail&&!mixed?sql.prepare('SELECT day,cents FROM cashflow_movements WHERE '+scans+' ORDER BY day DESC,id DESC LIMIT 200').all(...args):[];
-        return {...total,mixed,net:mixed?null:total.entries-total.exits,from:sums[0]?.first,to:sums.at(-1)?.last,period,months,movements};
+        return {...total,mixed,pending,anyPending,net:mixed?null:total.entries-total.exits,from:sums[0]?.first,to:sums.at(-1)?.last,period,months,movements};
       });
     },
     bankOverview() {
-      return withDb(sql=>sql.prepare('SELECT COUNT(*) AS count,MIN(day) AS first,MAX(day) AS last FROM cashflow_movements').get());
+      return withDb(sql=>sql.prepare(`SELECT COUNT(*) AS count,MIN(day) AS first,MAX(day) AS last,
+        COALESCE(SUM(created_revision > (SELECT applied_revision FROM cashflow_bank_state WHERE singleton=1)),0) AS pending
+        FROM cashflow_movements`).get());
     },
     bankRows(from,to) {
       return withDb(sql=>{
@@ -186,7 +207,7 @@ const csvUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:1048576,
   fileFilter:(_req,file,cb)=>/\.csv$/i.test(file.originalname)?cb(null,true):cb(new Error('Seuls les CSV sont acceptés.')),
 }).array('statements',5);
 
-function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate}) {
+function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankReviewSummary}) {
   const store=cashflowStore(file);
   function show(req,res,period,options={}) {
     const today=todayISO(), current=cashflowPeriod(today,period.view);
@@ -195,7 +216,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate}) {
     const next=period.from<current.from?addDays(period.to,1):null;
     const links=Object.entries(views).map(([view,label])=>({view,label,url:href(view,cashflowPeriod(today,view,pivot).from)}));
     return render(req,res.status(options.status||200),'cashflow',{
-      title:period.title,data:store.summary(period,true),links,
+      title:period.title,data:store.summary(period,true,true),links,
       previous:prev<period.from?href(period.view,prev):null,
       next:next?href(period.view,next):null,
       currentHref:period.from<current.from?href(period.view):null,
@@ -205,8 +226,10 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate}) {
     });
   }
   function showBank(req,res,options={}) {
+    const bank=store.bankOverview();
+    const review=bank.count?bankReviewSummary(todayISO()):{fixed:0,vat:0,vatItems:[]};
     return render(req,res.status(options.status||200),'bank-import',{
-      title:'Banque',bank:store.bankOverview(),saved:false,message:options.message||'',errors:options.errors||[],
+      title:'Banque',bank,review,saved:false,message:options.message||'',errors:options.errors||[],
     });
   }
   function importResult(files,range) {
@@ -229,7 +252,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate}) {
   app.get('/solde',(req,res)=>{
     const view=validView(req.query.vue)?req.query.vue:cookieView(req);
     if(validView(req.query.vue))res.cookie('batibot_cash_view',view,{maxAge:365*86400000,path:req.basePath||'/',sameSite:'lax',httpOnly:true,secure:req.secure});
-    return show(req,res,cashflowPeriod(todayISO(),view,req.query.periode),{message:req.query.maj==='1'?'Solde recalculé avec les mouvements déjà importés':''});
+    return show(req,res,cashflowPeriod(todayISO(),view,req.query.periode),{message:req.query.ok==='1'?'Solde mis à jour avec les mouvements de Banque':''});
   });
   app.post('/solde/import',(req,res)=>{
     csvUpload(req,res,err=>{
@@ -242,12 +265,18 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate}) {
       }catch(error){return show(req,res,period,{status:400,errors:[error.message]});}
     });
   });
+  app.post('/solde/actualiser',(req,res)=>{
+    const period=cashflowPeriod(todayISO(),req.body?.view,req.body?.period);
+    if(req.body?.period!==period.from||!validView(req.body.view))return show(req,res,period,{status:400,errors:['Choisis une période valide avant de mettre à jour le solde.']});
+    store.applyBalance();
+    return redirect(req,res,href(period.view,period.from)+'&ok=1');
+  });
   app.post('/solde/effacer',(req,res)=>{
     const period=cashflowPeriod(todayISO(),req.body?.view,req.body?.period);
     if(req.body?.period!==period.from||!validView(req.body.view)||req.body.confirm!=='1')return show(req,res,period,{status:400,errors:['Confirme la suppression des mouvements importés.']});
     store.remove(period);
     return redirect(req,res,href(period.view,period.from));
   });
-  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req))),bankRows:store.bankRows};
+  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),bankRows:store.bankRows};
 }
 module.exports={cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

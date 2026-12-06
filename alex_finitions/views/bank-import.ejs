@@ -14,13 +14,20 @@
   </form>
   <p class="hint">Batibot conserve localement les dates, montants et libellés nécessaires, pas le CSV ni l’IBAN en clair. Importer ne modifie ni tes factures ni ta TVA.</p>
 </section>
-<section class="card stack vat-page-section">
-  <h2>Utiliser les mouvements</h2>
-  <p class="hint">Plus besoin de recharger le fichier dans chaque rubrique.</p>
-  <div class="fixed-cost-actions">
-    <a class="btn secondary" href="<%= base %>/solde">Solde</a>
-    <a class="btn secondary" href="<%= base %>/frais-fixes/import">Frais fixes</a>
-    <a class="btn secondary" href="<%= base %>/tva-estimee?banque=1#controle">Contrôle TVA</a>
-  </div>
+<section class="card stack vat-page-section" id="a-traiter">
+  <h2>À traiter</h2>
+  <p class="hint">Tu peux ouvrir chaque rubrique maintenant ou revenir plus tard. Rien n’est accepté automatiquement.</p>
+  <ul class="vat-rows bank-work">
+    <li><div><strong>Solde</strong><small><% if(bank.pending) { %>1 mise à jour · <%= bank.pending %> nouveau<%= bank.pending===1?'':'x' %> mouvement<%= bank.pending===1?'':'s' %><% } else { %>Aucune mise à jour en attente<% } %></small></div>
+      <a class="btn <%= bank.pending?'':'secondary' %>" href="<%= base %>/solde">Ouvrir le solde</a></li>
+    <li><div><strong>Frais fixes</strong><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
+      <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import?maj=1">Voir les propositions</a></li>
+    <li><div><strong>TVA</strong><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
+      <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
+        <a href="<%= base %>/tva-estimee?periode=<%= p.from %>&amp;banque=1#controle"><%= p.label %> (<%= p.count %>)</a>
+      <% } %></small><% } %></div>
+      <a class="btn <%= review.vat?'':'secondary' %>" href="<%= base %>/tva-estimee?<%= review.vatItems.length ? 'periode='+review.vatItems[0].from+'&' : '' %>banque=1#controle">Voir le contrôle TVA</a></li>
+  </ul>
+  <div><a class="btn secondary" href="<%= base %>/menu">Plus tard</a></div>
 </section>
 <%- include('partials/foot') %>

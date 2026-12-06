@@ -130,6 +130,19 @@ test('petite erreur de saisie et tarif annuel modifié : un débit peut suffire,
   assert.equal(suggestFixedCosts([buf(recent)],[{...annual,vat_basis:'htva',vat_rate_bps:2100}],today).updates[0].amount,null);
   assert.equal(suggestFixedCosts([buf(row('18/11/2026','Orange','-160,00'))],[month],today).updates[0].amount,null);
 });
+test('frais variable : les fluctuations et les faibles décalages de jour ne créent pas de correction',()=>{
+  const cost={id:1,title:'Orange',amount_cents:6000,frequency:'mois',vat_basis:'tvac',bank_day:18,bank_latest_date:'2026-08-18'};
+  const today='2026-12-06';
+  const recent=buf(row('19/09/2026','Orange','-61,00'),row('20/10/2026','Orange','-62,00'),row('19/11/2026','Orange','-62,50'));
+  const r=suggestFixedCosts([recent],[cost],today).updates[0];
+  assert.equal(r.variable,true);
+  assert.equal(r.amount,null);
+  assert.equal(r.schedule,null);
+  assert.equal(r.variableAverage,6183);
+  const recentStable=buf(row('18/09/2026','Orange','-60,00'),row('18/10/2026','Orange','-69,00'),row('18/11/2026','Orange','-69,00'));
+  assert.equal(suggestFixedCosts([recentStable],[cost],today).updates[0].amount,6900);
+  assert.equal(suggestFixedCosts([recentStable],[{...cost,variable_amount:1}],today).updates[0].amount,null);
+});
 test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détection de doublons', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batibot-import-test-'));
   process.env.DATA_DIR = dir;
@@ -234,6 +247,15 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   assert.match(fixedAfter,/name="vat_invoice_date"[^>]*value="2026-09-10"/);
   assert.match(fixedAfter,/name="bank_day"[^>]*value="15"/);
   assert.match(fixedAfter,/name="vat_rate"[^>]*value="21"/);
+  const manual = await fetch(base+'/frais-fixes/'+annualId,{method:'POST',headers,redirect:'manual',body:new URLSearchParams({
+    title:'Abonnement Vertuoza',frequency:'an',amount:'1901,00',vat_basis:'tvac',vat_rate:'21',
+    vat_invoice_date:'2026-09-10',bank_day:'15',variable_amount:'1',
+  })});
+  assert.equal(manual.status,302);
+  assert.match(await(await fetch(base+'/frais-fixes/'+annualId,{headers})).text(),/<option value="1" selected>Montant variable/);
+  const next=await(await upload([[buf(row('15/09/2026','VERTUOZA SA','-1908,00')),'next.csv']])).text();
+  assert.doesNotMatch(next,/name="proposal"/);
+
 
 
 });

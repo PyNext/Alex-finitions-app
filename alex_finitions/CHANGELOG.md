@@ -1,3 +1,11 @@
+## 1.8.25
+
+- Tableau À traiter après l’import, compteurs par rubrique et possibilité de reprendre plus tard.
+- Frais récurrents à montant variable : les fluctuations ordinaires ne déclenchent plus de correction.
+
+- L’import dans Banque laisse le solde affiché inchangé : Mettre à jour intègre explicitement les mouvements dans les vues Mois, Trimestre et Année.
+- Frais fixes et TVA affichent leurs propositions bancaires uniquement après leur propre bouton Mettre à jour.
+
 ## 1.8.24
 
 - La carte Solde existante ouvre les vues Mois, Trimestre et Année : entrées, sorties et différence depuis l’historique Belfius.

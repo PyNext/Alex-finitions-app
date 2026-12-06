@@ -36,7 +36,7 @@
        const fallback = !cash.count && cash.period.view === 'mois';
        const value = cash.mixed ? null : cash.count ? cash.net : fallback && coverage.hasFixed ? coverage.cents : null; %>
     <a class="mobile-money-coverage" href="<%= base %>/solde">
-      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label + ' · selon les CSV' : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small></span>
+      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.pending ? 'Nouveaux mouvements · mettre à jour' : cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label + ' · selon les CSV' : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small></span>
       <% if(value !== null) { %><strong class="coverage-value<%= value < 0 ? ' coverage-negative' : '' %>"><%= value > 0 ? '+' : '' %><%= formatMoney(value) %></strong><% } %>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
@@ -105,7 +105,7 @@
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
 <div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee">TVA estimée · <%= finance.vat.period.label %></a>
-<a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
+<a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.pending ? 'À mettre à jour' : finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
 <div class="today-cards">

@@ -2,7 +2,7 @@
 <div class="page-head">
   <h1>Frais fixes</h1>
   <div class="fixed-cost-actions">
-    <a class="btn secondary" href="<%= base %>/frais-fixes/import">Mettre à jour</a>
+    <a class="btn secondary" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour</a>
     <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
   </div>
 </div>
@@ -25,6 +25,7 @@
         <% } else if (['htva', 'tvac'].includes(cost.vat_basis)) { %>
           <span>Taux à préciser</span>
         <% } %>
+        <% if (cost.variable_amount) { %><span>Montant variable</span><% } %>
         <% if (cost.bankNext) { %><span>Prélèvement prévu : <%= formatDate(cost.bankNext) %></span>
         <% } else if (cost.bank_day) { %><span>Jour du prélèvement : <%= cost.bank_day %></span><% } %>
         <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>

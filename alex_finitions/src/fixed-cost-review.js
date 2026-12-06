@@ -1,6 +1,6 @@
 'use strict';
 
-const {createHmac,randomBytes,timingSafeEqual}=require('node:crypto');
+const {createHash,createHmac,randomBytes,timingSafeEqual}=require('node:crypto');
 const {isValidISODate}=require('./format');
 const {fixedCostVatCents}=require('./fixed-costs');
 
@@ -93,16 +93,22 @@ function reviewExisting(transactions,costs,cadence,today) {
       &&delta<=Math.max(1000,Math.round(cost.amount_cents*.25));
     const small=last.score>=3 && delta<=Math.max(500,Math.round(cost.amount_cents*.04))
       && (rows.length===1||observed===cost.frequency);
-    const canChangeAmount=delta>0&&['tvac','sans_tva'].includes(cost.vat_basis)
-      &&(!cost.bank_amount_date||last.day>=cost.bank_amount_date);
+    const recent=rows.slice(-4);
+    const irregular=cost.frequency!=='an'&&observed===cost.frequency&&recent.length>=3&&new Set(recent.map(r=>r.cents)).size>=3;
+    const variable=cost.variable_amount===1||irregular;
+    const variableAverage=variable&&recent.length>=2?Math.round(recent.reduce((sum,r)=>sum+r.cents,0)/recent.length):null;
+    const canChangeAmount=delta>0&&['tvac','sans_tva'].includes(cost.vat_basis)&&cost.variable_amount!==1
+      &&(!irregular||repeated)&&(!cost.bank_amount_date||last.day>=cost.bank_amount_date);
     const amountReason=canChangeAmount?(repeated?'repeated':annual?'annual':small?'small':''):'';
     const amount=amountReason ? last.cents : null;
     // Do not infer a usual day from a single monthly debit or a cluster of irregular expenses.
     const habitual=(rows.length===1 && cost.frequency==='an' && last.score>=3 || sameSeries&&observed)
       ? normalDay(rows,frequency||cost.frequency) : null;
-    const schedule=habitual!==null&&(cost.bank_day!==habitual||cost.bank_latest_date!==last.day)
+    const step=steps[frequency||cost.frequency]||1;
+    const phaseChanged=Boolean(cost.bank_latest_date&&(monthNum(last.day)-monthNum(cost.bank_latest_date))%step!==0);
+    const schedule=habitual!==null&&(!cost.bank_day||!cost.bank_latest_date||Math.abs(cost.bank_day-habitual)>2||phaseChanged)
       ? {day:habitual,latest:last.day}:null;
-    updates.push({cost,latest:last.day,observedAmount:last.cents,observedCount:rows.length,amount,amountReason,frequency,schedule,
+    updates.push({cost,latest:last.day,observedAmount:last.cents,observedCount:rows.length,amount,amountReason,frequency,schedule,variable,variableAverage,
       priorAnnualAmount:cost.frequency==='an'&&observed==='an'?rows.at(-2)?.cents:null,
       upcoming:schedule?nextBankDate({...cost,bank_day:schedule.day,bank_latest_date:schedule.latest,frequency:frequency||cost.frequency},today):null});
   }
@@ -112,7 +118,21 @@ function reviewExisting(transactions,costs,cadence,today) {
 const signingKey=randomBytes(32);
 const sign=body=>createHmac('sha256',signingKey).update(body).digest();
 function snapshot(cost) {
-  return [cost.id,cost.title,cost.amount_cents,cost.frequency,cost.vat_basis,cost.vat_rate_bps,cost.vat_month||null,cost.vat_invoice_date||null,cost.bank_day||null,cost.bank_latest_date||null,cost.bank_amount_date||null];
+  return [cost.id,cost.title,cost.amount_cents,cost.frequency,cost.vat_basis,cost.vat_rate_bps,cost.vat_month||null,cost.vat_invoice_date||null,cost.bank_day||null,cost.bank_latest_date||null,cost.bank_amount_date||null,cost.variable_amount||0];
+}
+function proposalKey(before,proposal) {
+  const phase=proposal.schedule ? monthNum(proposal.schedule.latest)%(steps[proposal.frequency||before[3]]||1) : null;
+  return createHash('sha256').update(JSON.stringify([before,proposal.amount,proposal.frequency,proposal.schedule?.day??null,phase])).digest('hex');
+}
+function isPendingProposal(item) { return Boolean(item.schedule||item.frequency||item.amount!==null); }
+function pendingFixedReview(result,ignored) {
+  if(!result)return {result:null,count:0};
+  const updates=result.updates.filter(item=>!isPendingProposal(item)||!ignored.has(proposalKey(snapshot(item.cost),item)));
+  return {result:{...result,updates},count:updates.filter(isPendingProposal).length+result.suggestions.filter(p=>!p.already).length};
+}
+function ignoreKey(proposal,cost) {
+  if(!proposal||!cost||JSON.stringify(proposal.before)!==JSON.stringify(snapshot(cost))||!isPendingProposal(proposal))return null;
+  return proposalKey(proposal.before,proposal);
 }
 function sealUpdate(item) {
   const body=Buffer.from(JSON.stringify({expires:Date.now()+7200000,before:snapshot(item.cost),amount:item.amount,observedAt:item.latest,frequency:item.frequency,schedule:item.schedule})).toString('base64url');
@@ -142,4 +162,4 @@ function updatesFromSelection(cost,proposal,body) {
   if(body.frequency==='1'&&proposal.frequency)update.frequency=proposal.frequency;
   return update;
 }
-module.exports={nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection};
+module.exports={nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection,pendingFixedReview,ignoreKey};

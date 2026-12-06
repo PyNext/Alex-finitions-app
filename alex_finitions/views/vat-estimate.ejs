@@ -46,14 +46,19 @@
     <a class="btn secondary" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
   </div>
   <% if (bankRows !== null) { %>
-    <details open><summary><%= bankRows.length %> débit<%= bankRows.length===1?'':'s' %> importé<%= bankRows.length===1?'':'s' %> · <b data-vat-count><%= bankRows.filter(r=>!r.checked).length %></b> à vérifier</summary>
-      <ul class="vat-rows"><% for (const row of bankRows) { %>
+    <% const pending = bankRows.filter(row=>!row.checked); const checked = bankRows.filter(row=>row.checked); %>
+    <details open><summary><%= bankRows.length %> débit<%= bankRows.length===1?'':'s' %> importé<%= bankRows.length===1?'':'s' %> · <b data-vat-count><%= pending.length %></b> à vérifier</summary>
+      <ul class="vat-rows"><% for (const row of pending) { %>
         <li><div><strong><%= row.payee %></strong><small><%= formatDate(row.day) %> · <%= formatMoney(row.cents) %></small>
         <% if(row.candidate) { %><small>Facture possible : <a href="<%= base %>/tva-estimee/achats/<%= row.candidate.id %>"><%= row.candidate.reference %></a></small><% } else { %><small>Pas de facture identifiée automatiquement · <a href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>" target="_blank" rel="noopener">Ajouter une facture</a></small><% } %></div>
-        <% if(row.checked) { %><small>Vérifié</small><% } else { %><button type="button" class="secondary" data-vat-check="<%= row.hash %>" data-period="<%= vat.period.from %>" data-action="<%= base %>/tva-estimee/banque/verifier">Marquer vérifié</button><% } %></li>
+        <button type="button" class="secondary" data-vat-check="<%= row.hash %>" data-period="<%= vat.period.from %>" data-action="<%= base %>/tva-estimee/banque/verifier">Marquer vérifié</button></li>
       <% } %></ul>
     </details>
+    <% if (checked.length) { %><details><summary>Débits déjà vérifiés (<%= checked.length %>)</summary>
+      <ul class="vat-rows"><% for(const row of checked) { %><li><span><%= row.payee %> · <%= formatDate(row.day) %></span><strong><%= formatMoney(row.cents) %></strong></li><% } %></ul>
+    </details><% } %>
   <% } %>
+  <div><a class="btn secondary" href="<%= base %>/banque#a-traiter">Retour Banque</a></div>
   <% if (closed) { %><form method="post" action="<%= base %>/tva-estimee/controle" class="stack">
     <input type="hidden" name="period" value="<%= vat.period.from %>">
     <% if(completed) { %><button type="submit" class="secondary" name="reopen" value="1">Rouvrir le contrôle</button><% } else { %>

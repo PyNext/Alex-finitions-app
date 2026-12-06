@@ -32,6 +32,12 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
   const link = (p) => '/tva-estimee?periode=' + p.from;
   const overview = (period,invoices=db.listInvoices(),total=invoiceTotal,costs=fixedCostStore.listFixedCosts()) =>
     computeVat(invoices,period,total,db.getDashboardPurchaseVat(period.from),costs,store.list(period),store.matched(period));
+  const bankReview = (period) => bankSuggestions(bankRows(period.from,period.today),
+    store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from));
+  const bankPending = (period) => {
+    const checked=store.reviews(period.from);
+    return bankRows(period.from,period.today).filter(row=>row.cents<0&&!checked.has(row.reviewKey)).length;
+  };
   function display(req,res,period,options={}) {
     const current=periodFor();
     const purchases=store.list(period), costs=fixedCostStore.listFixedCosts();
@@ -42,8 +48,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       title:'TVA estimée',vat,purchases,sales,closed:period.from<current.from,completed:store.completed(period.from),
       previous:previousQuarter(period),current:current.from, amount:options.amount??decimal(vat.legacy),
       chantier:store.chantier(period),
-      bankRows:options.bankRows??(options.showBank ? bankSuggestions(bankRows(period.from,period.today),
-        store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from)) : null),
+      bankRows:options.bankRows??(options.showBank ? bankReview(period) : null),
       saved:options.saved??false,errors:options.errors??[],
     });
   }
@@ -200,7 +205,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     store.remove(row.id);store.reopen(p.from);
     return redirect(req,res,link(p));
   });
-  return {overview, pendingCount:store.pendingCount, projectPurchases:store.projectPurchases, projectBookedTotal:store.projectBookedTotal, reminder(today) {
+  return {overview, bankPending, pendingCount:store.pendingCount, projectPurchases:store.projectPurchases, projectBookedTotal:store.projectBookedTotal, reminder(today) {
     const from=previousQuarter(vatQuarter(today));
     let pending = null;
     for (let quarter = from; quarter >= '2026-10-01'; quarter = previousQuarter(vatQuarter(quarter))) {

@@ -4,19 +4,26 @@
 <section class="card stack">
   <p class="hint">Les propositions ci-dessous utilisent les mouvements déjà importés dans Batibot. Pas besoin de recharger le même CSV ici.</p>
   <div class="fixed-cost-actions">
-    <a class="btn" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
+    <a class="btn" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour</a>
+    <a class="btn secondary" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Voir les frais fixes</a>
+    <a class="btn secondary" href="<%= base %>/banque">Retour Banque</a>
   </div>
-  <% if(!result) { %><p class="hint">Pas encore de mouvements importés.</p><% } %>
+  <% if(!result) { %><p class="hint">Appuie sur Mettre à jour pour chercher des propositions dans les mouvements disponibles.</p><% } %>
 </section>
 <% if (result) { %>
   <section class="stack" aria-labelledby="fixed-cost-update-results">
     <h2 id="fixed-cost-update-results">Mettre à jour les frais existants</h2>
     <p class="hint">Coche uniquement les changements que tu veux garder. Aucun frais n’est supprimé. La date de facture et les réglages de TVA ne sont jamais remplacés par un débit bancaire.</p>
-    <% for (const update of result.updates) { %>
+    <% const actionable = result.updates.filter(item=>item.schedule||item.amount!==null||item.frequency);
+       const observed = result.updates.filter(item=>!item.schedule&&item.amount===null&&!item.frequency);
+       const existingSuggestions = result.suggestions.filter(item=>item.already);
+       const newSuggestions = result.suggestions.filter(item=>!item.already); %>
+    <% for (const update of actionable) { %>
       <form method="post" action="<%= base %>/frais-fixes/import/actualiser" class="card stack fixed-cost-candidate" data-candidate data-saved-label="Mis à jour">
         <h3><%= update.cost.title %></h3>
         <p class="hint"><%= update.observedCount %> débit<%= update.observedCount===1?'':'s' %> retrouvé<%= update.observedCount===1?'':'s' %>. Dernier le <%= formatDate(update.latest) %> : <strong><%= formatMoney(update.observedAmount) %></strong>.</p>
+        <% if(update.variable) { %><p class="hint">Montant variable<%= update.variableAverage!==null?' · moyenne des dernières sorties : '+formatMoney(update.variableAverage):'' %>. La variation seule ne demande pas de correction. <a href="<%= base %>/frais-fixes/<%= update.cost.id %>">Réglage du frais</a>.</p><% } %>
         <% if (update.cost.vat_basis === 'htva') { %><p class="hint">La fiche est en HTVA ; le montant débité ne remplace pas le montant HTVA. <a href="<%= base %>/frais-fixes/<%= update.cost.id %>">Vérifier sur la facture</a>.</p><% } %>
         <% if (update.schedule || update.amount !== null || update.frequency) { %>
           <input type="hidden" name="proposal" value="<%= sealUpdate(update) %>">
@@ -29,10 +36,26 @@
           <% if (update.frequency) { %>
             <label class="vat-check"><input type="checkbox" name="frequency" value="1"> <span>Fréquence : <%= update.cost.frequency %> → <strong><%= update.frequency %></strong>.</span></label>
           <% } %>
-          <div class="fixed-cost-actions"><button type="submit">Appliquer les changements cochés</button><button type="button" class="secondary" data-ignore-proposal>Ignorer</button><p class="hint" role="status" data-candidate-status></p></div>
+          <div class="fixed-cost-actions"><button type="submit">Appliquer les changements cochés</button><button type="button" class="secondary" data-ignore-proposal="<%= base %>/frais-fixes/import/ignorer">Ignorer cette proposition</button><p class="hint" role="status" data-candidate-status></p></div>
         <% } else { %><p class="hint">Aucun changement suffisamment clair à proposer. <a href="<%= base %>/frais-fixes/<%= update.cost.id %>">Vérifier la fiche</a>.</p><% } %>
       </form>
     <% } %>
+    <% if (observed.length || existingSuggestions.length) { %>
+      <details class="card stack">
+        <summary>Frais reconnus sans changement à traiter</summary>
+        <ul class="vat-rows">
+          <% for (const item of observed) { %>
+            <li><div><a href="<%= base %>/frais-fixes/<%= item.cost.id %>"><%= item.cost.title %></a><small>Dernier débit : <%= formatDate(item.latest) %> · <%= formatMoney(item.observedAmount) %></small>
+              <% if(item.variable) { %><small>Montant variable<%= item.variableAverage!==null?' · moyenne des dernières sorties : '+formatMoney(item.variableAverage):'' %></small><% } %></div></li>
+          <% } %>
+          <% for (const item of existingSuggestions.filter(p=>!observed.some(o=>o.cost.title===p.title) && !actionable.some(o=>o.cost.title===p.title))) { %>
+            <li><span><%= item.title %></span><small>Déjà présent dans tes frais fixes.</small></li>
+          <% } %>
+        </ul>
+        <% if(existingSuggestions.length) { %><p class="hint">Déjà présent dans les frais fixes : aucun ajout en double.</p><% } %>
+      </details>
+    <% } %>
+    <% if(!actionable.length && result.updates.length) { %><p class="hint">Aucune correction à accepter sur les frais reconnus.</p><% } %>
     <% if (result.ambiguous.length) { %><p class="hint">Plusieurs contrats ou débits possibles, non modifiés : <%= result.ambiguous.join(', ') %>.</p><% } %>
     <% if (!result.updates.length && !result.ambiguous.length) { %><p class="hint">Aucun frais existant reconnu dans ce CSV.</p><% } %>
   </section>
@@ -40,7 +63,7 @@
     <h2 id="fixed-cost-import-results">Frais à vérifier</h2>
     <p class="hint"><%= result.count %> opérations uniques<% if (result.from) { %> · <%= formatDate(result.from) %> au <%= formatDate(result.to) %><% } %><% if (result.duplicates) { %> · <%= result.duplicates %> doublon(s) ignoré(s)<% } %><% if (result.rejectedCurrency) { %> · <%= result.rejectedCurrency %> opération(s) hors EUR ignorée(s)<% } %></p>
     <p class="hint">Une dépense récurrente n’est pas toujours un frais fixe. Vérifie le libellé, le montant et la fréquence avant de l’ajouter. Un montant variable n’est qu’une moyenne des paiements repérés.</p>
-    <% for (const suggestion of result.suggestions) { %>
+    <% for (const suggestion of newSuggestions) { %>
     <form method="post" action="<%= base %>/frais-fixes/import/ajouter" class="card stack fixed-cost-candidate" data-candidate>
       <h3><%= suggestion.title %></h3>
       <p class="hint"><%= suggestion.category || 'Catégorie à vérifier' %> · <%= suggestion.count %> paiement(s) repéré(s) · dernier le <%= formatDate(suggestion.latest) %><% if (suggestion.variable) { %> · Montants variables<% } %></p>
@@ -77,10 +100,10 @@
       <% } %>
     </form>
     <% } %>
-    <% if (!result.suggestions.length) { %><p class="empty">Aucun nouveau frais récurrent à proposer. Essaie un export sur une période plus longue ou ajoute le frais manuellement.</p><% } %>
+    <% if (!newSuggestions.length) { %><p class="empty">Aucun nouveau frais récurrent à proposer. Essaie un export sur une période plus longue ou ajoute le frais manuellement.</p><% } %>
     <% if (result.omitted) { %><p class="hint">100 suggestions affichées. Essaie une période plus courte pour voir les autres.</p><% } %>
   </section>
   <script src="<%= base %>/fixed-cost-vat.js?v=1.8.20" defer></script>
-  <script src="<%= base %>/fixed-cost-import.js?v=1.8.23" defer></script>
+  <script src="<%= base %>/fixed-cost-import.js?v=1.8.25" defer></script>
 <% } %>
 <%- include('partials/foot') %>

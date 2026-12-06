@@ -17,7 +17,7 @@
     <% } else if(data.count) { %>
       <h2 class="cashflow-net <%= data.net < 0?'cashflow-negative':'' %>"><%= data.net>0?'+':'' %><%= formatMoney(data.net) %></h2>
       <p class="hint">Différence entre entrées et sorties importées · <%= data.count %> mouvement(s) du <%= formatDate(data.from) %> au <%= formatDate(data.to) %>.</p>
-    <% } else { %><h2>Aucun CSV importé</h2><% } %>
+    <% } else { %><h2><%= data.pending ? 'Mouvements prêts à afficher' : 'Aucun mouvement affiché' %></h2><% } %>
   </div>
   <dl class="vat-estimate-detail">
     <div><dt>Entrées d’argent</dt><dd><%= data.count&&!data.mixed?formatMoney(data.entries):'—' %></dd></div>
@@ -27,11 +27,16 @@
 </section>
 <section class="card stack vat-page-section" id="import">
   <h2>Mouvements Belfius</h2>
-  <div class="fixed-cost-actions">
-    <a class="btn" href="<%= base %>/solde?vue=<%= data.period.view %>&amp;periode=<%= data.period.from %>&amp;maj=1">Mettre à jour</a>
+  <% if(data.pending) { %>
+    <p class="notice" role="status"><%= data.pending %> nouveau<%= data.pending===1?'':'x' %> mouvement<%= data.pending===1?'':'s' %> dans Banque pour cette période.</p>
+  <% } else if(data.anyPending) { %><p class="hint">De nouveaux mouvements sont disponibles dans d’autres périodes.</p><% } %>
+  <form method="post" class="fixed-cost-actions" action="<%= base %>/solde/actualiser">
+    <input type="hidden" name="view" value="<%= data.period.view %>">
+    <input type="hidden" name="period" value="<%= data.period.from %>">
+    <button type="submit">Mettre à jour</button>
     <a class="btn secondary" href="<%= base %>/banque">Importer un CSV dans Banque</a>
-  </div>
-  <p class="hint">Mettre à jour reprend les mouvements déjà importés dans Banque, sans recharger un fichier.</p>
+  </form>
+  <p class="hint">L’import garde le solde affiché tel quel. Ce bouton reprend les nouveaux mouvements pour les vues Mois, Trimestre et Année, sans te redemander le CSV.</p>
 </section>
 <% if(data.count) { %>
 <section class="card stack vat-page-section">
@@ -48,6 +53,9 @@
     <ul class="vat-rows"><% for(const row of data.movements) { %><li><span><%= formatDate(row.day) %> · <%= row.cents>0?'Entrée':'Sortie' %></span><strong><%= row.cents>0?'+':'' %><%= formatMoney(row.cents) %></strong></li><% } %></ul>
   </details>
   <% } %>
+</section>
+<% } %>
+<% if(data.count||data.pending) { %><section class="card stack vat-page-section">
   <details><summary>Effacer les mouvements de cette période</summary>
     <form method="post" class="stack" action="<%= base %>/solde/effacer">
       <input type="hidden" name="period" value="<%= data.period.from %>">

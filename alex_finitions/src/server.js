@@ -17,7 +17,7 @@ const { installCashflowRoutes } = require('./cashflow');
 const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, suggestFromTransactions, fixedCostImportKey } = require('./fixed-cost-import');
-const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection } = require('./fixed-cost-review');
+const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection, pendingFixedReview, ignoreKey } = require('./fixed-cost-review');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -569,7 +569,12 @@ const vatRegister = installVatRoutes(app,{
 });
 
 const cashflow = installCashflowRoutes(app,{
-  file:path.join(dataDir,'app.db'),render,redirect,monthlyEstimate(today) {
+  file:path.join(dataDir,'app.db'),render,redirect,bankReviewSummary(today) {
+    const current=vatQuarter(today), lastDay=addDays(current.from,-1);
+    const previous={...vatQuarter(lastDay),today:lastDay};
+    const vatItems=[previous,current].map(p=>({from:p.from,label:p.label,count:vatRegister.bankPending(p)})).filter(p=>p.count);
+    return {fixed:bankFixedReview(today).count,vat:vatItems.reduce((sum,p)=>sum+p.count,0),vatItems};
+  },monthlyEstimate(today) {
     const receipts=monthlyReceipts(db.listInvoices(),today,id=>summarize(db.getInvoiceLines(id)));
     return monthlyCoverage(today,receipts.at(-1).htva,fixedCostStore.listFixedCosts());
   },
@@ -629,12 +634,22 @@ function renderBankImport(req, res, result = null, errors = [], status = errors.
   });
 }
 
-app.get('/frais-fixes/import', (req,res)=>{
-  const today=todayISO(), start=(Number(today.slice(0,4))-3)+'-01-01';
+function bankFixedReview(today=todayISO()) {
+  const start=(Number(today.slice(0,4))-3)+'-01-01';
   const imported=cashflow.bankRows(start,today);
   // When the company changes bank account, use only its most recent account for recurring-cost matching.
   const source=imported.length?imported.filter(row=>row.account===imported[0].account):[];
-  return renderBankImport(req,res,source.length?suggestFromTransactions(source,fixedCostStore.listFixedCosts(),today):null);
+  const result=source.length?suggestFromTransactions(source,fixedCostStore.listFixedCosts(),today):null;
+  return pendingFixedReview(result,fixedCostStore.ignoredProposals());
+}
+app.get('/frais-fixes/import',(req,res)=>renderBankImport(req,res,req.query.maj==='1'?bankFixedReview().result:null));
+
+app.post('/frais-fixes/import/ignorer',(req,res)=>{
+  const proposal=openUpdate(req.body?.proposal), cost=proposal?fixedCostStore.getFixedCost(proposal.before[0]):null;
+  const key=ignoreKey(proposal,cost);
+  if(!key)return res.status(409).json({errors:['La proposition a changé ou a expiré. Relance la comparaison.']});
+  fixedCostStore.ignoreProposal(cost.id,key);
+  return res.json({ok:true});
 });
 
 app.post('/frais-fixes/import', (req, res) => {

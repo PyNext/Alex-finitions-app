@@ -1,6 +1,7 @@
 'use strict';
 
 const {test}=require('node:test');
+const {DatabaseSync}=require('node:sqlite');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
@@ -94,7 +95,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
     return post('/solde/import',f);
   };
   assert.match(await(await get('/')).text(),new RegExp(ingress+'/solde'));
-  assert.match(await(await get('/solde')).text(),/Aucun CSV importé/);
+  assert.match(await(await get('/solde')).text(),/Aucun mouvement affiché/);
   assert.equal((await upload([[p.from,'12,00']],p.from,'photo.pdf')).status,400);
   const quarterPage=await get('/solde?vue=trimestre');
   preference=quarterPage.headers.get('set-cookie').split(';')[0];
@@ -106,6 +107,18 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.equal(r.status,200,page.match(/alert[^]*?\<\/ul>/)?.[0].slice(0,600));
   assert.match(page,/2 mouvement\(s\) ajouté\(s\)/);
   assert.match(page,/1 hors période/);
+  assert.doesNotMatch(page,/\+118,00\s+€/);
+  assert.match(page,/2 nouveaux mouvements dans Banque/);
+  const homeBefore=await(await get('/')).text();
+  assert.match(homeBefore,/Nouveaux mouvements · mettre à jour/);
+  assert.doesNotMatch(homeBefore,/\+118,00\s+€/);
+  assert.doesNotMatch(await(await get('/solde?vue=trimestre&ok=1')).text(),/\+118,00\s+€/);
+  const apply = () => post('/solde/actualiser',new URLSearchParams({period:p.from,view:'trimestre'}));
+  const applied=await apply();
+  assert.equal(applied.status,302);
+  assert.match(applied.headers.get('location'),/ok=1$/);
+  page=await(await get('/solde?vue=trimestre&ok=1')).text();
+  assert.match(page,/Solde mis à jour avec les mouvements de Banque/);
   assert.match(page,/\+118,00\s+€/);
   assert.match(page,/150,00\s+€/);
   assert.match(page,/32,00\s+€/);
@@ -120,7 +133,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(mobile,/Solde de l’année[\s\S]*?\+118,00\s+€/);
 
   assert.match(await(await upload(values)).text(),/0 mouvement\(s\) ajouté\(s\) · 2 doublon\(s\) ignoré/);
-  assert.match(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/Aucun CSV importé/);
+  assert.match(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/Aucun mouvement affiché/);
   const db=require('../src/db');
   db.saveFixedCost({title:'Logiciel Annuel Démo',frequency:'an',amount_cents:5500});
   const menu=await(await get('/menu')).text();
@@ -128,27 +141,51 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   const bank=await(await get('/banque')).text();
   assert.match(bank,new RegExp('action="'+ingress+'/banque/import"'));
   assert.doesNotMatch(await(await get('/solde')).text(),/name="statements"/);
-  assert.match(await(await get('/solde?vue=trimestre&maj=1')).text(),/Solde recalculé avec les mouvements déjà importés/);
+  assert.match(await(await get('/solde?vue=trimestre')).text(),/action="[^"]*\/solde\/actualiser"/);
   const statement=new FormData();
   statement.append('statements',new Blob([csv(row(bankDay(prior),'-55,00',{payee:'Logiciel Annuel Démo'}))]),'banque.csv');
   const shared=await post('/banque/import',statement);
   assert.equal(shared.status,200);
-  assert.match(await shared.text(),/1 mouvement\(s\) ajouté/);
-  const fees=await(await get('/frais-fixes/import')).text();
+  const recap=await shared.text();
+  assert.match(recap,/1 mouvement\(s\) ajouté/);
+  assert.match(recap,/1 mise à jour · 1 nouveau mouvement/);
+  assert.match(recap,/1 proposition à vérifier/);
+  assert.match(recap,/2 débits à contrôler/);
+  assert.match(recap,/Plus tard/);
+  assert.match(await(await get('/banque')).text(),/1 proposition à vérifier/);
+  assert.doesNotMatch(await(await get('/frais-fixes/import')).text(),/Logiciel Annuel Démo/);
+  const fees=await(await get('/frais-fixes/import?maj=1')).text();
   assert.match(fees,/Logiciel Annuel Démo[\s\S]*?Jour bancaire/);
+  const proposal=/name="proposal" value="([^"]+)"/.exec(fees)[1];
+  assert.equal((await post('/frais-fixes/import/ignorer',new URLSearchParams({proposal}))).status,200);
+  assert.match(await(await get('/banque')).text(),/0 propositions à vérifier/);
+  assert.doesNotMatch(await(await get('/frais-fixes/import?maj=1')).text(),/name="proposal"/);
+  assert.equal(db.listFixedCosts().find(c=>c.title==='Logiciel Annuel Démo').amount_cents,5500);
+  const vatControl=await(await get('/tva-estimee?periode='+p.from+'&banque=1')).text();
+  const reviewHash=/data-vat-check="([a-f0-9]{64})"/.exec(vatControl)[1];
+  assert.equal((await post('/tva-estimee/banque/verifier',new URLSearchParams({period:p.from,hash:reviewHash}))).status,200);
+  assert.match(await(await get('/banque')).text(),/1 débit à contrôler/);
+
   assert.doesNotMatch(fees,/name="statements"/);
+  assert.doesNotMatch(await(await get('/tva-estimee?periode='+prior)).text(),/Logiciel Annuel Démo/);
   const quarterVat=await(await get('/tva-estimee?periode='+prior+'&banque=1')).text();
   assert.match(quarterVat,/Logiciel Annuel Démo/);
   assert.match(quarterVat,/1 débit importé/);
   assert.doesNotMatch(quarterVat,/name="statements"/);
   assert.match(quarterVat,/Mettre à jour/);
+  const pastHash=/data-vat-check="([a-f0-9]{64})"/.exec(quarterVat)[1];
+  assert.equal((await post('/tva-estimee/banque/verifier',new URLSearchParams({period:prior,hash:pastHash}))).status,200);
+  assert.match(await(await get('/banque')).text(),/0 débits à contrôler/);
+
+  assert.doesNotMatch(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/-55,00\s+€/);
+  assert.equal((await apply()).status,302);
   assert.match(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/-55,00\s+€/);
 
   const vat=await(await get('/tva-estimee')).text();
   assert.match(vat,/Estimation incomplète/);
   assert.equal((await post('/solde/effacer',new URLSearchParams({period:p.from,view:'trimestre'}))).status,400);
   assert.equal((await post('/solde/effacer',new URLSearchParams({period:p.from,view:'trimestre',confirm:'1'}))).status,302);
-  assert.match(await(await get('/solde')).text(),/Aucun CSV importé/);
+  assert.match(await(await get('/solde')).text(),/Aucun mouvement affiché/);
 });
 
 test('mois, trimestre et année utilisent les mêmes opérations, et effacer un mois ne touche pas les autres',t=>{
@@ -182,4 +219,33 @@ test('mois, trimestre et année utilisent les mêmes opérations, et effacer un 
   assert.equal(store.summary(year).mixed,true);
   assert.equal(store.summary(year).net,null);
   assert.equal(store.summary(quarter).net,-3000);
+});
+
+test('migration 1.8.24 : conserve le solde existant et met les prochains imports en attente',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'batibot-cash-migration-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const location=path.join(dir,'cash.sqlite');
+  const db=new DatabaseSync(location);
+  const first=reviewCashflowFiles([csv(row('03/10/2026','100,00'))],period);
+  db.exec(`
+    CREATE TABLE cashflow_quarters(period TEXT PRIMARY KEY,account_hash TEXT NOT NULL);
+    CREATE TABLE cashflow_movements(id INTEGER PRIMARY KEY,period TEXT NOT NULL,day TEXT NOT NULL,cents INTEGER NOT NULL,
+      signature TEXT NOT NULL,reference_hash TEXT,payee TEXT NOT NULL DEFAULT '',label TEXT NOT NULL DEFAULT '',memo TEXT NOT NULL DEFAULT '',
+      UNIQUE(period,reference_hash));
+  `);
+  db.prepare('INSERT INTO cashflow_quarters VALUES (?,?)').run(period.from,first.account);
+  db.prepare('INSERT INTO cashflow_movements(period,day,cents,signature) VALUES (?,?,?,?)')
+    .run(period.from,first.rows[0].day,first.rows[0].cents,first.rows[0].signature);
+  db.close();
+  const store=cashflowStore(location);
+  assert.equal(store.summary(period,false,true).net,10000);
+  assert.equal(store.summary(period,false,true).pending,0);
+  store.add(period,reviewCashflowFiles([csv(row('07/10/2026','-5,00'))],period));
+  assert.equal(store.summary(period,false,true).net,10000);
+  assert.equal(store.summary(period,false,true).pending,1);
+  assert.equal(store.summary(period).net,9500);
+  assert.equal(store.bankRows(period.from,period.today).length,2);
+  store.applyBalance();
+  assert.equal(cashflowStore(location).summary(period,false,true).net,9500);
+  assert.equal(store.summary(period,false,true).pending,0);
 });

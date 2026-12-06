@@ -29,6 +29,13 @@
     <%- include('partials/fixed-cost-vat-month', { vatMonth: fields.vat_month }) %>
     <p class="hint">Ce mois sert de repère uniquement si aucune date de facture n’est renseignée. Un frais annuel ou trimestriel sans repère n’entre pas dans la TVA prévue.</p>
   </details>
+  <label>Comportement du montant
+    <select name="variable_amount">
+      <option value="0"<%= fields.variable_amount!==1?' selected':'' %>>Montant stable</option>
+      <option value="1"<%= fields.variable_amount===1?' selected':'' %>>Montant variable</option>
+    </select>
+  </label>
+  <p class="hint">Pour un frais variable, Batibot montre les débits observés sans proposer de remplacer le montant de référence à chaque import.</p>
   <label>Jour habituel du prélèvement (facultatif)
     <input type="number" min="1" max="31" name="bank_day" value="<%= fields.bank_day || '' %>" inputmode="numeric">
   </label>
