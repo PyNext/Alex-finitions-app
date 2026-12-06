@@ -3,7 +3,7 @@
   <h1><%= title %></h1>
 </div>
 <%- include('partials/alerts') %>
-<form method="post" class="card stack" action="<%= base %>/frais-fixes<%= id ? '/' + id : '' %>">
+<form method="post" class="card stack" action="<%= base %>/frais-fixes<%= fromImport ? '/import/ajouter' : id ? '/' + id : '' %>">
   <label>Libellé
     <input name="title" value="<%= fields.title %>" maxlength="100" required>
   </label>
@@ -13,6 +13,7 @@
     </label>
     <label>Fréquence
       <select name="frequency" required>
+        <% if (!fields.frequency) { %><option value="" selected>À choisir</option><% } %>
         <% for (const frequency of ['mois', 'trimestre', 'an']) { %>
           <option value="<%= frequency %>"<% if (fields.frequency === frequency) { %> selected<% } %>>Par <%= frequency %></option>
         <% } %>

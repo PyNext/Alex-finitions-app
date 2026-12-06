@@ -1,0 +1,55 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1><%= title %></h1></div>
+<%- include('partials/alerts') %>
+<form method="post" enctype="multipart/form-data" action="<%= base %>/frais-fixes/import" class="card stack">
+  <p class="hint">Utilise l’export CSV des transactions Belfius, pas les PDF ou les photos. Tu peux sélectionner jusqu’à 5 CSV, même si leurs périodes se chevauchent.</p>
+  <label>Extraits CSV
+    <input type="file" name="statements" accept=".csv,text/csv" multiple required>
+  </label>
+  <div class="fixed-cost-actions">
+    <button type="submit">Analyser les extraits</button>
+    <a class="btn secondary" href="<%= base %>/frais-fixes">Voir les frais fixes</a>
+  </div>
+  <p class="hint">Analyse sur le serveur Batibot. Les fichiers et les opérations ne sont pas conservés ; seuls les frais que tu ajoutes sont enregistrés.</p>
+</form>
+<% if (result) { %>
+  <section class="stack" aria-labelledby="fixed-cost-import-results">
+    <h2 id="fixed-cost-import-results">Frais à vérifier</h2>
+    <p class="hint"><%= result.count %> opérations uniques<% if (result.from) { %> · <%= formatDate(result.from) %> au <%= formatDate(result.to) %><% } %><% if (result.duplicates) { %> · <%= result.duplicates %> doublon(s) ignoré(s)<% } %><% if (result.rejectedCurrency) { %> · <%= result.rejectedCurrency %> opération(s) hors EUR ignorée(s)<% } %></p>
+    <p class="hint">Une dépense récurrente n’est pas toujours un frais fixe. Vérifie le libellé, le montant et la fréquence avant de l’ajouter. Un montant variable n’est qu’une moyenne des paiements repérés.</p>
+    <% for (const suggestion of result.suggestions) { %>
+    <form method="post" action="<%= base %>/frais-fixes/import/ajouter" class="card stack fixed-cost-candidate" data-candidate>
+      <h3><%= suggestion.title %></h3>
+      <p class="hint"><%= suggestion.category || 'Catégorie à vérifier' %> · <%= suggestion.count %> paiement(s) repéré(s) · dernier le <%= formatDate(suggestion.latest) %><% if (suggestion.variable) { %> · Montants variables<% } %></p>
+      <% if (suggestion.already) { %>
+        <p class="hint">Déjà présent dans tes frais fixes.</p>
+      <% } else { %>
+        <label>Libellé
+          <input name="title" value="<%= suggestion.title %>" maxlength="100" required>
+        </label>
+        <div class="fixed-cost-inputs">
+          <label>Montant (€)
+            <input name="amount" inputmode="decimal" value="<%= amountInput(suggestion.cents) %>" maxlength="20" required>
+          </label>
+          <label>Fréquence
+            <select name="frequency" required>
+              <option value="">À choisir</option>
+              <% for (const frequency of ['mois', 'trimestre', 'an']) { %>
+                <option value="<%= frequency %>"<% if (frequency === suggestion.frequency) { %> selected<% } %>>Par <%= frequency %></option>
+              <% } %>
+            </select>
+          </label>
+        </div>
+        <div class="fixed-cost-actions">
+          <button type="submit">Ajouter ce frais</button>
+          <p class="hint" role="status" data-candidate-status></p>
+        </div>
+      <% } %>
+    </form>
+    <% } %>
+    <% if (!result.suggestions.length) { %><p class="empty">Aucun frais récurrent repéré. Essaie un export sur une période plus longue ou ajoute le frais manuellement.</p><% } %>
+    <% if (result.omitted) { %><p class="hint">100 suggestions affichées. Essaie une période plus courte pour voir les autres.</p><% } %>
+  </section>
+  <script src="<%= base %>/fixed-cost-import.js?v=1.8.18" defer></script>
+<% } %>
+<%- include('partials/foot') %>

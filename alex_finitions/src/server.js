@@ -13,6 +13,7 @@ const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter, estimateVat, readPurchaseVat } = require('./dashboard');
 const { monthlyCost, readFixedCost, suggestions } = require('./fixed-costs');
+const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -301,7 +302,8 @@ function navFor(req) {
 function mobileBack(view, data) {
   switch (view) {
     case 'fixed-costs-list': return '/';
-    case 'fixed-cost-form': return '/frais-fixes';
+    case 'fixed-cost-form':
+    case 'fixed-cost-import': return '/frais-fixes';
     case 'client-form': return safeLocalPath(data.retour) || '/clients';
     case 'article-form': return '/articles';
     case 'settings':
@@ -572,9 +574,9 @@ app.get('/frais-fixes', (req, res) => {
   });
 });
 
-function renderFixedCost(req, res, id, fields, errors = []) {
+function renderFixedCost(req, res, id, fields, errors = [], fromImport = false) {
   res.status(errors.length ? 400 : 200);
-  render(req, res, 'fixed-cost-form', { title: id ? 'Modifier le frais fixe' : 'Ajouter un frais fixe', id, fields, errors });
+  render(req, res, 'fixed-cost-form', { title: id ? 'Modifier le frais fixe' : 'Ajouter un frais fixe', id, fields, errors, fromImport });
 }
 
 function fixedCostId(req) {
@@ -595,6 +597,55 @@ app.post('/frais-fixes', (req, res) => {
   const { fields, cost, errors } = readFixedCost(req.body);
   if (errors.length) return renderFixedCost(req, res, null, fields, errors);
   db.saveFixedCost(cost);
+  return redirect(req, res, '/frais-fixes');
+});
+
+const importBankCsv = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 1024 * 1024, files: 5, fields: 0, parts: 6 },
+  fileFilter: (req, file, done) => {
+    if (!/\.csv$/i.test(file.originalname)) return done(new Error('Seuls les fichiers .csv sont acceptés.'));
+    return done(null, true);
+  },
+}).array('statements', 5);
+
+function renderBankImport(req, res, result = null, errors = []) {
+  res.status(errors.length ? 400 : 200);
+  render(req, res, 'fixed-cost-import', {
+    title: 'Importer des extraits CSV', result, errors,
+    amountInput: (cents) => formatFixed(cents, 2),
+  });
+}
+
+app.get('/frais-fixes/import', (req, res) => renderBankImport(req, res));
+
+app.post('/frais-fixes/import', (req, res) => {
+  importBankCsv(req, res, (error) => {
+    if (error) {
+      const message = error instanceof multer.MulterError ? 'Choisis jusqu’à 5 fichiers CSV de 1 Mo maximum chacun.' : error.message;
+      return renderBankImport(req, res, null, [message]);
+    }
+    if (!req.files?.length) return renderBankImport(req, res, null, ['Choisis au moins un fichier CSV.']);
+    try {
+      return renderBankImport(req, res, suggestFixedCosts(req.files.map(({ buffer }) => buffer), db.listFixedCosts()));
+    } catch (err) {
+      return renderBankImport(req, res, null, [err.message]);
+    }
+  });
+});
+
+app.post('/frais-fixes/import/ajouter', (req, res) => {
+  const wantsJson = req.get('accept') === 'application/json';
+  const { fields, cost, errors } = readFixedCost(req.body);
+  if (!errors.length && db.listFixedCosts().some(({ title }) => fixedCostImportKey(title) === fixedCostImportKey(cost.title))) {
+    errors.push('Il existe déjà un frais portant ce nom. Modifie le frais existant ou distingue les deux contrats.');
+  }
+  if (errors.length) {
+    if (wantsJson) return res.status(400).json({ errors });
+    return renderFixedCost(req, res, null, fields, errors, true);
+  }
+  db.saveFixedCost(cost);
+  if (wantsJson) return res.json({ ok: true });
   return redirect(req, res, '/frais-fixes');
 });
 

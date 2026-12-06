@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Batibot</title>
-  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.17">
+  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.18">
   <link rel="stylesheet" href="<%= base %>/desktop.css?v=1.7.0" media="screen and (min-width: 1000px)">
   <% if (typeof autoZones !== 'undefined' && autoZones && !invoice && clients.length) { %>
   <link rel="stylesheet" href="<%= base %>/cartes/leaflet-1.9.4.css">
@@ -33,6 +33,7 @@
   <% } %>
 </head>
 <body class="<%= [bodyClass, showNav ? 'has-nav' : ''].filter(Boolean).join(' ') %>">
+<div class="standalone-top-tone" aria-hidden="true"></div>
 <% if (showNav) { %>
 <%- include('launch-splash') %>
 <header class="top">

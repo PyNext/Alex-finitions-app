@@ -1,3 +1,8 @@
+## 1.8.18
+
+- Frais fixes : import CSV Belfius avec suggestions à vérifier et ajout uniquement sur validation. Les fichiers et opérations ne sont pas conservés.
+- iPhone : fond uni à la barre d’état pour éviter l’effet de flou WebKit et en-têtes Accueil et Menu rapprochés du haut.
+
 ## 1.8.17
 
 - Accueil mobile compact : un bloc Argent avec le solde et le détail replié, les impayés et le graphique des encaissements.

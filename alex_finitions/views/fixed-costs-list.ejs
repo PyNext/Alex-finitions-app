@@ -1,7 +1,10 @@
 <%- include('partials/head') %>
 <div class="page-head">
   <h1>Frais fixes</h1>
-  <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
+  <div class="fixed-cost-actions">
+    <a class="btn secondary" href="<%= base %>/frais-fixes/import">Importer un CSV</a>
+    <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
+  </div>
 </div>
 <div class="fixed-cost-total">
   <strong><%= formatMoney(total) %> / mois</strong>
