@@ -304,12 +304,15 @@ function navFor(req) {
 
 function mobileBack(view, data) {
   switch (view) {
+    case 'quotes-list':
+    case 'not-found':
     case 'fixed-costs-list': return '/';
     case 'fixed-cost-form':
     case 'fixed-cost-import': return '/frais-fixes';
     case 'client-form': return safeLocalPath(data.retour) || '/clients';
     case 'article-form': return '/articles';
     case 'settings':
+    case 'clients-list':
     case 'articles-list':
     case 'invoices-list': return '/menu';
     case 'quote-form': return data.invoice ? '/factures' : '/devis';

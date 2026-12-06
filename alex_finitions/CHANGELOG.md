@@ -1,3 +1,10 @@
+## 1.8.21
+
+- Frais fixes : menu ⋯ avec Modifier et Effacer. Sur mobile, glisse vers la gauche sur un frais, un devis effaçable ou un brouillon de facture pour révéler Effacer. La suppression reste soumise à confirmation.
+- Mobile : le même dessin de plan sur Accueil et Menu ; un quadrillage unique pour les pages de travail, sans modifier les PDF ni l’ordinateur.
+- Encodage des devis sur mobile : postes plus compacts, menu ⋯ rond dans le coin supérieur droit et champs chiffrés moins hauts.
+- Mobile : en-tête Batibot de même hauteur sur les pages de travail, flèche Retour aussi sur les listes Devis et Clients, et même pastille ⋯ sur les cartes avec menu.
+
 ## 1.8.20
 
 - Frais fixes : choix TVA requis et taux à saisir pour HTVA/TVAC. Les imports d’assurance proposent « Sans TVA », à confirmer. Montant de TVA indicatif par frais, sans report dans la déclaration ou la carte TVA estimée.

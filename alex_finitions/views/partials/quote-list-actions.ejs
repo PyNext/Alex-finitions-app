@@ -1,7 +1,7 @@
 <% const flat = typeof compact === 'boolean' && compact; %>
 <div class="quote-list-actions">
   <% if (!flat) { %><a href="<%= base %>/devis/<%= quote.id %>/apercu">PDF</a><% } %>
-  <details class="quote-actions">
+  <details class="quote-actions corner-action">
     <summary class="btn secondary" aria-label="Actions du devis <%= quote.number %>">⋯</summary>
     <div class="quote-actions-options">
       <% if (flat) { %><a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/apercu">Voir le PDF</a><% } %>
@@ -27,7 +27,7 @@
       <button class="danger" type="button" disabled aria-describedby="<%= reasonId %>">Effacer</button>
       <small class="hint" id="<%= reasonId %>"><%= quote.billing ? 'Lié à une facture' : 'Lié à un chantier' %></small>
       <% } else { %>
-      <form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" onsubmit="return confirm('Effacer ce devis définitivement ?');">
+      <form method="post" action="<%= base %>/devis/<%= quote.id %>/supprimer" onsubmit="return confirm('Effacer ce devis définitivement ?');" data-list-delete="Effacer le devis <%= quote.number %> ?">
         <button class="danger" type="submit">Effacer</button>
       </form>
       <% } %>

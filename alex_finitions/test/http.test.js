@@ -656,9 +656,11 @@ test('nouveau devis : pas de sélecteur de statut et toujours un brouillon au pr
 
 test('flèche mobile : retour à la section, au devis ou au chantier selon l’écran', async () => {
   const cases = [
+    ['/clients', '/menu'],
     ['/clients/nouveau', '/clients'],
     ['/clients/nouveau?retour=/devis/nouveau', '/devis/nouveau'],
     ['/clients/nouveau?retour=//exemple.invalid', '/clients'],
+    ['/devis', '/'],
     ['/devis/nouveau', '/devis'],
     ['/factures', '/menu'],
     ['/chantiers', '/menu'],
@@ -675,7 +677,7 @@ test('flèche mobile : retour à la section, au devis ou au chantier selon l’�
   const parent = result.location.split('?')[0];
   const preview = await request('GET', parent + '/apercu');
   assert.ok(preview.text.includes('class="mobile-screen-back" aria-label="Retour" href="' + parent + '"'));
-  assert.doesNotMatch((await request('GET', '/devis')).text, /mobile-screen-back/);
+  assert.doesNotMatch((await request('GET', '/')).text, /mobile-screen-back/);
 });
 
 test('grand plus mobile : panneau Créer et raccourcis opérationnels', async () => {

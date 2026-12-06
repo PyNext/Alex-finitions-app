@@ -169,7 +169,7 @@
       badge.textContent = 'Option · hors total';
       bar.insertBefore(badge, spacer);
       const menu = document.createElement('details');
-      menu.className = 'line-options-menu';
+      menu.className = 'line-options-menu corner-action';
       const summary = document.createElement('summary');
       summary.setAttribute('aria-label', 'Actions du poste ' + number);
       summary.textContent = '⋯';

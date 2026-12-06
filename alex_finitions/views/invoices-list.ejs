@@ -5,7 +5,9 @@
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>
 <% } else { %>
 <div class="record-list quote-compact-list invoice-compact-list">
-  <% invoices.forEach((invoice) => { %>
+  <% invoices.forEach((invoice) => { const canSwipe = invoice.status === 'brouillon' && !invoice.number; %>
+    <div class="record-slide"<% if (canSwipe) { %> data-swipe-delete<% } %>>
+      <% if (canSwipe) { %><%- include('partials/record-swipe-button', { label: 'Effacer le brouillon de facture' }) %><% } %>
     <article class="record">
       <a class="record-main" href="<%= base %>/factures/<%= invoice.id %>">
         <div class="record-top">
@@ -22,6 +24,7 @@
       </a>
       <%- include('partials/invoice-list-actions', { invoice, compact: true }) %>
     </article>
+    </div>
   <% }) %>
 </div>
 <div class="table-wrap list-table">
@@ -51,4 +54,5 @@
   <strong>Total TVAC : <%= formatMoney(invoices.reduce((sum, invoice) => sum + invoice.total, 0)) %></strong>
 </div>
 <% } %>
+<%- include('partials/record-delete-dialog') %>
 <%- include('partials/foot') %>

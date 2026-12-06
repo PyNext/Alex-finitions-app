@@ -13,7 +13,10 @@
 <% if (costs.length) { %>
 <div class="record-list fixed-cost-list">
   <% for (const cost of costs) { %>
-    <a class="record" href="<%= base %>/frais-fixes/<%= cost.id %>">
+  <div class="record-slide" data-swipe-delete>
+    <%- include('partials/record-swipe-button', { label: 'Effacer le frais ' + cost.title }) %>
+    <article class="record fixed-cost-record">
+    <a class="record-main" href="<%= base %>/frais-fixes/<%= cost.id %>">
       <strong><%= cost.title %></strong>
       <p class="record-meta">
         <span><%= formatMoney(cost.amount_cents) %> / <%= cost.frequency %> · <%= cost.vat_basis === 'non_precise' ? 'TVA non précisée' : fixedCostVatBases[cost.vat_basis] %></span>
@@ -25,6 +28,19 @@
         <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>
       </p>
     </a>
+    <div class="quote-list-actions">
+      <details class="quote-actions corner-action">
+        <summary class="btn secondary" aria-label="Actions du frais <%= cost.title %>">⋯</summary>
+        <div class="quote-actions-options">
+          <a class="btn secondary" href="<%= base %>/frais-fixes/<%= cost.id %>">Modifier</a>
+          <form method="post" action="<%= base %>/frais-fixes/<%= cost.id %>/supprimer" onsubmit="return confirm('Effacer définitivement ce frais fixe ?');" data-list-delete="Effacer le frais « <%= cost.title %> » ?">
+            <button type="submit" class="danger">Effacer</button>
+          </form>
+        </div>
+      </details>
+    </div>
+    </article>
+  </div>
   <% } %>
 </div>
 <% } else { %>
@@ -41,4 +57,5 @@
   </ul>
 </details>
 <% } %>
+<%- include('partials/record-delete-dialog') %>
 <%- include('partials/foot') %>

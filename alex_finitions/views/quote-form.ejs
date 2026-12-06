@@ -76,7 +76,7 @@
             <button type="submit" name="action" value="down:<%= index %>" class="secondary row-move" <%= index === lines.length - 1 ? 'disabled' : '' %>>Descendre</button>
             <button type="submit" name="action" value="delete:<%= index %>" class="danger row-move">Retirer</button>
             <% if (!invoice && line.type === 'poste') { %>
-              <details class="line-options-menu">
+              <details class="line-options-menu corner-action">
                 <summary aria-label="Actions du poste <%= line.number %>">⋯</summary>
                 <div class="line-options-panel">
                   <button type="button" class="secondary" data-toggle-option><%= line.optional ? 'Retirer de l’option' : 'Mettre en option' %></button>
@@ -270,7 +270,7 @@
   <% } %>
 </form>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js?v=1.8.6"></script>
+<script src="<%= base %>/quote.js?v=1.8.21"></script>
 <% if (!invoice) { %><script type="module" src="<%= base %>/quote-preview.js?v=1.8.6"></script><% } %>
 <script src="<%= base %>/address.js?v=1.8.5" defer></script>
 <% } %>

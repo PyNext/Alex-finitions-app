@@ -572,13 +572,16 @@ body.login main {
 }
 
 @media (max-width: 699px) {
-  .top { padding: 6px 12px; }
+  .top {
+    height: 35px; padding: 0 12px; gap: 6px;
+    flex-wrap: nowrap;
+  }
   .mobile-screen-back {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 44px; height: 44px; flex: 0 0 44px; margin: -4px -8px -4px -7px;
-    color: var(--ink); text-decoration: none; border-radius: 9px;
+    width: 44px; height: 34px; flex: 0 0 44px; margin-left: -12px;
+    color: var(--ink); text-decoration: none; border-radius: 8px;
   }
-  .mobile-screen-back svg { width: 24px; height: 24px; }
+  .mobile-screen-back svg { width: 20px; height: 20px; }
   .top-nav, .logout { display: none; }
   .brand { font-size: 1.35rem; }
 
@@ -701,6 +704,41 @@ body.login main {
   .invoice-mobile-late { color: var(--accent); font-weight: 700; }
 }
 
+/* Mobile quote entry: float the existing action menu on the rounded top corner.
+   Keeping the same DOM also applies to rows added in JavaScript. */
+@media screen and (max-width: 699px) {
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+  }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .line-bar { display: contents; }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .line-bar > strong { display: none; }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .poste-quarters { grid-column: 1 / -1; grid-row: 1; }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .poste-quarters :is(input, select) {
+    height: 36px;
+    min-height: 36px;
+    padding-block: 4px;
+    font-size: 16px;
+  }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .line-description { grid-column: 1 / -1; grid-row: 2; }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] > .line-sum {
+    grid-column: 1;
+    grid-row: 3;
+    margin: 0;
+  }
+  #quote-form[data-workspace="quote"] .line[data-type="poste"] .line-bar > .option-badge {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: 98px;
+    text-align: center;
+    line-height: 1.15;
+  }
+
+}
+
 @media (max-width: 999px) {
   .quote-quick-search {
     grid-template-columns: minmax(0, 1fr) minmax(86px, 30%) 44px;
@@ -802,13 +840,21 @@ body.login main {
 .client-directory-mobile, .client-directory-kicker, .client-directory-add svg, .client-type-mobile,
 .mobile-main-menu { display: none; }
 
-@media (max-width: 699px) {
-  .clients-directory main {
+/* Mobile backgrounds: one architectural sketch for Home/Menu, one shared
+   grid for all signed-in work pages. Neither style reaches printed documents. */
+@media screen and (max-width: 699px) {
+  main.mobile-work-surface {
+    min-height: calc(100vh - 56px);
+    min-height: calc(100svh - 56px);
     background-image:
+      linear-gradient(to bottom, transparent 140px, var(--bg) 640px),
       linear-gradient(to right, #8990711a 1px, transparent 1px),
       linear-gradient(to bottom, #8990711a 1px, transparent 1px);
-    background-size: 24px 24px;
+    background-size: 100% 100%, 24px 24px, 24px 24px;
   }
+}
+
+@media (max-width: 699px) {
   .client-directory-title { gap: 8px; align-items: flex-end; }
   .client-directory-kicker { display: block; margin: 0 0 3px; color: var(--muted); font-size: .86rem; }
   .client-directory-add {
@@ -894,10 +940,10 @@ body.login main {
   :is(.batibot-home, .batibot-menu.has-nav) main { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
   .mobile-home, .mobile-main-menu { display: block; position: relative; isolation: isolate; }
   .page-blueprint {
-    display: block; position: absolute; z-index: -1; top: -30px; left: -16px;
-    pointer-events: none; width: calc(100% + 32px); height: calc(100% + 70px);
-    opacity: .14; color: var(--accent);
-    mask-image: linear-gradient(black 16%, transparent 98%);
+    display: block; position: absolute; z-index: -1; top: 0; left: -16px;
+    pointer-events: none; width: calc(100% + 32px); height: min(100%, 660px);
+    opacity: .19; color: var(--accent);
+    mask-image: linear-gradient(black 22%, transparent 100%);
   }
   .page-blueprint :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .page-blueprint .launch-plan-marks { opacity: .55; }
@@ -1011,10 +1057,6 @@ body.login main {
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .desktop-brand .batibot-wordmark { width: 3.7em; }
-@media (max-width: 699px) {
-  .mobile-home .page-blueprint { mask-image: linear-gradient(transparent, black 32%, transparent 98%); }
-}
-
 /* Suivi des chantiers */
 .chantier-address { white-space: pre-line; }
 .chantier-list-row { display: grid; gap: 5px; text-decoration: none; overflow-wrap: anywhere; }
@@ -1207,3 +1249,91 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .profile-crop-preview:active { cursor: grabbing; }
 .profile-crop-controls input[type="range"] { margin-top: 6px; padding: 0; min-height: 36px; accent-color: var(--accent); }
 .profile-crop-controls > .hint { margin: 4px 0 0; text-align: center; }
+
+.record-slide { min-width: 0; position: relative; }
+.record-slide:has(.quote-actions[open]) { z-index: 21; }
+.fixed-cost-record { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; }
+.fixed-cost-record .record-main { min-width: 0; min-height: 44px; justify-content: center; }
+.fixed-cost-record .record-meta { flex-wrap: wrap; gap: 2px 10px; justify-content: flex-start; font-size: .82rem; }
+.fixed-cost-record .quote-actions { position: relative; }
+.fixed-cost-record .quote-actions > summary { width: 44px; padding: 0; }
+.fixed-cost-record .quote-actions-options {
+  position: absolute; z-index: 20; right: 0; top: 100%; width: max-content; min-width: 155px;
+  padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 18px #0006;
+}
+
+.record-delete-dialog {
+  width: min(390px, calc(100vw - 32px)); max-width: none; padding: 18px;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.record-delete-dialog h2 { font-size: 1.12rem; }
+.record-delete-dialog::backdrop { background: #101409a3; }
+.record-delete-dialog .fixed-cost-actions { justify-content: flex-end; }
+
+.record-swipe-button { display: none; }
+@media (max-width: 699px) {
+  .list-swipe-enabled [data-swipe-delete] { touch-action: pan-y pinch-zoom; }
+  .list-swipe-enabled [data-swipe-delete] > .record {
+    position: relative;
+    transform: var(--record-swipe-transform, none);
+    transition: transform 155ms ease-out;
+  }
+  .list-swipe-enabled [data-swipe-delete].record-slide-active {
+    clip-path: inset(0 round 12px);
+    background-color: #57242b;
+  }
+  .list-swipe-enabled [data-swipe-delete].record-slide-dragging > .record { transition: none; }
+  .list-swipe-enabled .record-swipe-button {
+    position: absolute; inset: 0 0 0 auto; width: 88px;
+    min-height: 44px; display: flex; flex-direction: column; gap: 3px; border: 0;
+    border-radius: 0; background: #752c39; font-size: .78rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .list-swipe-enabled [data-swipe-delete] > .record { transition: none; }
+}
+
+/* One touch target and one visual bubble wherever a mobile card already has
+   an action menu, including quote posts created by the editor. */
+@media screen and (max-width: 699px) {
+  :is(.quote-compact-list .record, .fixed-cost-record) { position: relative; }
+  :is(.record, .line) .corner-action {
+    position: absolute;
+    top: -13px;
+    right: -11px;
+    z-index: 20;
+  }
+  :is(.record, .line) .corner-action > summary {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    position: relative;
+    isolation: isolate;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--accent);
+    line-height: 1;
+    font-size: 1.15rem;
+  }
+  :is(.record, .line) .corner-action > summary::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    z-index: -1;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--bg);
+  }
+  :is(.record, .line) .corner-action[open] > summary::before { border-color: var(--accent); }
+  :is(.record, .line) .corner-action > :is(.quote-actions-options, .line-options-panel) {
+    top: calc(100% - 5px);
+    right: 12px;
+    margin-top: 0;
+  }
+}

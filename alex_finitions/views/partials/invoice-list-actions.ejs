@@ -1,9 +1,9 @@
 <div class="quote-list-actions">
-  <details class="quote-actions">
+  <details class="quote-actions corner-action">
     <summary class="btn secondary" aria-label="Actions de la facture <%= invoice.number || 'en brouillon, devis ' + invoice.quote_number %>">⋯</summary>
     <div class="quote-actions-options">
       <% if (invoice.status === 'brouillon' && !invoice.number) { %>
-      <form method="post" action="<%= base %>/factures/<%= invoice.id %>/supprimer" onsubmit="return confirm('Effacer définitivement ce brouillon de facture ? Le devis sera conservé.');">
+      <form method="post" action="<%= base %>/factures/<%= invoice.id %>/supprimer" onsubmit="return confirm('Effacer définitivement ce brouillon de facture ? Le devis sera conservé.');" data-list-delete="Effacer ce brouillon de facture ? Le devis sera conservé.">
         <button class="danger" type="submit">Effacer</button>
       </form>
       <% } else { const reason = 'effacer-facture-' + invoice.id + (compact ? '-mobile' : '-table'); %>

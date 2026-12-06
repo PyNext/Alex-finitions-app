@@ -1,0 +1,10 @@
+<dialog class="record-delete-dialog" aria-labelledby="record-delete-title" aria-describedby="record-delete-message" data-record-delete-dialog>
+  <h2 id="record-delete-title">Confirmer la suppression</h2>
+  <p id="record-delete-message"></p>
+  <p class="hint">Cette action est définitive.</p>
+  <form method="dialog" class="fixed-cost-actions">
+    <button type="submit" class="secondary" value="cancel" autofocus>Annuler</button>
+    <button type="submit" class="danger" value="delete">Effacer définitivement</button>
+  </form>
+</dialog>
+<script src="<%= base %>/records-swipe.js?v=1.8.21" defer></script>
