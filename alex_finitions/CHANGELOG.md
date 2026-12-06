@@ -1,3 +1,10 @@
+## 1.8.23
+
+- L’import Belfius rapproche aussi les frais existants et propose séparément une date bancaire, un montant ou une fréquence à confirmer.
+- Le calendrier bancaire reste distinct de la date de facture et de la TVA. Un débit annuel isolé peut dater un frais annuel déjà créé, sans inventer une fréquence.
+- Petits écarts et nouveaux montants annuels proposés sur un débit reconnu, sans confondre débit et HTVA.
+- Aucune suppression ni modification avant validation, y compris si plusieurs contrats se ressemblent.
+
 ## 1.8.22
 
 - Estimation TVA par trimestre civil : ventes Batibot validées, achats vérifiés et échéances fixes séparés.

@@ -4,6 +4,12 @@
     const button = form.querySelector('button');
     const status = form.querySelector('[data-candidate-status]');
     if (!button || !status) continue;
+    const ignore=form.querySelector('[data-ignore-proposal]');
+    ignore?.addEventListener('click',()=>{
+      if(button.disabled)return;
+      for(const field of form.querySelectorAll('input, button')) field.disabled=true;
+      status.textContent='Proposition ignorée. Rien n’a été modifié.';
+    });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (button.disabled) return;
@@ -14,8 +20,8 @@
         const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body });
         const result = await response.json();
         if (response.ok && result.ok) {
-          status.textContent = 'Ajouté aux frais fixes.';
-          button.textContent = 'Ajouté';
+          status.textContent = form.dataset.savedLabel ? 'Changements enregistrés.' : 'Ajouté aux frais fixes.';
+          button.textContent = form.dataset.savedLabel || 'Ajouté';
           for (const field of form.querySelectorAll('input, select')) field.disabled = true;
           return;
         }

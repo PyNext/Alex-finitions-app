@@ -25,6 +25,8 @@
         <% } else if (['htva', 'tvac'].includes(cost.vat_basis)) { %>
           <span>Taux à préciser</span>
         <% } %>
+        <% if (cost.bankNext) { %><span>Prélèvement prévu : <%= formatDate(cost.bankNext) %></span>
+        <% } else if (cost.bank_day) { %><span>Jour du prélèvement : <%= cost.bank_day %></span><% } %>
         <% if (cost.frequency !== 'mois') { %><span>≈ <%= formatMoney(cost.monthly) %> / mois</span><% } %>
       </p>
     </a>

@@ -16,6 +16,7 @@ const { installVatRoutes } = require('./vat-routes');
 const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, fixedCostImportKey } = require('./fixed-cost-import');
+const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection } = require('./fixed-cost-review');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -566,6 +567,7 @@ app.get('/frais-fixes', (req, res) => {
   const added = new Set(costs.map(({ title }) => searchText(title)));
   render(req, res, 'fixed-costs-list', {
     title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]), vatCents: fixedCostVatCents(cost),
+      bankNext: nextBankDate(cost,todayISO()),
       vatRate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' })),
     total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
   });
@@ -606,10 +608,10 @@ const importBankCsv = multer({
   },
 }).array('statements', 5);
 
-function renderBankImport(req, res, result = null, errors = []) {
-  res.status(errors.length ? 400 : 200);
+function renderBankImport(req, res, result = null, errors = [], status = errors.length ? 400 : 200) {
+  res.status(status);
   render(req, res, 'fixed-cost-import', {
-    title: 'Importer des extraits CSV', result, errors,
+    title: 'Importer des extraits CSV', result, errors, sealUpdate,
     amountInput: (cents) => formatFixed(cents, 2),
   });
 }
@@ -629,6 +631,20 @@ app.post('/frais-fixes/import', (req, res) => {
       return renderBankImport(req, res, null, [err.message]);
     }
   });
+});
+
+app.post('/frais-fixes/import/actualiser', (req, res) => {
+  const wantsJson = req.get('accept') === 'application/json';
+  const reply = (code,msg) => wantsJson ? res.status(code).json({errors:[msg]}) : renderBankImport(req,res,null,[msg],code);
+  const proposal = openUpdate(req.body?.proposal);
+  if (!proposal) return reply(400,'Proposition invalide ou expirée. Réimporte le CSV.');
+  const cost = fixedCostStore.getFixedCost(proposal.before[0]);
+  const changes = updatesFromSelection(cost,proposal,req.body);
+  if (!changes) return reply(409,'Ce frais a changé depuis l’analyse. Réimporte le CSV pour le comparer à nouveau.');
+  if (!Object.keys(changes).length) return reply(400,'Coche au moins un changement à accepter.');
+  if (!fixedCostStore.saveFixedCost({...cost,...changes},cost.id)) return reply(409,'Ce frais n’est plus disponible.');
+  if (wantsJson) return res.json({ok:true});
+  return redirect(req,res,'/frais-fixes');
 });
 
 app.post('/frais-fixes/import/ajouter', (req, res) => {

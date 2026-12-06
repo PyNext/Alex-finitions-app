@@ -29,6 +29,11 @@
     <%- include('partials/fixed-cost-vat-month', { vatMonth: fields.vat_month }) %>
     <p class="hint">Ce mois sert de repère uniquement si aucune date de facture n’est renseignée. Un frais annuel ou trimestriel sans repère n’entre pas dans la TVA prévue.</p>
   </details>
+  <label>Jour habituel du prélèvement (facultatif)
+    <input type="number" min="1" max="31" name="bank_day" value="<%= fields.bank_day || '' %>" inputmode="numeric">
+  </label>
+  <% if(fields.bank_latest_date) { %><p class="hint">Dernier débit confirmé à partir d’un CSV : <%= formatDate(fields.bank_latest_date) %>.</p><% } %>
+  <p class="hint">Ce jour sert au suivi bancaire, pas à calculer la TVA. Tu peux aussi le retrouver en réimportant un CSV.</p>
   <div class="fixed-cost-actions">
     <button type="submit">Enregistrer</button>
     <a class="btn secondary" href="<%= base %>/frais-fixes">Annuler</a>

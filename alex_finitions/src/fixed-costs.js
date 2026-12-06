@@ -58,7 +58,11 @@ function readFixedCost(body, existing = {}, requireVat = false) {
   const rawDate = body.vat_invoice_date;
   const validDate = isValidISODate(rawDate) && rawDate >= '2000-01-01' && rawDate <= '2100-12-31';
   const vat_invoice_date = rawDate === undefined ? existing.vat_invoice_date : validDate ? rawDate : null;
+  const rawBankDay = body.bank_day;
+  const validBankDay = typeof rawBankDay==='string' && /^(?:[1-9]|[12][0-9]|3[01])$/.test(rawBankDay);
+  const bank_day = rawBankDay === undefined ? undefined : validBankDay ? Number(rawBankDay) : null;
   const errors = [];
+  if (rawBankDay !== undefined && rawBankDay !== '' && !validBankDay) errors.push('Indique un jour de prélèvement entre 1 et 31.');
   if (rawDate !== undefined && rawDate !== '' && !validDate) errors.push('Indique une date de facture valide.');
   if (!title || title.length > 100) errors.push('Indique un libellé de 1 à 100 caractères.');
   if (!Number.isSafeInteger(amount_cents) || amount_cents <= 0 || amount_cents > 999999999)
@@ -71,8 +75,8 @@ function readFixedCost(body, existing = {}, requireVat = false) {
   }
   return {
     errors,
-    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : '', vat_rate: rateInput, vat_month, vat_invoice_date },
-    cost: { title, amount_cents, frequency, vat_basis, vat_rate_bps, ...(vat_month === undefined ? {} : { vat_month }), ...(vat_invoice_date === undefined ? {} : { vat_invoice_date }) },
+    fields: { title, amount, frequency, vat_basis: validVatBasis ? vat_basis : '', vat_rate: rateInput, vat_month, vat_invoice_date, bank_day: bank_day === undefined ? existing.bank_day : bank_day, bank_latest_date: existing.bank_latest_date },
+    cost: { title, amount_cents, frequency, vat_basis, vat_rate_bps, ...(vat_month === undefined ? {} : { vat_month }), ...(vat_invoice_date === undefined ? {} : { vat_invoice_date }), ...(bank_day === undefined ? {} : { bank_day }) },
   };
 }
 

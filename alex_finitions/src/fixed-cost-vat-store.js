@@ -25,24 +25,35 @@ function createFixedCostVatStore(sql) {
       CHECK (vat_invoice_date IS NULL OR vat_invoice_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')`);
   }
 
-  const columns = 'id, title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date';
+  if (!names.has('bank_day')) sql.exec(`ALTER TABLE fixed_costs ADD COLUMN bank_day INTEGER
+    CHECK (bank_day IS NULL OR (typeof(bank_day)='integer' AND bank_day BETWEEN 1 AND 31))`);
+  if (!names.has('bank_latest_date')) sql.exec(`ALTER TABLE fixed_costs ADD COLUMN bank_latest_date TEXT
+    CHECK (bank_latest_date IS NULL OR bank_latest_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')`);
+
+  if (!names.has('bank_amount_date')) sql.exec(`ALTER TABLE fixed_costs ADD COLUMN bank_amount_date TEXT
+    CHECK (bank_amount_date IS NULL OR bank_amount_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')`);
+
+  const columns = 'id, title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date';
   const list = sql.prepare(`SELECT ${columns} FROM fixed_costs ORDER BY id`);
   const get = sql.prepare(`SELECT ${columns} FROM fixed_costs WHERE id = ?`);
-  const insert = sql.prepare('INSERT INTO fixed_costs (title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const update = sql.prepare('UPDATE fixed_costs SET title = ?, amount_cents = ?, frequency = ?, vat_basis = COALESCE(?, vat_basis), vat_rate_bps = CASE WHEN ? THEN ? ELSE vat_rate_bps END, vat_month = CASE WHEN ? THEN ? ELSE vat_month END, vat_invoice_date = CASE WHEN ? THEN ? ELSE vat_invoice_date END WHERE id = ?');
+  const insert = sql.prepare('INSERT INTO fixed_costs (title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const update = sql.prepare('UPDATE fixed_costs SET title = ?, amount_cents = ?, frequency = ?, vat_basis = COALESCE(?, vat_basis), vat_rate_bps = CASE WHEN ? THEN ? ELSE vat_rate_bps END, vat_month = CASE WHEN ? THEN ? ELSE vat_month END, vat_invoice_date = CASE WHEN ? THEN ? ELSE vat_invoice_date END, bank_day = CASE WHEN ? THEN ? ELSE bank_day END, bank_latest_date = CASE WHEN ? THEN ? ELSE bank_latest_date END, bank_amount_date = CASE WHEN ? THEN ? ELSE bank_amount_date END WHERE id = ?');
   const remove = sql.prepare('DELETE FROM fixed_costs WHERE id = ?');
 
-  const shape = ({ vat_month, vat_invoice_date, ...row }) => ({ ...row,
+  const shape = ({ vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, ...row }) => ({ ...row,
     ...(vat_month === null ? {} : { vat_month }),
     ...(vat_invoice_date === null ? {} : { vat_invoice_date }),
+    ...(bank_day === null ? {} : { bank_day }),
+    ...(bank_latest_date === null ? {} : { bank_latest_date }),
+    ...(bank_amount_date === null ? {} : { bank_amount_date }),
   });
   return {
     listFixedCosts: () => list.all().map(shape),
     getFixedCost: (id) => { const row = get.get(id); return row ? shape(row) : null; },
-    saveFixedCost({ title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date }, id = null) {
+    saveFixedCost({ title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date }, id = null) {
       return (id === null
-        ? insert.run(title, amount_cents, frequency, vat_basis ?? 'non_precise', vat_rate_bps ?? null, vat_month ?? null, vat_invoice_date ?? null)
-        : update.run(title, amount_cents, frequency, vat_basis ?? null, Number(vat_rate_bps !== undefined), vat_rate_bps ?? null, Number(vat_month !== undefined), vat_month ?? null, Number(vat_invoice_date !== undefined), vat_invoice_date ?? null, id)).changes === 1;
+        ? insert.run(title, amount_cents, frequency, vat_basis ?? 'non_precise', vat_rate_bps ?? null, vat_month ?? null, vat_invoice_date ?? null, bank_day ?? null, bank_latest_date ?? null, bank_amount_date ?? null)
+        : update.run(title, amount_cents, frequency, vat_basis ?? null, Number(vat_rate_bps !== undefined), vat_rate_bps ?? null, Number(vat_month !== undefined), vat_month ?? null, Number(vat_invoice_date !== undefined), vat_invoice_date ?? null, Number(bank_day !== undefined), bank_day ?? null, Number(bank_latest_date !== undefined), bank_latest_date ?? null, Number(bank_amount_date !== undefined), bank_amount_date ?? null, id)).changes === 1;
     },
     deleteFixedCost: (id) => remove.run(id).changes === 1,
   };

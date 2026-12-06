@@ -1,6 +1,7 @@
 'use strict';
 
-const { cleanText, divRound, formatMoney, isValidISODate, parseDecimal } = require('./format');
+const { cleanText, divRound, formatMoney, isValidISODate, parseDecimal, todayISO } = require('./format');
+const { reviewExisting } = require('./fixed-cost-review');
 const normalize = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -88,7 +89,7 @@ function parseBelfius(buffer) {
     const position = (occurrences.get(fingerprint) || 0) + 1;
     occurrences.set(fingerprint, position);
     const payee = cleanText(row[name]).slice(0, 75);
-    return [{ account: iban, day, cents, key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), currency: currencyCode }];
+    return [{ account: iban, day, cents, key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
   });
 }
 
@@ -110,7 +111,7 @@ function cadence(items) {
   return Object.keys(periods).find((key) => gaps.every((n) => n >= periods[key][0] && n <= periods[key][1])) || '';
 }
 
-function suggestFixedCosts(buffers, existing = []) {
+function suggestFixedCosts(buffers, existing = [], today = todayISO()) {
   const transactions = new Map();
   let duplicates = 0;
   let rejectedCurrency = 0;
@@ -124,6 +125,7 @@ function suggestFixedCosts(buffers, existing = []) {
       } else transactions.set(row.key, row);
     }
   }
+  const review = reviewExisting(transactions.values(), existing.filter(cost=>Number.isSafeInteger(cost.id)), cadence, today);
   const groups = new Map();
   for (const row of transactions.values()) {
     if (row.currency !== 'EUR') { rejectedCurrency++; continue; }
@@ -157,7 +159,7 @@ function suggestFixedCosts(buffers, existing = []) {
         title, category, frequency, cents, count: bucket.length,
         latest: bucket.at(-1).day,
         variable: new Set(bucket.map((item) => item.cents)).size > 1,
-        already: existingTitles.has(normalize(title)),
+        already: existingTitles.has(normalize(title)) || review.reserved.has(normalize(name)),
       });
     }
   }
@@ -165,7 +167,7 @@ function suggestFixedCosts(buffers, existing = []) {
   suggestions.sort((a, b) => Number(a.already) - Number(b.already) || Number(Boolean(b.frequency)) - Number(Boolean(a.frequency))
     || Number(Boolean(b.category)) - Number(Boolean(a.category)) || a.title.localeCompare(b.title, 'fr'));
   return { suggestions: suggestions.slice(0, 100), omitted: Math.max(0, suggestions.length - 100),
-    count: transactions.size, duplicates, rejectedCurrency, from: days[0], to: days.at(-1) };
+    count: transactions.size, duplicates, rejectedCurrency, from: days[0], to: days.at(-1), updates: review.updates, ambiguous: review.unresolved };
 }
 
 module.exports = { parseBelfius, suggestFixedCosts, fixedCostImportKey: normalize };

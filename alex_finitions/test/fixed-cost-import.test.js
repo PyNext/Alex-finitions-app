@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { parseBelfius, suggestFixedCosts } = require('../src/fixed-cost-import');
+const {sealUpdate,openUpdate,updatesFromSelection}=require('../src/fixed-cost-review');
 
 const columns = "Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Compte contrepartie;Nom contrepartie contient;Rue et numéro;Code postal et commune;Transaction;Date valeur;Montant;Devise;BIC;Code pays;Communications";
 function row(day, name, amount, opt = {}) {
@@ -74,6 +75,61 @@ test('Un document incorrect ou une ligne incomplète ne produit pas de suggestio
   assert.throws(() => parseBelfius(buf(row('31/02/2026', 'Démo', '-1,00'))), /invalide/);
 });
 
+test('réimport : contrat annuel connu avec un seul débit et jour mensuel tolérant le week-end', () => {
+  const renewal = {id:1,title:'Abonnement Vertuoza',amount_cents:184613,frequency:'an',vat_basis:'tvac',vat_invoice_date:'2026-09-10'};
+  const phone = {id:2,title:'Téléphone Orange',amount_cents:6000,frequency:'mois',vat_basis:'tvac'};
+  const rows=buf(row('15/09/2026','VERTUOZA SA','-1846,13'),row('18/09/2026','Orange Belgium','-65,00'),
+    row('20/10/2026','Orange Belgium','-65,00'),row('18/11/2026','Orange Belgium','-65,00'));
+  const r=suggestFixedCosts([rows],[renewal,phone],'2026-12-06');
+  const a=r.updates.find(x=>x.cost.id===1);
+  assert.deepEqual(a.schedule,{day:15,latest:'2026-09-15'});
+  assert.equal(a.upcoming,'2027-09-15');
+  assert.equal(a.frequency,null);
+  assert.equal(a.amount,null);
+  assert.equal(r.suggestions.find(s=>s.title==='VERTUOZA SA').already,true);
+  const m=r.updates.find(x=>x.cost.id===2);
+  assert.deepEqual(m.schedule,{day:18,latest:'2026-11-18'});
+  assert.equal(m.upcoming,'2026-12-18');
+  assert.equal(m.amount,6500);
+  const payload=openUpdate(sealUpdate(m));
+  assert.deepEqual(updatesFromSelection(phone,payload,{amount:'1'}),{amount_cents:6500,bank_amount_date:'2026-11-18'});
+  assert.deepEqual(updatesFromSelection(phone,payload,{schedule:'1'}),{bank_day:18,bank_latest_date:'2026-11-18'});
+  assert.equal(updatesFromSelection({...phone,amount_cents:6100},payload,{schedule:'1'}),null);
+
+  assert.equal(suggestFixedCosts([rows],[{...phone,vat_basis:'htva',vat_rate_bps:2100}],'2026-12-06').updates[0].amount,null);
+  assert.equal(suggestFixedCosts([rows],[{...phone,bank_day:18,bank_latest_date:'2026-12-18'}],'2026-12-20').updates.length,0);
+});
+
+test('réimport : contrats ambigus, mois de fin et fréquence nécessitant des preuves',()=>{
+  const cost={id:1,title:'Démo Société',amount_cents:4000,frequency:'mois',vat_basis:'tvac'};
+  const tie=buf(row('31/01/2026','Démo Société','-55,00'));
+  assert.equal(suggestFixedCosts([tie],[cost,{...cost,id:2}],'2026-12-06').updates.length,0);
+  const quarter=buf(row('31/01/2026','Démo Société','-40,00'),row('30/04/2026','Démo Société','-40,00'),
+    row('31/07/2026','Démo Société','-40,00'));
+  const proposal=suggestFixedCosts([quarter],[cost],'2026-08-01').updates[0];
+  assert.equal(proposal.frequency,'trimestre');
+  assert.equal(proposal.schedule.day,31);
+  assert.equal(proposal.upcoming,'2026-10-31');
+  const eom=buf(row('30/09/2026','Démo Société','-40,00'),row('31/10/2026','Démo Société','-40,00'),row('30/11/2026','Démo Société','-40,00'));
+  assert.equal(suggestFixedCosts([eom],[cost],'2026-12-06').updates[0].schedule.day,31);
+});
+
+test('petite erreur de saisie et tarif annuel modifié : un débit peut suffire, mais pas un montant HTVA',()=>{
+  const annual={id:1,title:'Vertuoza',amount_cents:184613,frequency:'an',vat_basis:'tvac'};
+  const month={id:2,title:'Orange',amount_cents:6000,frequency:'mois',vat_basis:'tvac'};
+  const today='2026-12-06';
+  const recent=row('15/09/2026','VERTUOZA SA','-1901,00');
+  const previous=row('15/09/2025','VERTUOZA SA','-1846,13');
+  let r=suggestFixedCosts([buf(recent,row('18/11/2026','Orange','-63,50'))],[annual,month],today);
+  assert.deepEqual(r.updates.map(u=>[u.amount,u.amountReason]),[[190100,'annual'],[6350,'small']]);
+  r=suggestFixedCosts([buf(previous,recent)],[annual],today);
+  const a=r.updates[0];
+  assert.equal(a.amount,190100);
+  assert.equal(a.priorAnnualAmount,184613);
+  assert.equal(suggestFixedCosts([buf(previous)],[{...annual,amount_cents:190100,bank_amount_date:'2026-09-15'}],today).updates[0].amount,null);
+  assert.equal(suggestFixedCosts([buf(recent)],[{...annual,vat_basis:'htva',vat_rate_bps:2100}],today).updates[0].amount,null);
+  assert.equal(suggestFixedCosts([buf(row('18/11/2026','Orange','-160,00'))],[month],today).updates[0].amount,null);
+});
 test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détection de doublons', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batibot-import-test-'));
   process.env.DATA_DIR = dir;
@@ -142,4 +198,42 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   assert.match(listAfter, /21 % · TVA 8,30/);
   assert.match(listAfter, /Sans TVA/);
   assert.match(await (await upload([[a, 'demo.csv']])).text(), /Déjà présent/);
+  const annual = await fetch(base+'/frais-fixes',{method:'POST',headers,redirect:'manual',body:new URLSearchParams({
+    title:'Abonnement Vertuoza',frequency:'an',amount:'1846,13',vat_basis:'tvac',vat_rate:'21',vat_invoice_date:'2026-09-10',
+  })});
+  assert.equal(annual.status,302);
+  const annualId=db.listFixedCosts().find(c=>c.title==='Abonnement Vertuoza').id;
+  const file=buf(row('15/09/2026','VERTUOZA SA','-1846,13'));
+  let reimport=await(await upload([[file,'annual.csv']])).text();
+  assert.match(reimport,/Mettre à jour les frais existants/);
+  assert.match(reimport,/Dernier le 15\/09\/2026/);
+  assert.match(reimport,/15\/09\/2027/);
+  let token=/name="proposal" value="([^"]+)"/.exec(reimport)[1];
+  const apply=(fields)=>fetch(base+route+'/actualiser',{method:'POST',headers:{...headers,accept:'application/json'},body:new URLSearchParams(fields)});
+  assert.equal((await apply({proposal:token})).status,400);
+  const tampered=(token[0]==='a'?'b':'a')+token.slice(1);
+  assert.equal((await apply({proposal:tampered,schedule:'1'})).status,400);
+  const before=await(await fetch(base+'/frais-fixes/'+annualId,{headers})).text();
+  assert.doesNotMatch(before,/Dernier débit confirmé/);
+  assert.equal((await apply({proposal:token,schedule:'1'})).status,200);
+  assert.equal((await apply({proposal:token,schedule:'1'})).status,409);
+  const after=await(await fetch(base+'/frais-fixes/'+annualId,{headers})).text();
+  assert.match(after,/Dernier débit confirmé[^<]*15\/09\/2026/);
+  assert.match(after,/name="vat_invoice_date"[^>]*value="2026-09-10"/);
+  assert.match(after,/name="vat_rate"[^>]*value="21"/);
+  assert.equal(db.getFixedCost(annualId).amount_cents,184613);
+  assert.equal(db.listFixedCosts().length,3);
+  reimport=await(await upload([[file,'annual.csv']])).text();
+  assert.doesNotMatch(reimport,/name="proposal"/);
+  const changed=await(await upload([[buf(row('15/09/2026','VERTUOZA SA','-1901,00')),'changed.csv']])).text();
+  assert.match(changed,/Montant annuel à confirmer/);
+  const amountToken=/name="proposal" value="([^"]+)"/.exec(changed)[1];
+  assert.equal((await apply({proposal:amountToken,amount:'1'})).status,200);
+  assert.equal(db.getFixedCost(annualId).amount_cents,190100);
+  const fixedAfter=await(await fetch(base+'/frais-fixes/'+annualId,{headers})).text();
+  assert.match(fixedAfter,/name="vat_invoice_date"[^>]*value="2026-09-10"/);
+  assert.match(fixedAfter,/name="bank_day"[^>]*value="15"/);
+  assert.match(fixedAfter,/name="vat_rate"[^>]*value="21"/);
+
+
 });
