@@ -333,6 +333,7 @@ function mobileBack(view, data) {
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return '/chantiers';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
+    case 'vat-demo': return '/tva-estimee?periode=' + data.period.from;
     case 'vat-estimate':
     case 'cashflow': return '/';
     case 'bank-import': return '/menu';

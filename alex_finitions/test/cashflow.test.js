@@ -162,8 +162,8 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.doesNotMatch(await(await get('/frais-fixes/import?maj=1')).text(),/name="proposal"/);
   assert.equal(db.listFixedCosts().find(c=>c.title==='Logiciel Annuel Démo').amount_cents,5500);
   const vatControl=await(await get('/tva-estimee?periode='+p.from+'&banque=1')).text();
-  const reviewHash=/data-vat-check="([a-f0-9]{64})"/.exec(vatControl)[1];
-  assert.equal((await post('/tva-estimee/banque/verifier',new URLSearchParams({period:p.from,hash:reviewHash}))).status,200);
+  const reviewHash=/name="hash" value="([a-f0-9]{64})"/.exec(vatControl)[1];
+  assert.equal((await post('/tva-estimee/banque/classer',new URLSearchParams({period:p.from,hash:reviewHash,action:'not_purchase'}))).status,302);
   assert.match(await(await get('/banque')).text(),/1 débit à contrôler/);
 
   assert.doesNotMatch(fees,/name="statements"/);
@@ -173,8 +173,8 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(quarterVat,/1 débit importé/);
   assert.doesNotMatch(quarterVat,/name="statements"/);
   assert.match(quarterVat,/Mettre à jour/);
-  const pastHash=/data-vat-check="([a-f0-9]{64})"/.exec(quarterVat)[1];
-  assert.equal((await post('/tva-estimee/banque/verifier',new URLSearchParams({period:prior,hash:pastHash}))).status,200);
+  const pastHash=/name="hash" value="([a-f0-9]{64})"/.exec(quarterVat)[1];
+  assert.equal((await post('/tva-estimee/banque/classer',new URLSearchParams({period:prior,hash:pastHash,action:'not_purchase'}))).status,302);
   assert.match(await(await get('/banque')).text(),/0 débits à contrôler/);
 
   assert.doesNotMatch(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/-55,00\s+€/);

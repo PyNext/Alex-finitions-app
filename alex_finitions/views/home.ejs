@@ -78,7 +78,7 @@
     <% const vat = finance.vat; %>
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
-      <span><strong>TVA estimée</strong><small><%= vat.period.label %><%= vat.planned && !vat.usingLegacy ? ' · frais prévus inclus' : '' %></small></span>
+      <span><strong>TVA estimée</strong><small><%= vat.period.label %><%= vat.reverse || vat.pending ? ' · estimation partielle' : '' %><%= vat.planned && !vat.usingLegacy ? ' · frais prévus inclus' : '' %></small></span>
       <span class="mobile-home-fixed-total"><% if (vat.balance === null) { %><small class="mobile-vat-incomplete">Estimation incomplète</small><% } else { %><%= formatMoney(Math.abs(vat.balance)) %><small><%= vat.balance > 0 ? 'à payer' : vat.balance < 0 ? 'à récupérer' : 'solde nul' %></small><% } %></span>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>

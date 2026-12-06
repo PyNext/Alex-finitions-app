@@ -5,6 +5,24 @@ if (form) {
   form.querySelector('[data-vat-all]').addEventListener('click',()=>{
     form.elements.deductible.value=form.elements.vat.value;
   });
+  const taxNote=form.querySelector('[data-vat-regime]');
+  form.elements.vat_regime?.addEventListener('change',()=>{
+    if(form.elements.vat_regime.value==='normal') return;
+    if(form.elements.vat.value&&Number(form.elements.vat.value.replace(',','.'))!==0){
+      taxNote.textContent='Vérifie le document : les montants de TVA doivent être zéro pour ce traitement.';
+      return;
+    }
+    form.elements.vat.value='0,00';form.elements.deductible.value='0,00';
+  });
+  form.querySelector('[data-vat-suggest-rate]')?.addEventListener('click',()=>{
+    const raw=form.elements.gross.value.trim().replace(',','.');
+    if(form.elements.vat_regime.value!=='normal'||!/^\d{1,9}(?:\.\d{1,2})?$/.test(raw)||Number(raw)<=0){
+      taxNote.textContent='Saisis le total TVAC de la facture et choisis TVA selon la facture.';
+      return;
+    }
+    if(!form.elements.vat.value) form.elements.vat.value=(Math.round(Math.round(Number(raw)*100)*21/121)/100).toFixed(2).replace('.',',');
+    taxNote.textContent='Vérifie ce montant sur la facture avant de confirmer la TVA déductible.';
+  });
   const button=form.querySelector('[data-vat-read]');
   const message=form.querySelector('[data-vat-read-status]');
   button.addEventListener('click',async ()=>{

@@ -2,6 +2,10 @@
 <div class="page-head"><h1><%= title %></h1></div>
 <%- include('partials/alerts') %>
 <form method="post" enctype="multipart/form-data" class="card stack" action="<%= base %>/tva-estimee/achats<%= existing ? '/' + existing.id : '' %>" data-vat-form>
+  <% if(bankRow) { %>
+    <input type="hidden" name="bank_hash" value="<%= bankRow.hash %>">
+    <p class="notice">Débit à rapprocher : <%= bankRow.payee %> · <%= formatDate(bankRow.day) %> · <%= formatMoney(bankRow.cents) %>. Recopie les chiffres de la facture, pas ceux du débit.</p>
+  <% } %>
   <input type="hidden" name="period" value="<%= period.from %>">
   <input type="hidden" name="chantier_id" value="<%= fields.chantier_id || '' %>">
   <label>Justificatif (PDF ou photo)<input type="file" name="document" accept=".pdf,.heic,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label>
@@ -18,6 +22,15 @@
     <label>N° de facture ou référence <input name="reference" required maxlength="100" value="<%= fields.reference || '' %>"></label>
   </div>
   <label>Date de facture <input type="date" name="day" required min="<%= period.from %>" max="<%= period.today %>" value="<%= fields.day || '' %>"></label>
+  <label>Traitement TVA
+    <select name="vat_regime">
+      <% for(const [key,label] of [['normal','TVA selon la facture'],['sans_tva','Sans TVA facturée (hors autoliquidation)'],['autoliquidation','Autoliquidation / achat intracommunautaire à confirmer']]) { %>
+        <option value="<%= key %>"<%= (fields.vat_regime||'normal')===key?' selected':'' %>><%= label %></option>
+      <% } %>
+    </select>
+  </label>
+  <% if(bankRow?.defaultRate){ %><div><button type="button" class="secondary" data-vat-suggest-rate="21">Proposer 21 % sur le total TVAC saisi</button></div><% } %>
+  <p class="hint" data-vat-regime>Pour une facture à plusieurs taux, reprends la TVA totale indiquée sur le document. L’autoliquidation est signalée au comptable et non calculée ici.</p>
   <div class="fixed-cost-inputs">
     <label>Total facturé (€) <input name="gross" required inputmode="decimal" maxlength="20" value="<%= fields.gross || '' %>"></label>
     <label>TVA facturée (€) <input name="vat" required inputmode="decimal" maxlength="20" value="<%= fields.vat || '' %>" placeholder="0 si sans TVA"></label>
@@ -71,10 +84,11 @@
     <label>Mois de l’échéance (facultatif)<input type="month" name="fixed_month" value="<%= fields.fixed_month || '' %>"></label>
   </div>
   <p class="hint">Quand une facture remplace un frais prévu, choisis ce frais pour éviter un doublon. Si la facture est arrivée plus tôt ou plus tard que prévu, choisis le mois prévu. La TVA confirmée reste dans le trimestre de la facture réelle.</p>
+  <% if(bankRow) { %><label class="vat-check"><input type="checkbox" name="vat_confirmed" value="oui" required<%= fields.vat_confirmed==='oui'?' checked':'' %>> J’ai vérifié le régime et les montants sur la facture.</label><% } %>
   <div class="fixed-cost-actions"><button type="submit">Confirmer l’achat</button><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= period.from %>#achats">Annuler</a></div>
 </form>
 <% if(existing) { %><details class="card vat-page-section"><summary>Supprimer cet achat du registre</summary>
   <form class="stack" method="post" action="<%= base %>/tva-estimee/achats/<%= existing.id %>/supprimer"><p class="hint">Le justificatif ajouté au registre sera aussi retiré. La dépense d’origine du chantier ne sera pas modifiée.</p><div><button type="submit" class="secondary">Confirmer la suppression</button></div></form>
 </details><% } %>
-<script src="<%= base %>/vat-register.js?v=1.8.22" defer></script>
+<script src="<%= base %>/vat-register.js?v=1.8.27" defer></script>
 <%- include('partials/foot') %>

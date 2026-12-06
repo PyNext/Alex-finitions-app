@@ -1,3 +1,9 @@
+## 1.8.27
+
+- Contrôle TVA après actualisation : frais fixes possibles, cas particuliers (Amazon, mention étrangère ou code pays), autres débits et débits traités.
+- Proposition de 21 % à vérifier, statut sans TVA facturée distinct de l’autoliquidation, contrôle explicite du justificatif et estimation signalée comme partielle.
+- Bac à sable : une vente fictive à 6 % pour chaque rentrée importée du trimestre, sans émission ni modification du journal des ventes.
+
 ## 1.8.26
 
 - Banque et Factures : propositions de rapprochement à confirmer, paiements partiels avec date du virement et excédents à expliquer.

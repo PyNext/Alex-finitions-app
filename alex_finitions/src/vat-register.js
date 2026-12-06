@@ -61,13 +61,17 @@ function readPurchase(body, period) {
   const vat = readPurchaseVat(string('vat')).cents;
   const deductible = readPurchaseVat(string('deductible')).cents;
   const errors = [];
+  const regime=string('vat_regime')||'normal';
+  if(!['normal','sans_tva','autoliquidation'].includes(regime)) errors.push('Choisis un traitement TVA valide.');
+  if(regime!=='normal'&&(vat!==0||deductible!==0))
+    errors.push('Si aucune TVA n’est facturée, indique zéro dans les deux champs.');
   if (!isValidISODate(day) || day < period.from || day > period.today) errors.push('Indique une date de facture dans la période.');
   if (!supplier || supplier.length > 120 || !normalize(supplier)) errors.push('Indique le fournisseur (120 caractères maximum).');
   if (!reference || reference.length > 100 || !normalize(reference)) errors.push('Indique le numéro ou une référence unique de la facture.');
   if (!Number.isInteger(gross) || gross <= 0) errors.push('Indique le total facturé (TVAC).');
   if (!Number.isInteger(vat) || vat < 0 || vat >= gross) errors.push('Indique la TVA facturée, ou 0 si le document ne facture pas de TVA.');
   if (!Number.isInteger(deductible) || deductible < 0 || deductible > vat) errors.push('La TVA déductible doit être entre 0 et la TVA facturée.');
-  return { errors, day, supplier, reference, key: JSON.stringify([normalize(supplier), normalize(reference)]), gross, vat, deductible };
+  return { errors, day, supplier, reference, key: JSON.stringify([normalize(supplier), normalize(reference)]), gross, vat, deductible, regime };
 }
 
 function checkBank(buffers, period, purchases, reviews) {
@@ -81,13 +85,13 @@ function checkBank(buffers, period, purchases, reviews) {
 }
 
 function bankSuggestions(rows,purchases,reviews) {
-  const out = rows.filter(row=>row.cents<0&&row.currency==='EUR').map(({key,reviewKey,payee,label,day,cents}) => {
+  const out = rows.filter(row=>row.cents<0&&row.currency==='EUR').map(({key,reviewKey,payee,label,day,cents,countryHint}) => {
     const hash = reviewKey || createHash('sha256').update(key).digest('hex');
     const words = normalize(payee);
     const candidates = purchases.filter(p => p.gross === -cents && p.day <= day && words
       && (words === normalize(p.supplier) || (' '+words+' ').includes(' '+normalize(p.supplier)+' ')
         || (' '+normalize(p.supplier)+' ').includes(' '+words+' ')));
-    return { hash, payee: payee || label || 'Débit', day, cents: -cents,
+    return { hash, payee: payee || label || 'Débit', label, countryHint, day, cents: -cents,
       candidate: candidates.length === 1 ? candidates[0] : null, checked: reviews.has(hash) };
   });
   const uses = new Map();
@@ -113,9 +117,15 @@ function vatStore(file) {
     CREATE INDEX IF NOT EXISTS vat_purchase_register_date ON vat_purchase_register(day);
     CREATE TABLE IF NOT EXISTS vat_quarter_reviews (period TEXT PRIMARY KEY, completed_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS vat_bank_reviews (period TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(period,hash));
+    CREATE TABLE IF NOT EXISTS vat_bank_decisions (
+      period TEXT NOT NULL, hash TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('purchase','not_purchase')),
+      purchase_id INTEGER REFERENCES vat_purchase_register(id) ON DELETE CASCADE,
+      PRIMARY KEY(period,hash), CHECK((kind='purchase' AND purchase_id IS NOT NULL) OR (kind='not_purchase' AND purchase_id IS NULL))
+    );
   `));
   withDb(db => {
     const names = new Set(db.prepare('PRAGMA table_info(vat_purchase_register)').all().map(row=>row.name));
+    if(!names.has('vat_regime')) db.exec("ALTER TABLE vat_purchase_register ADD COLUMN vat_regime TEXT NOT NULL DEFAULT 'normal'");
     if(!names.has('job_reference')) db.exec("ALTER TABLE vat_purchase_register ADD COLUMN job_reference TEXT NOT NULL DEFAULT ''");
     if(!names.has('bucket')) db.exec("ALTER TABLE vat_purchase_register ADD COLUMN bucket TEXT NOT NULL DEFAULT 'a_classer' CHECK(bucket IN ('a_classer','chantier','frais_fixe','stock','autre'))");
     if(!names.has('project_id')) db.exec('ALTER TABLE vat_purchase_register ADD COLUMN project_id INTEGER REFERENCES chantiers(id) ON DELETE SET NULL');
@@ -123,7 +133,7 @@ function vatStore(file) {
   });
   return {
     list: (p) => withDb(db => db.prepare(`SELECT id, day, supplier, reference, gross, vat, vat_deductible,
-      fixed_id, fixed_month, chantier_expense_id, mime,job_reference,bucket,project_id FROM vat_purchase_register WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC`).all(p.from,p.today)),
+      fixed_id, fixed_month, chantier_expense_id, mime,job_reference,bucket,project_id,vat_regime FROM vat_purchase_register WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC`).all(p.from,p.today)),
     matched: (p) => withDb(db => db.prepare(`SELECT fixed_id, fixed_month FROM vat_purchase_register
       WHERE fixed_month BETWEEN ? AND ?`).all(p.from.slice(0,7),p.today.slice(0,7))),
     get: (id) => withDb(db => db.prepare('SELECT * FROM vat_purchase_register WHERE id=?').get(id)),
@@ -139,14 +149,24 @@ function vatStore(file) {
       WHERE e.kind='facture' AND e.id=? AND ph.id=?`).get(expense,photo)),
     expensePhotos: (expense) => withDb(db => db.prepare(`SELECT ph.id FROM chantier_expense_photos ph
       JOIN chantier_expenses e ON e.id=ph.expense_id WHERE e.kind='facture' AND e.id=? ORDER BY ph.id`).all(expense)),
-    save: (p, file, id) => withDb(db => {
-      const args = [p.day,p.supplier,p.reference,p.key,p.gross,p.vat,p.deductible,p.fixedId,p.fixedMonth,p.chantierId,p.jobReference,p.bucket,p.projectId];
-      if (id) return db.prepare(`UPDATE vat_purchase_register SET day=?, supplier=?, reference=?, identity_key=?, gross=?, vat=?,vat_deductible=?,
-        fixed_id=?,fixed_month=?,chantier_expense_id=?,job_reference=?,bucket=?,project_id=?,mime=COALESCE(?,mime),document=COALESCE(?,document) WHERE id=?`)
-        .run(...args, file?.mime ?? null, file?.buffer ?? null, id);
-      return db.prepare(`INSERT INTO vat_purchase_register(day,supplier,reference,identity_key,gross,vat,vat_deductible,fixed_id,fixed_month,
-        chantier_expense_id,job_reference,bucket,project_id,mime,document) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...args, file?.mime ?? null,file?.buffer ?? null);
+    save: (p, file, id, bank) => withDb(db => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const args = [p.day,p.supplier,p.reference,p.key,p.gross,p.vat,p.deductible,p.fixedId,p.fixedMonth,p.chantierId,p.jobReference,p.bucket,p.projectId,p.regime||'normal'];
+        const result = id ? db.prepare(`UPDATE vat_purchase_register SET day=?, supplier=?, reference=?, identity_key=?, gross=?, vat=?,vat_deductible=?,
+          fixed_id=?,fixed_month=?,chantier_expense_id=?,job_reference=?,bucket=?,project_id=?,vat_regime=?,mime=COALESCE(?,mime),document=COALESCE(?,document) WHERE id=?`)
+          .run(...args,file?.mime??null,file?.buffer??null,id)
+          : db.prepare(`INSERT INTO vat_purchase_register(day,supplier,reference,identity_key,gross,vat,vat_deductible,fixed_id,fixed_month,
+            chantier_expense_id,job_reference,bucket,project_id,vat_regime,mime,document) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...args,file?.mime??null,file?.buffer??null);
+        if(bank) db.prepare("INSERT INTO vat_bank_decisions(period,hash,kind,purchase_id) VALUES(?,?,'purchase',?)").run(bank.period,bank.hash,id||result.lastInsertRowid);
+        db.exec('COMMIT');
+        return result;
+      } catch(error) {db.exec('ROLLBACK');throw error;}
     }),
+    decisions: (period) => withDb(db=>new Map(db.prepare(`SELECT d.hash,d.kind,d.purchase_id,p.vat,p.vat_regime,p.reference FROM vat_bank_decisions d
+      LEFT JOIN vat_purchase_register p ON p.id=d.purchase_id WHERE d.period=?`).all(period).map(a=>[a.hash,a]))),
+    decide: (period,hash,kind,purchaseId=null) => withDb(db=>db.prepare('INSERT OR IGNORE INTO vat_bank_decisions VALUES (?,?,?,?)').run(period,hash,kind,purchaseId)),
+    undoDecision: (period,hash) => withDb(db=>db.prepare('DELETE FROM vat_bank_decisions WHERE period=? AND hash=?').run(period,hash)),
     pending: () => withDb(db => db.prepare(`SELECT id,day,supplier,reference,job_reference FROM vat_purchase_register
       WHERE bucket='a_classer' AND project_id IS NULL AND chantier_expense_id IS NULL AND fixed_id IS NULL
       ORDER BY day DESC,id DESC LIMIT 100`).all()),

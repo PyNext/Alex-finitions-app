@@ -11,6 +11,7 @@
     <h2><% if (vat.balance === null) { %>Estimation incomplète<% } else if (vat.balance === 0) { %><%= formatMoney(0) %> · solde nul<% } else { %><%= formatMoney(Math.abs(vat.balance)) %> <%= vat.balance > 0 ? 'à payer' : 'à récupérer' %><% } %></h2>
   </div>
   <% if(vat.excludedCredits) { %><p class="notice" role="status">Le solde estimé est masqué : la TVA des notes de crédit émises ce trimestre n’est pas encore intégrée.</p><% } %>
+  <% if(vat.pending||vat.reverse) { %><p class="notice" role="status">Estimation partielle : <% if(vat.pending){ %><%= vat.pending %> débit<%= vat.pending===1?'':'s' %> à vérifier.<% } %><% if(vat.reverse){ %> <%= vat.reverse %> autoliquidation<%= vat.reverse===1?'':'s' %> à revoir avec ton comptable, non incluse<%= vat.reverse===1?'':'s' %> dans le solde.<% } %></p><% } %>
   <dl class="vat-estimate-detail">
     <div><dt>TVA facturée sur les ventes Batibot</dt><dd><%= formatMoney(vat.sales) %></dd></div>
     <div><dt>TVA déductible sur les achats confirmés</dt><dd><%= formatMoney(vat.confirmed) %></dd></div>
@@ -47,18 +48,34 @@
     <a class="btn secondary" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
   </div>
   <% if (bankRows !== null) { %>
-    <% const pending = bankRows.filter(row=>!row.checked); const checked = bankRows.filter(row=>row.checked); %>
-    <details open><summary><%= bankRows.length %> débit<%= bankRows.length===1?'':'s' %> importé<%= bankRows.length===1?'':'s' %> · <b data-vat-count><%= pending.length %></b> à vérifier</summary>
-      <ul class="vat-rows"><% for (const row of pending) { %>
+    <% const groups=[['fixed','Frais fixes possibles'],['special','TVA particulière ou débours à vérifier'],['usual','Autres achats à vérifier'],['done','Débits traités']]; %>
+    <p><strong><%= bankRows.length %> débit<%= bankRows.length===1?'':'s' %> importé<%= bankRows.length===1?'':'s' %> · <%= bankRows.filter(r=>!r.decision).length %> à vérifier</strong></p>
+    <% for (const [key,label] of groups) { const rows=bankRows.filter(r=>r.group===key); if (!rows.length) continue; %>
+    <details<%= key==='special'||key==='usual'?' open':'' %>><summary><%= label %> (<%= rows.length %>)</summary>
+      <ul class="vat-rows"><% for(const row of rows) { %>
         <li><div><strong><%= row.payee %></strong><small><%= formatDate(row.day) %> · <%= formatMoney(row.cents) %></small>
-        <% if(row.candidate) { %><small>Facture possible : <a href="<%= base %>/tva-estimee/achats/<%= row.candidate.id %>"><%= row.candidate.reference %></a></small><% } else { %><small>Pas de facture identifiée automatiquement · <a href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>" target="_blank" rel="noopener">Ajouter une facture</a></small><% } %></div>
-        <button type="button" class="secondary" data-vat-check="<%= row.hash %>" data-period="<%= vat.period.from %>" data-action="<%= base %>/tva-estimee/banque/verifier">Marquer vérifié</button></li>
+        <% if(row.fixed) { %><small>Frais fixe possible : <%= row.fixed.title %></small><% } %>
+        <% if(row.reason) { %><small><%= row.reason %></small><% } %>
+        <% if(row.decision?.kind==='purchase'){ %><small>Facture liée : <a href="<%= base %>/tva-estimee/achats/<%= row.decision.purchase_id %>"><%= row.decision.reference %></a> · <%= row.decision.vat_regime==='autoliquidation'?'Autoliquidation à confirmer':formatMoney(row.decision.vat)+' de TVA facturée' %></small>
+        <% } else if(row.decision) { %><small>Hors achats</small>
+        <% } else if(row.candidate) { %><small>Facture possible : <a href="<%= base %>/tva-estimee/achats/<%= row.candidate.id %>"><%= row.candidate.reference %></a></small>
+        <% } else { %><small>Justificatif à retrouver<%= row.defaultRate?' · 21 % proposé, à confirmer sur la facture':'' %><%= row.checked?' · ancien contrôle sans justificatif lié':'' %></small><% } %></div>
+        <div class="stack">
+          <% if(!row.decision) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats/nouveau?periode=<%= vat.period.from %>&amp;mouvement=<%= row.hash %>">Vérifier la TVA</a><% } %>
+          <form method="post" class="stack" action="<%= base %>/tva-estimee/banque/classer">
+            <input type="hidden" name="period" value="<%= vat.period.from %>"><input type="hidden" name="hash" value="<%= row.hash %>">
+            <% if(row.decision){ %><button class="secondary" name="action" value="undo">Rouvrir le débit</button>
+            <% } else { %>
+              <% if(row.candidate){ %><input type="hidden" name="purchase" value="<%= row.candidate.id %>"><button class="secondary" name="action" value="link">Lier cette facture</button><% } %>
+              <button class="secondary" name="action" value="not_purchase">Ce n’est pas un achat</button>
+            <% } %>
+          </form>
+        </div></li>
       <% } %></ul>
     </details>
-    <% if (checked.length) { %><details><summary>Débits déjà vérifiés (<%= checked.length %>)</summary>
-      <ul class="vat-rows"><% for(const row of checked) { %><li><span><%= row.payee %> · <%= formatDate(row.day) %></span><strong><%= formatMoney(row.cents) %></strong></li><% } %></ul>
-    </details><% } %>
+    <% } %>
   <% } %>
+  <p><a href="<%= base %>/tva-estimee/demo?periode=<%= vat.period.from %>">Essayer avec des factures fictives</a></p>
   <div><a class="btn secondary" href="<%= base %>/banque#a-traiter">Retour Banque</a></div>
   <% if (closed) { %><form method="post" action="<%= base %>/tva-estimee/controle" class="stack">
     <input type="hidden" name="period" value="<%= vat.period.from %>">

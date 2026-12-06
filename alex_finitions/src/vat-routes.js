@@ -7,6 +7,7 @@ const { vatQuarter, readPurchaseVat } = require('./dashboard');
 const { selectPeriod, previousQuarter, computeVat, readPurchase, checkBank, bankSuggestions, vatStore } = require('./vat-register');
 const { readReceiptPhoto, readRegisteredReceipt } = require('./receipt-ocr');
 const { suggestChantiers } = require('./purchase-chantier-match');
+const { groupReview,demoVat }=require('./vat-bank-review');
 const { photoType } = require('./receipt-photos');
 
 const bankFiles = multer({storage:multer.memoryStorage(),limits:{fileSize:1048576,files:5,fields:1,fieldSize:20,parts:7},
@@ -31,15 +32,23 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
   const periodFor = (from) => selectPeriod(todayISO(),from);
   const link = (p) => '/tva-estimee?periode=' + p.from;
   const overview = (period,invoices=db.listInvoices(),total=invoiceTotal,costs=fixedCostStore.listFixedCosts()) => {
-    const vat=computeVat(invoices,period,total,db.getDashboardPurchaseVat(period.from),costs,store.list(period),store.matched(period));
+    const purchases=store.list(period);
+    const vat=computeVat(invoices,period,total,db.getDashboardPurchaseVat(period.from),costs,purchases,store.matched(period));
     const excludedCredits=creditVatCount(period);
-    return excludedCredits ? {...vat,balance:null,excludedCredits} : vat;
+    const reverse=purchases.filter(p=>p.vat_regime==='autoliquidation').length;
+    const pending=bankPending(period);
+    return {...vat,balance:excludedCredits?null:vat.balance,excludedCredits,reverse,pending};
   };
-  const bankReview = (period) => bankSuggestions(bankRows(period.from,period.today),
-    store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from));
+  const bankReview = (period) => groupReview(bankSuggestions(bankRows(period.from,period.today),
+    store.list({...period,from:addDays(period.from,-90)}),store.reviews(period.from)),fixedCostStore.listFixedCosts(),store.decisions(period.from));
   const bankPending = (period) => {
-    const checked=store.reviews(period.from);
-    return bankRows(period.from,period.today).filter(row=>row.cents<0&&!checked.has(row.reviewKey)).length;
+    const decisions=store.decisions(period.from);
+    return bankRows(period.from,period.today).filter(row=>row.cents<0&&!decisions.has(row.reviewKey)).length;
+  };
+  const flowHref=(period)=>link(period)+'&banque=1#controle';
+  const oneBankRow=(period,hash)=>{
+    if(typeof hash!=='string'||!/^([a-f0-9]{64})$/.test(hash)) return null;
+    return bankReview(period).find(row=>row.hash===hash)||null;
   };
   function display(req,res,period,options={}) {
     const current=periodFor();
@@ -51,7 +60,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       title:'TVA estimée',vat,purchases,sales,closed:period.from<current.from,completed:store.completed(period.from),
       previous:previousQuarter(period),current:current.from, amount:options.amount??decimal(vat.legacy),
       chantier:store.chantier(period),
-      bankRows:options.bankRows??(options.showBank ? bankReview(period) : null),
+      bankRows:options.bankRows?groupReview(options.bankRows,costs,store.decisions(period.from)):(options.showBank ? bankReview(period) : null),
       saved:options.saved??false,errors:options.errors??[],
     });
   }
@@ -82,7 +91,10 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     const period=periodFor(req.body.period);
     if(req.body.period!==period.from||period.from===periodFor().from) return res.status(400).send('Ce trimestre n’est pas terminé.');
     if(req.body.reopen==='1') store.reopen(period.from);
-    else if(req.body.checked==='1') store.finish(period.from);
+    else if(req.body.checked==='1') {
+      if(bankPending(period)) return display(req,res,period,{status:409,showBank:true,errors:['Il reste des débits à traiter avant de clôturer le contrôle.']});
+      store.finish(period.from);
+    }
     else return res.status(400).send('Confirme avoir terminé le contrôle.');
     return redirect(req,res,link(period));
   });
@@ -99,6 +111,27 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       } catch(err) { return display(req,res,period,{status:400,errors:[err.message]}); }
     });
   });
+  app.get('/tva-estimee/demo',(req,res)=>{
+    const period=periodFor(req.query.periode);
+    const vat=overview(period);
+    const demo=demoVat(bankRows(period.from,period.today),period.today);
+    const pageSize=50, count=demo.invoices.length;
+    const page=Math.min(Math.max(1,Math.ceil(count/pageSize)),idOf(req.query.page)||1);
+    return render(req,res,'vat-demo',{title:'Bac à sable TVA',period,demo,vat,demoNet:demo.total-vat.deductible,
+      page,count,pageItems:demo.invoices.slice((page-1)*pageSize,page*pageSize),hasNext:count>page*pageSize});
+  });
+  app.post('/tva-estimee/banque/classer',(req,res)=>{
+    const period=periodFor(req.body.period);
+    const row=req.body.period===period.from&&oneBankRow(period,req.body.hash);
+    if(!row) return res.sendStatus(404);
+    const action=req.body.action;
+    if(action==='undo') store.undoDecision(period.from,row.hash);
+    else if(action==='not_purchase'&&!row.decision) store.decide(period.from,row.hash,'not_purchase');
+    else if(action==='link'&&!row.decision&&row.candidate?.id===idOf(String(req.body.purchase))) store.decide(period.from,row.hash,'purchase',row.candidate.id);
+    else return res.status(409).send('Ce rapprochement a changé. Recharge le contrôle TVA.');
+    if(period.from!==periodFor().from) store.reopen(period.from);
+    return redirect(req,res,flowHref(period));
+  });
   app.post('/tva-estimee/banque/verifier',(req,res)=>{
     const period=periodFor(req.body.period);
     if(req.body.period!==period.from||typeof req.body.hash!=='string'||!/^([a-f0-9]{64})$/.test(req.body.hash)) return res.status(400).json({ok:false});
@@ -106,12 +139,13 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     return res.json({ok:true});
   });
   function form(req,res,period,fields={},existing=null,errors=[]) {
+    const bankRow=fields.bank_hash ? oneBankRow(period,fields.bank_hash) : null;
     const costs=fixedCostStore.listFixedCosts().map(c=>({...c,selected:Number(fields.fixed_id)===c.id}));
     const inventory=db.chantiers().list();
     const projects=inventory.map(p=>({id:p.id,name:p.name,address:p.address,client:p.client_name,quote:p.quote_number}));
     const matches=suggestChantiers(cleanReference(fields.job_reference),projectLookup(inventory));
     return render(req,res.status(errors.length?400:200),'vat-purchase',{
-      title:existing?'Modifier un achat':'Ajouter une facture d’achat',period,fields,existing,costs,errors,projects,matches,buckets,
+      title:existing?'Modifier un achat':'Ajouter une facture d’achat',period,fields,existing,costs,errors,projects,matches,buckets,bankRow,
       sourcePhotos: store.expensePhotos(idOf(String(fields.chantier_id||''))),
     });
   }
@@ -119,7 +153,13 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     const period=periodFor(req.query.periode);
     const expense=idOf(req.query.chantier);
     const source=expense&&store.chantier(period).find(row=>row.id===expense);
-    form(req,res,period,source?{day:source.day,supplier:source.supplier,reference:source.invoice_number,chantier_id:source.id,bucket:'chantier'}:{day:'',bucket:idOf(req.query.frais)?'frais_fixe':'a_classer',fixed_id:idOf(req.query.frais),fixed_month:typeof req.query.mois==='string'&&/^\d{4}-\d{2}$/.test(req.query.mois)?req.query.mois:''});
+    const bank=oneBankRow(period,req.query.mouvement);
+    if(req.query.mouvement&&(!bank||bank.decision)) return res.status(409).send('Ce débit est introuvable ou déjà traité.');
+    form(req,res,period,source?{day:source.day,supplier:source.supplier,reference:source.invoice_number,chantier_id:source.id,bucket:'chantier'}:{
+      day:'',bucket:idOf(req.query.frais)||bank?.fixed?'frais_fixe':'a_classer',fixed_id:idOf(req.query.frais)||bank?.fixed?.id,
+      fixed_month:typeof req.query.mois==='string'&&/^\d{4}-\d{2}$/.test(req.query.mois)?req.query.mois:'',
+      ...(bank?{bank_hash:bank.hash,supplier:bank.payee}:{}),
+    });
   });
   app.get('/tva-estimee/achats/chantier/:expense',(req,res)=>{
     const expense=idOf(req.params.expense), row=store.expensePeriod(expense);
@@ -164,6 +204,10 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       const values=readPurchase(fields,period);
       let doc=err?false:supported(req.file);
       const errors=values.errors;
+      const bank=fields.bank_hash ? oneBankRow(period,fields.bank_hash) : null;
+      if(fields.bank_hash&&(!bank||bank.decision||existing)) errors.push('Ce débit ne peut plus être rapproché.');
+      if(bank&&fields.vat_confirmed!=='oui') errors.push('Confirme avoir vérifié le régime et les montants sur la facture.');
+      if(bank&&values.gross<bank.cents) errors.push('Le total de la facture est inférieur au débit : vérifie si le paiement couvre plusieurs achats.');
       if(fields.period!==period.from||existing&&vatQuarter(existing.day).from!==period.from) errors.push('Trimestre non valide.');
       if(doc===false) errors.push('Choisis un PDF ou une photo de 8 Mo maximum.');
       const fixedId=idOf(fields.fixed_id);
@@ -190,13 +234,13 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
         else doc={mime:source.mime,buffer:Buffer.from(source.data)};
       }
       if(errors.length) return form(req,res,period,fields,existing,errors);
-      try {store.save({...values,fixedId,fixedMonth:fixedId?month:null,chantierId,projectId,jobReference,bucket},doc,existing?.id);}
+      try {store.save({...values,fixedId,fixedMonth:fixedId?month:null,chantierId,projectId,jobReference,bucket},doc,existing?.id,bank?{period:period.from,hash:bank.hash}:null);}
       catch(error) {
         if(!/UNIQUE constraint/.test(error.message)) return next(error);
         return form(req,res,period,fields,existing,['Cette facture ou échéance est déjà enregistrée.']);
       }
       if(period.from!==periodFor().from) store.reopen(period.from);
-      return redirect(req,res,link(period)+'&ok=1');
+      return redirect(req,res,bank?flowHref(period):link(period)+'&ok=1');
     });
   };
   app.post('/tva-estimee/achats',save);

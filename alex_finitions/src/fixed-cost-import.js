@@ -63,6 +63,7 @@ function parseBelfius(buffer) {
   }
   const peer = get('compte contrepartie');
   const booking = get('date valeur');
+  const country = get('code pays');
   const message = get('communications', 'communication');
   const seenReferences = new Map(), occurrences = new Map();
   return rows.slice(index + 1).flatMap((row, i) => {
@@ -91,7 +92,9 @@ function parseBelfius(buffer) {
     const position = (occurrences.get(fingerprint) || 0) + 1;
     occurrences.set(fingerprint, position);
     const payee = cleanText(row[name]).slice(0, 75);
-    return [{ account: iban, day, cents, sequence, invoiceReference:cents>0 ? bankInvoiceReference(row[message]) : '', key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
+    const explicitCountry=String(row[country]||'').trim().toUpperCase();
+    const countryHint=/^[A-Z]{2}$/.test(explicitCountry)?explicitCountry:(/^([A-Z]{2})\d{2}/.exec(String(row[peer]||'').replace(/\s/g,'').toUpperCase())?.[1]||'');
+    return [{ account: iban, day, cents, sequence,countryHint, invoiceReference:cents>0 ? bankInvoiceReference(row[message]) : '', key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
   });
 }
 

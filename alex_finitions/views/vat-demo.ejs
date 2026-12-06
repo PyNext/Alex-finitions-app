@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Bac à sable TVA</h1></div>
+<section class="card stack">
+  <h2>Simulation · aucune vraie facture</h2>
+  <p><%= demo.observed ? 'Une facture fictive pour chaque rentrée du trimestre importée, avec le montant exact et une TVA simulée à 6 %. Aucun nom de client.' : 'Exemples fictifs : aucune entrée positive à utiliser dans ce trimestre.' %></p>
+  <p class="hint">Aucun document n’est enregistré, numéroté dans tes ventes ni envoyé. Cette simulation ne change ni ta TVA estimée ni ton solde.</p>
+  <ul class="vat-rows"><% for(const i of pageItems){ %><li><div><strong><%= i.number %></strong><small><%= formatDate(i.day) %> · <%= formatMoney(i.gross) %> TVAC · taux simulé <%= i.rate %> %</small></div><strong><%= formatMoney(i.vat) %> de TVA</strong></li><% } %></ul>
+  <p><%= count %> facture<%= count===1?'':'s' %> fictive<%= count===1?'':'s' %> dans la simulation.</p>
+  <% if(page>1||hasNext){ %><nav class="actions" aria-label="Pagination">
+    <% if(page>1){ %><a class="btn secondary" href="?periode=<%= period.from %>&amp;page=<%= page-1 %>">Précédent</a><% } %>
+    <% if(hasNext){ %><a class="btn secondary" href="?periode=<%= period.from %>&amp;page=<%= page+1 %>">Suivant</a><% } %>
+  </nav><% } %>
+  <p><strong>TVA fictive des ventes : <%= formatMoney(demo.total) %></strong></p>
+  <details><summary>Voir le calcul simulé du trimestre</summary>
+    <p>TVA fictive des ventes : <%= formatMoney(demo.total) %> · TVA des achats utilisée dans l’estimation actuelle : <%= formatMoney(vat.deductible) %>.</p>
+    <p><strong>Solde simulé : <%= formatMoney(demoNet) %></strong> (positif : à payer ; négatif : à récupérer).</p>
+    <p class="hint">Les ventes réelles ne sont pas incluses. Les achats non vérifiés et les autoliquidations à confirmer restent hors de ce calcul.</p>
+  </details>
+  <div><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= period.from %>&amp;banque=1#controle">Revenir au contrôle TVA</a></div>
+</section>
+<%- include('partials/foot') %>

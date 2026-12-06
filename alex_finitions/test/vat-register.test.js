@@ -154,7 +154,7 @@ test('parcours HTTP : lecture PDF, achat confirmé, doublon, CSV et clôture per
   const checked=await compared.text();
   assert.equal(compared.status,200,checked.match(/alert[^]*?\<\/ul>/)?.[0].slice(0,600));
   assert.match(checked,/Facture possible/);
-  const hash=/data-vat-check="([a-f0-9]{64})"/.exec(checked)[1];
+  const hash=/name="hash" value="([a-f0-9]{64})"/.exec(checked)[1];
   assert.equal((await send('/tva-estimee/banque/verifier',new URLSearchParams({period:period.from,hash}))).status,200);
   assert.equal((await send('/tva-estimee/controle',new URLSearchParams({period:period.from,checked:'1'}))).status,400);
   assert.equal((await send('/tva-estimee/controle',new URLSearchParams({period:prev,checked:'1'}))).status,302);
@@ -169,6 +169,40 @@ test('parcours HTTP : lecture PDF, achat confirmé, doublon, CSV et clôture per
   const fixedList = await(await get('/frais-fixes')).text();
   const fixedId = /href="\/frais-fixes\/(\d+)"/.exec(fixedList)[1];
   assert.ok((await(await get('/frais-fixes/'+fixedId)).text()).includes('value="'+period.from+'"'));
+  const df=await(await get('/factures')).text();
+  const rawBank=new FormData();
+  const date=d+'/'+m+'/'+y;
+  const fullHeader=[...FORM,'Code pays'].join(';');
+  const fullCsv=[fullHeader,
+    ['BEDEMO',date,'5','2','Amazon Démo','Carte','-100,00','EUR','BE'].join(';'),
+    ['BEDEMO',date,'5','3','Vendeur Démo','VIR','-90,00','EUR','NL'].join(';'),
+    ['BEDEMO',date,'5','4','Client Démo','VIR','121,00','EUR','BE'].join(';'),
+  ].join('\n');
+  rawBank.append('statements',new Blob([fullCsv]),'belfius.csv');
+  assert.equal((await send('/banque/import',rawBank)).status,200);
+  const control=await(await get('/tva-estimee?periode='+period.from+'&banque=1')).text();
+  assert.match(control,/TVA particulière ou débours à vérifier \(2\)/);
+  assert.match(control,/Indice bancaire : NL/);
+  const matched=/Amazon Démo[\s\S]*?mouvement=([a-f0-9]{64})/.exec(control)[1];
+  const entry=await(await get('/tva-estimee/achats/nouveau?periode='+period.from+'&mouvement='+matched)).text();
+  assert.match(entry,/Recopie les chiffres de la facture/);
+  assert.doesNotMatch(entry,/Proposer 21 %/);
+  const declaration={bank_hash:matched,reference:'AMAZON-DEMO',supplier:'Amazon Démo',vat_regime:'autoliquidation',gross:'100',vat:'0',deductible:'0',job_reference:''};
+  assert.equal((await send('/tva-estimee/achats',purchase(declaration))).status,400);
+  assert.equal((await send('/tva-estimee/achats',purchase({...declaration,vat_confirmed:'oui'}))).status,302);
+  assert.equal((await send('/tva-estimee/achats',purchase({...declaration,vat_confirmed:'oui'}))).status,400);
+  const after=await(await get('/tva-estimee?periode='+period.from+'&banque=1')).text();
+  assert.match(after,/1 autoliquidation à revoir/);
+  assert.match(after,/Débits traités/);
+  const demo=await(await get('/tva-estimee/demo?periode='+period.from)).text();
+  assert.match(demo,/DEMO-001/);
+  assert.match(demo,/121,00\s+€ TVAC/);
+  assert.match(demo,/6,85\s+€ de TVA/);
+  assert.doesNotMatch(demo,/Client Démo/);
+  assert.doesNotMatch(df,/DEMO-001/);
+  assert.doesNotMatch(await(await get('/factures')).text(),/DEMO-001/);
+  assert.equal(db.listInvoices().length,0);
+
 
 });
 
@@ -183,4 +217,32 @@ test('date de référence : début inclus, fin de mois ajustée et échéance re
   assert.deepEqual(calc('2027-04-04',{...cost,frequency:'an'}).occurrences,[]);
   assert.equal(calc('2027-03-31',cost,[{fixed_id:1,fixed_month:'2027-03'}]).planned,2100);
   assert.equal(calc('2026-12-31',{...cost,vat_invoice_date:'2026-12-15'},[{fixed_id:1,fixed_month:'2026-12'}]).planned,0);
+});
+
+test('contrôle TVA : groupe les cas particuliers sans leur appliquer 21 %, démo isolée',()=>{
+  const {groupReview,demoVat}=require('../src/vat-bank-review');
+  const rows=[
+    {hash:'1',payee:'Orange Belgium',cents:5100,day:'2026-10-01'},
+    {hash:'2',payee:'AMZN Marketplace',cents:10000,day:'2026-10-02'},
+    {hash:'3',payee:'Vendeur Démo',label:'btw verlegd',cents:9900,day:'2026-10-03'},
+    {hash:'4',payee:'Hubo Démo',cents:12100,day:'2026-10-04'},
+    {hash:'5',payee:'Virement interne',cents:30000,day:'2026-10-05'},
+  ];
+  const costs=[{id:10,title:'Orange Internet'}];
+  assert.deepEqual(groupReview(rows,costs,new Map()).map(x=>[x.group,x.defaultRate]),[
+    ['fixed',null],['special',null],['special',null],['usual',21],['special',null],
+  ]);
+  assert.equal(groupReview(rows,costs,new Map([['5',{kind:'not_purchase'}]])).at(-1).group,'done');
+  const input={day:'2026-10-04',supplier:'Vendeur Démo',reference:'ABC1',gross:'121',vat:'0',deductible:'0',vat_regime:'autoliquidation'};
+  assert.equal(readPurchase(input,selectPeriod('2026-10-31')).regime,'autoliquidation');
+  assert.equal(readPurchase(input,selectPeriod('2026-10-31')).errors.length,0);
+  assert.notEqual(readPurchase({...input,vat:'21'},selectPeriod('2026-10-31')).errors.length,0);
+  const demo=demoVat([{payee:'Nom à ne pas copier',cents:12100,day:'2026-10-31'}],'2026-10-31');
+  assert.equal(demo.total,685);
+  const many=demoVat(Array.from({length:61},()=>({cents:10600,day:'2026-10-31'})),'2026-10-31');
+  assert.equal(many.invoices.length,61);
+  assert.equal(many.total,61*600);
+  assert.ok(many.invoices.every(row=>row.rate===6));
+  assert.equal(demo.invoices[0].number,'DEMO-001');
+  assert.doesNotMatch(JSON.stringify(demo),/Nom à ne pas copier/);
 });
