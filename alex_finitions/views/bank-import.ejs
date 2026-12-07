@@ -9,6 +9,7 @@
     <label>Historique Belfius (CSV)
       <input type="file" name="statements" accept=".csv,text/csv" multiple required>
     </label>
+    <%- include('partials/drive-file',{maxBytes:1048576,driveFormat:'csv'}) %>
     <p class="hint">Importe jusqu’à cinq fichiers d’un seul compte à la fois. Les mouvements sont rangés à leur date bancaire et les doublons sont ignorés.</p>
     <div><button type="submit">Importer le CSV</button></div>
   </form>

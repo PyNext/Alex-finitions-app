@@ -25,7 +25,12 @@
     return libraries;
   }
   class TooLarge extends Error {}
-  async function selectedFile(doc,token,max) {
+  const csvMimes=['text/csv','application/csv','application/vnd.ms-excel','text/plain'];
+  const formats={
+    pdf:{mimes:['application/pdf'],extension:'.pdf',name:'Facture',mime:'application/pdf',label:'PDF'},
+    csv:{mimes:csvMimes,extension:'.csv',name:'Extrait-bancaire',mime:'text/csv',label:'CSV'},
+  };
+  async function selectedFile(doc,token,max,format) {
     const id=doc?.id;
     if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(id)) throw new Error('identifiant');
     const req={headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',
@@ -34,7 +39,8 @@
     const metadata=await fetch(resource+'?fields=name,mimeType,size&supportsAllDrives=true',req);
     if(!metadata.ok) throw new Error('accès');
     const {name,mimeType,size}=await metadata.json();
-    if(mimeType!=='application/pdf'||typeof name!=='string') throw new Error('pdf');
+    if(typeof name!=='string'||!format.mimes.includes(mimeType)||
+      (format.extension==='.csv'&&!name.toLowerCase().endsWith('.csv'))) throw new Error('format');
     if(!/^\d+$/.test(String(size))||Number(size)>max) throw new TooLarge();
     const media=await fetch(resource+'?alt=media&supportsAllDrives=true',req);
     if(!media.ok||!media.body) throw new Error('accès');
@@ -49,16 +55,25 @@
         chunks.push(value);
       }
     } finally {reader.releaseLock();}
-    const blob=new Blob(chunks,{type:'application/pdf'});
-    if(await blob.slice(0,5).text()!=='%PDF-') throw new Error('pdf');
-    const cleaned=name.replace(/[\/\\\u0000-\u001f\u007f]/g,'-').trim().slice(0,160).replace(/\.pdf$/i,'');
-    return new File([blob],(cleaned||'Facture')+'.pdf',{type:'application/pdf'});
+    const blob=new Blob(chunks,{type:format.mime});
+    if(!length||(format.extension==='.pdf'&&await blob.slice(0,5).text()!=='%PDF-')) throw new Error('format');
+    if(format.extension==='.csv') {
+      const prefix=new Uint8Array(await blob.slice(0,4096).arrayBuffer());
+      // Support text exports, including valid UTF-16 BOMs, but never archives or native spreadsheets by extension alone.
+      const utf16=(prefix[0]===0xff&&prefix[1]===0xfe)||(prefix[0]===0xfe&&prefix[1]===0xff);
+      if(!utf16&&prefix.some(b=>b===0||(b<32&&b!==9&&b!==10&&b!==13))) throw new Error('format');
+    }
+    const cleaned=name.replace(/[\/\\\u0000-\u001f\u007f]/g,'-').trim().slice(0,160);
+    const stem=cleaned.toLowerCase().endsWith(format.extension)?cleaned.slice(0,-format.extension.length):cleaned;
+    return new File([blob],(stem||format.name)+format.extension,{type:format.mime});
   }
   for(const button of document.querySelectorAll('[data-drive-pick]')) {
     const status=button.closest('[data-drive-field]')?.querySelector('[data-drive-status]');
     const input=button.form?.querySelector('input[type="file"]');
     if(!input||!status) continue;
     const max=Number(button.dataset.max);
+    const isCsv=button.dataset.format==='csv', format=isCsv?formats.csv:formats.pdf;
+    const maxFiles=isCsv&&input.multiple?5:1;
     if(!Number.isSafeInteger(max)||max<1) continue;
     let loaded=false;
     const done=message=>{status.textContent=message;button.disabled=false;};
@@ -74,7 +89,7 @@
         status.textContent='Préparation de Google Drive…';
         void prepare().then(()=>{
           loaded=true;
-          done('Google Drive est prêt. Touche de nouveau le bouton pour choisir ton PDF.');
+          done('Google Drive est prêt. Touche de nouveau le bouton pour choisir '+(isCsv?'tes CSV.':'ton PDF.'));
         }).catch(()=>done(unavailable));
         return;
       }
@@ -87,28 +102,38 @@
             if(response?.error||!response?.access_token) return done('Google Drive n’a pas été autorisé. Aucun fichier ajouté.');
             const p=window.google.picker, token=response.access_token;
             try {
-              const view=new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setMimeTypes('application/pdf');
+              const view=new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setMimeTypes(format.mimes.join(','));
               // The callback only prepares the local form. It never submits or deposits the file.
-              new p.PickerBuilder().addView(view).setAppId(button.dataset.app).setDeveloperKey(button.dataset.key)
+              const picker=new p.PickerBuilder();
+              if(maxFiles>1) picker.enableFeature(p.Feature.MULTISELECT_ENABLED);
+              picker.addView(view).setAppId(button.dataset.app).setDeveloperKey(button.dataset.key)
                 .setOrigin(window.location.origin).setOAuthToken(token).setCallback(async selection=>{
                   const action=selection[p.Response.ACTION];
                   if(action===p.Action.CANCEL) return done('Sélection annulée.');
                   if(action!==p.Action.PICKED) return;
-                  status.textContent='Lecture du PDF choisi…';
+                  const docs=selection[p.Response.DOCUMENTS];
+                  if(!Array.isArray(docs)||!docs.length||docs.length>maxFiles) return done('Choisis '+(maxFiles===1?'un seul fichier.':'jusqu’à cinq CSV.'));
+                  status.textContent='Lecture '+(isCsv?'des CSV choisis…':'du PDF choisi…');
                   const original=Array.from(input.files);
                   try {
-                    const file=await selectedFile(selection[p.Response.DOCUMENTS]?.[0],token,max);
+                    const files=[];
+                    const seen=new Set();
+                    for(const doc of docs) {
+                      if(seen.has(doc?.id)) throw new Error('doublon');
+                      seen.add(doc?.id);
+                      files.push(await selectedFile(doc,token,max,format));
+                    }
                     if(input.files.length!==original.length||original.some((item,index)=>input.files[index]!==item)) {
                       return done('Tu as déjà choisi un autre fichier. Ce choix a été conservé.');
                     }
                     const transfer=new DataTransfer();
-                    transfer.items.add(file);
+                    for(const file of files) transfer.items.add(file);
                     input.files=transfer.files;
                     input.dispatchEvent(new Event('change',{bubbles:true}));
-                    done('PDF sélectionné : '+file.name+'. Vérifie puis valide le formulaire.');
+                    done(format.label+(files.length===1?' sélectionné : ':' sélectionnés : ')+files.map(file=>file.name).join(', ')+'. Vérifie puis valide le formulaire.');
                   } catch(e) {
-                    done(e instanceof TooLarge ? 'Ce PDF dépasse la limite de '+Math.floor(max/1048576)+' Mo.' :
-                      'Impossible de lire ce PDF dans Google Drive. Tu peux toujours utiliser Fichiers.');
+                    done(e instanceof TooLarge ? 'Un fichier dépasse la limite de '+Math.floor(max/1048576)+' Mo.' :
+                      'Impossible de lire '+(isCsv?'cette sélection de CSV':'ce PDF')+' dans Google Drive. Tu peux toujours utiliser Fichiers.');
                   }
                 }).build().setVisible(true);
             } catch {done(unavailable);}

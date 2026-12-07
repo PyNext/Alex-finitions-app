@@ -1,3 +1,10 @@
+## 1.8.41
+- Banque : choisir jusqu’à cinq CSV Belfius dans Google Drive, sans import avant validation.
+
+## 1.8.40
+- Justificatifs bancaires : rapprochement avec les achats et notes de crédit Octopus.
+- Le PDF d’un remboursement peut être déposé dans la boîte d’import Octopus, avec confirmation si le dépôt est activé.
+
 ## 1.8.39
 - Corrige le clic sur « Choisir dans Google Drive » dans les justificatifs et les factures hors Peppol.
 
