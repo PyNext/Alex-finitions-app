@@ -1,0 +1,58 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Justificatifs bancaires</h1></div>
+<%- include('partials/alerts') %>
+<% const quarter='?periode='+period.from; const home=base+basePath; %>
+<% if(row) { %>
+<section class="card stack">
+  <h2><%= row.payee || row.label || 'Mouvement bancaire' %></h2>
+  <p><%= formatDate(row.day) %> · <strong><%= formatMoney(row.cents) %></strong></p>
+  <% if(link) { %><a href="<%= base %>/achats-peppol/documents/<%= link.id %>">Document lié : <%= link.reference %></a>
+  <% } else if(row.ignored) { %><p>Marqué sans justificatif attendu.</p>
+  <% } else if(row.client_payment) { %><p>Déjà rapproché d’une facture client.</p>
+  <% } else { %>
+    <h3><%= row.cents>0?'Notes de crédit fournisseurs possibles':'Factures fournisseurs possibles' %></h3>
+    <% if(!row.choices.length){ %><p><%= ready?'Aucun document correspondant parmi ceux lus dans Octopus. Vérifie si le justificatif manque.':'Pas encore de synchronisation Octopus. Impossible de dire si le justificatif manque.' %></p><% } %>
+    <% for(const doc of row.choices){ %>
+      <form class="stack" method="post" action="<%= home %>/<%= row.id %><%= quarter %>">
+        <input type="hidden" name="document" value="<%= doc.id %>">
+        <p><strong><%= doc.supplier %></strong> · <a href="<%= base %>/achats-peppol/documents/<%= doc.id %>"><%= doc.reference %></a> · <%= formatDate(doc.day) %> · <%= formatMoney(Math.abs(doc.gross)) %></p>
+        <p class="hint"><%= doc.reason %><%= doc.score===0?' : vérifie que c’est le bon document.':'' %></p>
+        <div><button type="submit" name="action" value="lier">Confirmer le rapprochement</button></div>
+      </form>
+    <% } %>
+    <% if(row.cents<0){ %><div><a href="<%= base %>/achats-hors-peppol/deposer">Déposer un justificatif manquant dans Octopus</a></div>
+    <% } else { %><div><a href="<%= base %>/banque/encaissements/<%= row.id %>">Revenir au mouvement et à son PDF</a></div><% } %>
+    <form method="post" action="<%= home %>/<%= row.id %><%= quarter %>"><button class="secondary" type="submit" name="action" value="sans_document">Aucun justificatif attendu</button></form>
+  <% } %>
+  <% if(link||row.ignored){ %><form method="post" action="<%= home %>/<%= row.id %><%= quarter %>"><button class="secondary" name="action" value="annuler">Remettre à traiter</button></form><% } %>
+</section>
+<div class="actions"><a class="btn secondary" href="<%= home+quarter %>">Retour aux justificatifs</a></div>
+<% } else { %>
+<section class="card stack">
+  <h2><%= period.label %></h2>
+  <nav class="actions">
+    <a href="<%= home %>?periode=<%= previous %>">Trimestre précédent</a>
+    <% if(next){ %><a href="<%= home %>?periode=<%= next %>">Trimestre suivant</a><% } %>
+  </nav>
+  <nav class="actions">
+    <a class="btn <%= done?'secondary':'' %>" href="<%= home+quarter %>">À traiter</a>
+    <a class="btn <%= done?'':'secondary' %>" href="<%= home+quarter %>&amp;etat=traite">Traités</a>
+  </nav>
+  <p class="hint"><%= ready?'Comparaison avec les documents lus dans Octopus. Un document non trouvé n’est pas forcément manquant : certains mouvements n’ont pas de facture.':'Pas encore de synchronisation Octopus : les justificatifs manquants ne peuvent pas être vérifiés.' %></p>
+  <% if(!rows.length){ %><p>Aucun mouvement dans cette liste.</p><% } %>
+  <ul class="vat-rows">
+  <% for(const entry of rows){ %>
+    <li><div><strong><%= entry.payee || entry.label || 'Mouvement bancaire' %></strong>
+      <small><%= formatDate(entry.day) %> · <%= formatMoney(entry.cents) %></small>
+      <small><%= entry.invoice_id?'Document lié':entry.ignored?'Sans justificatif attendu':entry.choices.length?entry.choices.length+' correspondance(s) possible(s)':ready?'Document correspondant non trouvé':'À vérifier après synchronisation' %></small></div>
+      <a class="btn secondary" href="<%= home %>/<%= entry.id %><%= quarter %>">Ouvrir</a></li>
+  <% } %>
+  </ul>
+  <% if(page>1||hasNext){ %><nav class="actions" aria-label="Pagination">
+    <% if(page>1){ %><a href="<%= home+quarter %>&amp;etat=<%= done?'traite':'attente' %>&amp;page=<%= page-1 %>">Précédent</a><% } %>
+    <% if(hasNext){ %><a href="<%= home+quarter %>&amp;etat=<%= done?'traite':'attente' %>&amp;page=<%= page+1 %>">Suivant</a><% } %>
+  </nav><% } %>
+</section>
+<div class="actions"><a class="btn secondary" href="<%= base %>/banque">Retour à Banque</a></div>
+<% } %>
+<%- include('partials/foot') %>

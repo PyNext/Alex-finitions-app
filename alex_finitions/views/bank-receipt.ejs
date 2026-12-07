@@ -60,5 +60,27 @@
   </form>
 </section>
 <% } %>
+<% if(!row.invoice_id && (!row.category || row.category==='remboursement')) { %>
+<section class="card stack">
+  <h2>Justificatif Octopus</h2>
+  <% if(octopusLink){ %>
+    <a href="<%= base %>/achats-peppol/documents/<%= octopusLink %>">Voir la note de crédit liée</a>
+  <% } else { %>
+    <a href="<%= base %>/banque/justificatifs/<%= row.id %>?periode=<%= row.day %>">Chercher une note de crédit déjà dans Octopus</a>
+    <% if(depositState==='accepted'){ %><p role="status">PDF déposé dans la boîte d’import Octopus. Aucun envoi Peppol.</p>
+    <% } else if(depositState==='pending'||depositState==='unknown'){ %><p>Vérifie la boîte d’import Octopus avant de renvoyer ce PDF.</p>
+    <% } else if(depositState==='ready'){ %>
+      <form class="stack" method="post" action="<%= base %>/banque/encaissements/<%= row.id %>/deposer-octopus">
+        <input type="hidden" name="pdf_version" value="<%= depositDigest %>">
+        <label><input type="checkbox" name="confirmer" value="oui" required> J’ai vérifié que cette note de crédit n’est pas déjà dans Octopus.</label>
+        <div><button type="submit">Déposer le PDF enregistré dans Octopus</button></div>
+        <p class="hint">Dépôt dans la boîte d’import, sans envoi Peppol.</p>
+      </form>
+    <% } else if(row.category==='remboursement'&&row.mime==='application/pdf'){ %>
+      <p class="hint">Le PDF reste dans Batibot. Le dépôt direct n’est pas disponible.</p>
+    <% } %>
+  <% } %>
+</section>
+<% } %>
 <div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements">Retour aux entrées</a></div>
 <%- include('partials/foot') %>

@@ -31,6 +31,9 @@ function depositStore(dbPath) {
           .get(buyer,dossier,digest)?.state || 'pending';
       });
     },
+    state(buyer,dossier,digest) {
+      return using(db=>db.prepare('SELECT state FROM octopus_pdf_deposits WHERE buyer=? AND dossier=? AND digest=?').get(buyer,dossier,digest)?.state);
+    },
     confirmed(buyer,dossier,receipt) {
       return using(db=>Boolean(db.prepare("SELECT 1 FROM octopus_pdf_deposits WHERE buyer=? AND dossier=? AND receipt=? AND state='accepted'").get(buyer,dossier,receipt)));
     },
@@ -91,14 +94,14 @@ function installOctopusDeposit(app,{dbPath,config,purchaseStore,enabled,render,r
     const sent=Boolean(dest && typeof receipt==='string' && /^[a-f0-9-]{36}$/.test(receipt) && store.confirmed(dest.company,dest.dossier,receipt));
     return page(req,res,{sent});
   });
-  async function submit(req,res) {
+  async function submit(req,res,{reply=(result)=>page(req,res,result),success=(receipt)=>redirect(req,res,PATH+'?depot='+receipt)}={}) {
     const destination=target();
-    if(!destination) return page(req,res,{status:409,error:'Le dépôt Octopus n’est pas activé ou le dossier n’est pas relié.'});
-    if(req.body?.confirmer!=='oui'||!validPdf(req.file)) return page(req,res,{status:400,error:'Choisis le PDF original (8 Mo maximum) et confirme le dépôt.'});
+    if(!destination) return reply({status:409,error:'Le dépôt Octopus n’est pas activé ou le dossier n’est pas relié.'});
+    if(req.body?.confirmer!=='oui'||!validPdf(req.file)) return reply({status:400,error:'Choisis le PDF original (8 Mo maximum) et confirme le dépôt.'});
     const {company,credentials,dossier}=destination;
     const bytes=req.file.buffer, digest=createHash('sha256').update(bytes).digest('hex');
     const reservation=store.reserve(company,dossier,digest);
-    if(reservation!=='new') return page(req,res,{status:409,error:reservation==='accepted'
+    if(reservation!=='new') return reply({status:409,error:reservation==='accepted'
       ?'Ce PDF a déjà été déposé via Batibot. Aucun nouvel envoi.'
       :'Un dépôt de ce PDF est en cours ou n’a pas pu être confirmé. Vérifie la boîte d’import Octopus avant toute nouvelle tentative.'});
     const finish=(state,receipt)=>store.finish(company,dossier,digest,state,receipt);
@@ -107,7 +110,7 @@ function installOctopusDeposit(app,{dbPath,config,purchaseStore,enabled,render,r
     catch { /* No document has been transmitted yet. */ }
     if(!dossierToken) {
       finish('rejected');
-      return page(req,res,{status:502,error:'Octopus n’a pas ouvert le dossier pour le dépôt. Aucun PDF transmis.'});
+      return reply({status:502,error:'Octopus n’a pas ouvert le dossier pour le dépôt. Aucun PDF transmis.'});
     }
     let status;
     try {
@@ -119,14 +122,14 @@ function installOctopusDeposit(app,{dbPath,config,purchaseStore,enabled,render,r
     if(status===204) {
       const receipt=randomUUID();
       finish('accepted',receipt);
-      return redirect(req,res,PATH+'?depot='+receipt);
+      return success(receipt);
     }
     if([400,401,403].includes(status)) {
       finish('rejected');
-      return page(req,res,{status:502,error:'Octopus a refusé le dépôt. Le droit d’importer des pièces dans ce dossier est à vérifier.'});
+      return reply({status:502,error:'Octopus a refusé le dépôt. Le droit d’importer des pièces dans ce dossier est à vérifier.'});
     }
     finish('unknown');
-    return page(req,res,{status:502,error:'Octopus n’a pas confirmé le dépôt. Vérifie sa boîte d’import : Batibot ne renverra pas ce PDF automatiquement.'});
+    return reply({status:502,error:'Octopus n’a pas confirmé le dépôt. Vérifie sa boîte d’import : Batibot ne renverra pas ce PDF automatiquement.'});
   }
   app.post(PATH,(req,res,next)=>{
     if(!sameOrigin(req)) return res.sendStatus(403);
@@ -136,5 +139,19 @@ function installOctopusDeposit(app,{dbPath,config,purchaseStore,enabled,render,r
       return submit(req,res).catch(next);
     });
   });
+  function status(document) {
+    const dest=target();
+    if(!dest||document?.mime!=='application/pdf') return '';
+    const file={buffer:Buffer.from(document.document),originalname:'Justificatif.pdf'};
+    if(!validPdf(file)) return '';
+    return store.state(dest.company,dest.dossier,createHash('sha256').update(file.buffer).digest('hex')) || 'ready';
+  }
+  async function submitStored(req,res,document,id,handlers) {
+    if(!sameOrigin(req)) return res.sendStatus(403);
+    if(document?.mime!=='application/pdf') return handlers.reply({status:400,error:'Aucun PDF enregistré pour ce remboursement.'});
+    req.file={buffer:Buffer.from(document.document),originalname:'Note-de-credit-banque-'+id+'.pdf'};
+    return submit(req,res,handlers);
+  }
+  return {status,submitStored};
 }
 module.exports={installOctopusDeposit};

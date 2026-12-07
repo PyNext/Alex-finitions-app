@@ -16,6 +16,7 @@ const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
+const {installBankOctopus} = require('./bank-octopus');
 const { installBankReceiptRoutes } = require('./bank-receipts');
 const { creditStore } = require('./credit-notes');
 const { renderPdf } = require('./pdf');
@@ -421,7 +422,7 @@ const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connect
   onSignal:peppolSync.signal});
 installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel,projects:()=>db.chantiers().list()});
 installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect,pdfJsPath,projects:()=>db.chantiers().list()});
-installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
+const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()) });
@@ -660,7 +661,8 @@ const cashflow = installCashflowRoutes(app,{
   },
 });
 
-installBankReceiptRoutes(app,{credits,db,render,redirect});
+const bankOctopus=installBankOctopus(app,{file:path.join(dataDir,'app.db'),credits,store:peppolPurchases,config:peppolConfig,render,redirect});
+installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus});
 
 app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();

@@ -24,6 +24,8 @@
       <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import?maj=1">Voir les propositions</a></li>
     <li><div><strong>Factures clients</strong> <%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
       <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
+    <li><div><strong>Justificatifs bancaires</strong><small>Factures d’achat et notes de crédit à rapprocher avec Octopus</small></div>
+      <a class="btn secondary" href="<%= base %>/banque/justificatifs">Vérifier les documents</a></li>
     <% if(vatEstimateEnabled) { %>
     <li><div><strong>TVA</strong> <%- include('partials/proposal-badge',{count:review.vat,description:'débits à contrôler'}) %><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
       <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>

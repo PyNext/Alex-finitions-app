@@ -1,6 +1,7 @@
 'use strict';
 
 const multer=require('multer');
+const {createHash}=require('node:crypto');
 
 const receiptUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:3,fieldSize:2048,parts:5}}).single('document');
 const pageSize=50;
@@ -13,7 +14,7 @@ function findMime(bytes) {
   return '';
 }
 
-function installBankReceiptRoutes(app,{credits,db,render,redirect}) {
+function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus}) {
   const root='/banque/encaissements';
   function purchaseId(raw) { return /^[1-9]\d{0,14}$/.test(String(raw)) ? Number(raw) : 0; }
   function notFound(res) { return res.status(404).send('Entrée bancaire introuvable.'); }
@@ -25,7 +26,12 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect}) {
     const selected=purchaseId(req.query.facture);
     const choice=(selected?options.find(i=>i.id===selected):null)||(exact.length===1?exact[0]:null);
     const amount=choice?Math.min(row.cents,choice.due):0;
-    return render(req,res.status(status),'bank-receipt',{
+    const octopusLink=row.category==='remboursement' ? bankOctopus?.link(row.id) : null;
+    const document=row.category==='remboursement'&&row.mime==='application/pdf'&&!octopusLink&&!row.invoice_id
+      ? credits.document(row.id) : null;
+    const depositState=octopusDeposit?.status(document);
+    const depositDigest=depositState==='ready'?createHash('sha256').update(document.document).digest('hex'):'';
+    return render(req,res.status(status),'bank-receipt',{octopusLink,depositState,depositDigest,
       title:'Entrée bancaire',row,options,choice,amount,categories:credits.categories,
       errors:error?[error]:[],saved:req.query.ok==='1',backUrl:root,
     });
@@ -78,6 +84,19 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect}) {
       if(result.error) return detail(req,res,result.error,400);
       return redirect(req,res,root+'/'+id+'?ok=1');
     });
+  });
+  app.post(root+'/:id/deposer-octopus',(req,res,next)=>{
+    const id=purchaseId(req.params.id), row=credits.bankDetail(id);
+    if(!row) return notFound(res);
+    if(row.invoice_id||row.category!=='remboursement'||bankOctopus?.link(id)||!octopusDeposit)
+      return detail(req,res,'Le dépôt n’est pas disponible pour ce mouvement.',409);
+    const document=credits.document(id);
+    if(req.body?.confirmer==='oui'&&(!document||req.body.pdf_version!==createHash('sha256').update(document.document).digest('hex')))
+      return detail(req,res,'Le justificatif a changé. Vérifie le PDF avant de confirmer.',409);
+    return octopusDeposit.submitStored(req,res,document,id,{
+      reply:({status,error})=>detail(req,res,error,status),
+      success:()=>redirect(req,res,root+'/'+id),
+    }).catch(next);
   });
   app.get(root+'/:id/justificatif',(req,res)=>{
     const id=purchaseId(req.params.id);
