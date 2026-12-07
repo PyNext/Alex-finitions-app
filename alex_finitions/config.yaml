@@ -1,5 +1,5 @@
 name: Batibot
-version: "1.8.42"
+version: "1.8.43"
 slug: alex_finitions
 description: Devis, factures et chantiers pour Alex Finitions SRL
 arch:
@@ -37,6 +37,8 @@ options:
   drive_picker_client: ""
   drive_picker_public_key: ""
   drive_picker_project: ""
+  drive_import_folder: ""
+  drive_import_credentials: ""
 schema:
   password: password?
   pointage_entite: str?
@@ -50,3 +52,5 @@ schema:
   drive_picker_client: str?
   drive_picker_public_key: str?
   drive_picker_project: str?
+  drive_import_folder: str?
+  drive_import_credentials: password?

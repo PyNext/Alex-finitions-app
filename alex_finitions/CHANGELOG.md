@@ -1,3 +1,6 @@
+## 1.8.43
+- Option : choisir des CSV ou PDF dans le dossier Drive dédié depuis l’app iPhone, sans fenêtre de connexion Google.
+
 ## 1.8.42
 - Banque : affiche le bouton Google Drive lorsque la configuration est déjà enregistrée.
 

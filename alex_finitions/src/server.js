@@ -6,6 +6,7 @@ const https = require('https');
 const path = require('path');
 const express = require('express');
 const { configuration: octopusConfiguration, registerOctopus } = require('./octopus');
+const {installDriveImportFolder} = require('./drive-import-folder');
 const {installOctopusDeposit} = require('./octopus-deposit');
 const { installPurchaseFiles, fileLabel } = require('./octopus-purchase-files');
 const { createFixedPeppolReview } = require('./fixed-cost-peppol');
@@ -371,6 +372,7 @@ function drivePickerOptions(options) {
     && typeof app==='string' && /^\d{5,24}$/.test(app) ? {client,key,app} : null;
 }
 
+const driveViews={'bank-import':'csv','bank-receipt':'receipt','octopus-deposit':'deposit'};
 function render(req, res, view, data = {}) {
   res.set('Cache-Control', 'no-store');
   res.render(view, {
@@ -385,7 +387,8 @@ function render(req, res, view, data = {}) {
     base: req.basePath || '',
     logoVersion: logoStamp(),
     vatEstimateEnabled,
-    drivePicker: ['bank-import','bank-receipt','octopus-deposit'].includes(view) ? drivePickerOptions(addonOptions) : null,
+    drivePicker: Object.hasOwn(driveViews,view) ? drivePickerOptions(addonOptions) : null,
+    driveFolder: driveFolderEnabled && Object.hasOwn(driveViews,view) ? driveViews[view] : null,
     hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),
     bodyClass: '',
     profileMessage: '',
@@ -410,6 +413,8 @@ app.use((req, res, next) => {
   if (req.method === 'GET') return redirect(req, res, '/login');
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
+
+const driveFolderEnabled = installDriveImportFolder(app, {options:addonOptions,authorized:isAuthed});
 
 const octopusConfig = octopusConfiguration(process.env, addonOptions);
 registerOctopus(app, { config: octopusConfig, requireDirect: ingressMode, render });

@@ -1,4 +1,18 @@
-<% if (typeof drivePicker !== 'undefined' && drivePicker) { %>
+<% if (typeof driveFolder !== 'undefined' && driveFolder) { %>
+<div class="stack" data-drive-import-folder data-route="<%= base %>/drive-imports/<%= driveFolder %>" data-max="<%= maxBytes %>">
+  <div><button type="button" class="btn secondary" data-folder-open aria-expanded="false">Choisir dans Google Drive</button></div>
+  <div class="stack" data-folder-panel hidden>
+    <p><strong>Imports Batibot</strong></p>
+    <div class="stack" data-folder-list></div>
+    <div class="actions">
+      <button type="button" class="secondary" data-folder-accept disabled>Utiliser la sélection</button>
+      <button type="button" class="secondary" data-folder-close>Fermer</button>
+    </div>
+  </div>
+  <p class="hint" role="status" data-folder-status></p>
+</div>
+<script src="<%= base %>/drive-import-folder.js?v=1.8.43" defer></script>
+<% } else if (typeof drivePicker !== 'undefined' && drivePicker) { %>
 <div class="stack" data-drive-field>
   <div><button type="button" class="btn secondary" data-drive-pick data-client="<%= drivePicker.client %>"
     data-key="<%= drivePicker.key %>" data-app="<%= drivePicker.app %>" data-max="<%= maxBytes %>" data-format="<%= typeof driveFormat !== 'undefined' && driveFormat === 'csv' ? 'csv' : 'pdf' %>">Choisir dans Google Drive</button></div>

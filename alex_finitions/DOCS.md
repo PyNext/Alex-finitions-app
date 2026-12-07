@@ -130,3 +130,23 @@ seule fois. Le signal est regroupé pendant 20 secondes, puis Batibot
 interroge uniquement son API Octopus habituelle. Si le mail est retardé
 ou absent, une lecture de secours est prévue toutes les heures. Si la boîte
 n’est pas renseignée, la lecture périodique reste à 15 minutes.
+
+### Dossier Drive dédié pour l’app iPhone
+
+Facultatif. Le bouton ouvre le dossier directement dans Batibot quand
+`drive_import_folder` (ID du dossier) et `drive_import_credentials` sont
+renseignés. Sans ces deux réglages, le sélecteur Google habituel reste disponible
+dans les navigateurs compatibles.
+
+Dans le projet Google Cloud, activer Google Drive API et créer un compte de
+service dédié **sans rôle IAM ni délégation**. Partager uniquement le dossier
+d’import avec l’adresse de ce compte, en **Lecteur**. Ne pas partager le Drive
+entier ni aucun autre dossier avec ce compte. Générer sa clé JSON et la coller
+uniquement dans le champ masqué `drive_import_credentials` de la configuration
+privée de Batibot. Ne jamais l’envoyer par e-mail ou chat. Les sauvegardes Home
+Assistant qui incluent la configuration peuvent contenir cette clé : sécuriser
+les sauvegardes, et révoquer la clé si elle est exposée. Redémarrer seulement
+Batibot après avoir enregistré la configuration.
+
+Batibot lit seulement les fichiers CSV/PDF situés directement dans le dossier
+configuré, sans importer ni déposer avant la validation du formulaire existant.
