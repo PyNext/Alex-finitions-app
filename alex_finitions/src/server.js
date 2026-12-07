@@ -5,6 +5,7 @@ const fs = require('fs');
 const https = require('https');
 const path = require('path');
 const express = require('express');
+const { configuration: octopusConfiguration, registerOctopus } = require('./octopus');
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
@@ -72,11 +73,11 @@ if (!ingressMode && !process.env.APP_PASSWORD) {
 db.openDatabase(dataDir);
 const credits = creditStore(path.join(dataDir, 'app.db'));
 const fixedCostStore = fixedCostVatStoreForFile(path.join(dataDir, 'app.db'));
-let haEntity = '';
+let addonOptions = {};
 try {
-  const options = JSON.parse(fs.readFileSync(path.join(dataDir, 'options.json'), 'utf8'));
-  haEntity = trackedEntity(options.pointage_entite);
-} catch { /* No automatic pointage outside the configured app. */ }
+  addonOptions = JSON.parse(fs.readFileSync(path.join(dataDir, 'options.json'), 'utf8')) || {};
+} catch { /* No add-on options outside Home Assistant. */ }
+const haEntity = trackedEntity(addonOptions.pointage_entite);
 const autoZones = Boolean(process.env.SUPERVISOR_TOKEN && haEntity);
 const zoneSync = autoZones && require.main === module ? createZoneSync({
   store: db.chantiers, entity: haEntity, connect: () => connectSupervisor(process.env.SUPERVISOR_TOKEN),
@@ -307,7 +308,7 @@ function navFor(req) {
   if (req.path.startsWith('/articles')) return 'articles';
   if (req.path.startsWith('/reglages')) return 'reglages';
   if (req.path.startsWith('/banque')) return 'banque';
-  if (req.path === '/menu') return 'menu';
+  if (req.path === '/menu' || req.path.startsWith('/connexion-octopus')) return 'menu';
   return '';
 }
 
@@ -339,7 +340,8 @@ function mobileBack(view, data) {
     case 'vat-estimate':
     case 'vat-paused':
     case 'cashflow': return '/';
-    case 'bank-import': return '/menu';
+    case 'bank-import':
+    case 'octopus': return '/menu';
     case 'vat-inbox': return '/';
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
@@ -391,6 +393,8 @@ app.use((req, res, next) => {
   if (req.method === 'GET') return redirect(req, res, '/login');
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
+
+registerOctopus(app, { config: octopusConfiguration(process.env, addonOptions), render });
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
 

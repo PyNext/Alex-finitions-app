@@ -27,3 +27,22 @@ l’original. Les champs non reconnus ou contradictoires ne sont pas remplis.
 La lecture ne ventile pas les lignes de la facture et ne change pas le calcul
 de TVA de Batibot. Pour une facture entière, le montant proposé est le total
 HTVA, pas le prix unitaire.
+
+### Connexion Octopus (test de lecture)
+
+Dans **Menu → Connexion Octopus**, le test ponctuel vérifie le nombre de dossiers
+accessibles après autorisation sur le site d’Octopus. Il ne conserve ni mot de
+passe, ni jeton, ni données du dossier. Il n’active ni la synchronisation, ni la
+TVA estimée, ni les envois Peppol.
+
+1. Pour l’add-on Home Assistant, utiliser l’accès direct HTTPS de Batibot avec
+   un certificat valide et le mot de passe de l’add-on. Ne pas utiliser une
+   adresse Ingress : son chemin contient une valeur susceptible de changer.
+2. Configurer les options `octopus_client_id` (identifiant logiciel) et
+   `octopus_redirect_uri`. Hors add-on, utiliser `OCTOPUS_CLIENT_ID` et
+   `OCTOPUS_REDIRECT_URI` et servir Batibot en HTTPS. L’adresse de retour
+   doit se terminer par `/connexion-octopus/retour`, sans paramètres.
+3. Demander à Octopus d’enregistrer exactement cette adresse HTTPS pour
+   l’identifiant logiciel, port compris si nécessaire.
+4. Ouvrir la page via la même origine HTTPS et choisir **Connecter Octopus**.
+   La liste des dossiers est lue uniquement pour compter les dossiers accessibles.

@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Connexion Octopus</h1></div>
+<section class="card stack">
+  <% if (octopusResult?.status === 'verified') { %>
+    <h2>Vérification terminée</h2>
+    <p role="status"><%= octopusResult.count %> dossier<%= octopusResult.count === 1 ? '' : 's' %> accessible<%= octopusResult.count === 1 ? '' : 's' %> via l’API Octopus.</p>
+    <p>Cette vérification ponctuelle ne conserve pas l’accès et n’active pas de synchronisation.</p>
+  <% } else if (octopusResult) { %>
+    <h2>Accès non vérifié</h2>
+    <p role="status"><%= octopusResult.status === 'refused' ? 'L’autorisation a été refusée.' : octopusResult.status === 'denied' ? 'Octopus a autorisé la connexion, mais la liste des dossiers n’a pas pu être lue.' : 'La connexion n’a pas abouti. Vérifie la configuration et réessaie.' %></p>
+  <% } else { %>
+    <h2><%= configured ? 'Vérifier l’accès API' : 'Connexion à configurer' %></h2>
+  <% } %>
+  <p>Tu t’identifies sur le site d’Octopus. Batibot vérifie seulement l’accès aux dossiers, sans importer, comptabiliser ni envoyer de facture.</p>
+  <% if (canConnect) { %>
+    <form method="post" action="<%= base %>/connexion-octopus/autoriser"><button type="submit">Connecter Octopus</button></form>
+  <% } else if (configured) { %>
+    <p>Pour revenir d’Octopus après la connexion, ouvre Batibot depuis son accès direct sécurisé.</p>
+    <div class="actions"><a class="btn" href="<%= directPage %>" rel="noreferrer">Ouvrir l’accès direct</a></div>
+  <% } else { %>
+    <p>Renseigne l’identifiant logiciel et l’adresse HTTPS de retour dans la configuration de Batibot. Octopus doit enregistrer cette même adresse avant le premier essai.</p>
+  <% } %>
+  <% if (callbackUrl) { %>
+    <p>Adresse de retour à enregistrer chez Octopus : <code><%= callbackUrl %></code></p>
+  <% } %>
+  <div class="actions"><a class="btn secondary" href="<%= base %>/menu">Retour au menu</a></div>
+</section>
+<%- include('partials/foot') %>

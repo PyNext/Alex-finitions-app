@@ -1,3 +1,7 @@
+## 1.8.30
+
+- Menu « Connexion Octopus » et vérification ponctuelle de l’accès API par OAuth, sans import, écriture ni envoi.
+
 ## 1.8.29
 
 - Accueil mobile et ordinateur : graphique de trésorerie sur six mois, avec entrées, sorties et variation du mois d’après les CSV de Banque.
