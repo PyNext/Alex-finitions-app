@@ -1,3 +1,7 @@
+## 1.8.32
+
+- Corrige le refus « Forbidden » lors de l’envoi du formulaire Octopus sur les navigateurs qui masquent l’origine. Le formulaire conserve sa protection contre les requêtes provenant d’un autre site.
+
 ## 1.8.31
 
 - Test direct de la liste des fichiers Peppol avec le compte Octopus, sans conservation des identifiants et sans téléchargement ni envoi.

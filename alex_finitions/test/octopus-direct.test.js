@@ -75,7 +75,7 @@ test('formulaire via HTTPS : résultat unique, sans mot de passe, document ni je
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const body = new URLSearchParams({ octopus_user: credentials.user, octopus_password: credentials.password }).toString();
+  const signupParams = { octopus_user: credentials.user, octopus_password: credentials.password };
   function send(route, { method = 'GET', overrides = {}, form } = {}) {
     return new Promise((resolve, reject) => {
       const req = http.request({
@@ -93,18 +93,33 @@ test('formulaire via HTTPS : résultat unique, sans mot de passe, document ni je
       req.end(form);
     });
   }
-  assert.equal((await send(page + '/tester', { method: 'POST', overrides: { 'X-Forwarded-Proto': 'http' }, form: body })).status, 409);
-  assert.equal((await send(page + '/tester', { method: 'POST', overrides: { Origin: 'https://ailleurs.example' }, form: body })).status, 403);
+  const formPage = await send(page);
+  const formCookie = formPage.headers['set-cookie'][0].split(';')[0];
+  const { octopusFormToken } = JSON.parse(formPage.contents);
+  assert.match(octopusFormToken, /^[a-f0-9]{64}$/);
+  assert.match(formPage.headers['set-cookie'][0], /HttpOnly; Secure; SameSite=Lax/i);
+  const body = new URLSearchParams({ ...signupParams, octopus_form: octopusFormToken }).toString();
+  const postForm = (overrides = {}, form = body) => send(page + '/tester', {
+    method: 'POST', overrides: { Cookie: formCookie, ...overrides }, form,
+  });
+  assert.equal((await postForm({ 'X-Forwarded-Proto': 'http' })).status, 409);
+  assert.equal((await postForm({ Origin: 'https://ailleurs.example' })).status, 403);
+  assert.equal((await postForm({ Origin: 'null', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await postForm({ Origin: 'null', Cookie: '' })).status, 403);
+  assert.equal((await postForm({ Origin: 'null' }, new URLSearchParams(signupParams).toString())).status, 403);
   assert.equal(fake.calls.length, 0);
-  const post = await send(page + '/tester', { method: 'POST', form: body });
+  // A real navigation with Referrer-Policy: no-referrer can serialize Origin as null.
+  const post = await postForm({ Origin: 'null', 'Sec-Fetch-Site': 'same-origin' });
   assert.equal(post.status, 303);
   assert.equal(post.headers.location, page);
   assert.equal(post.headers['cache-control'], 'no-store');
-  assert.match(post.headers['set-cookie'][0], /HttpOnly; Secure; SameSite=Lax/i);
-  const Cookie = post.headers['set-cookie'][0].split(';')[0];
+  const resultCookie = post.headers['set-cookie'].find(cookie => cookie.startsWith('__Host-batibot-octopus-result='));
+  assert.match(resultCookie, /HttpOnly; Secure; SameSite=Lax/i);
+  const Cookie = resultCookie.split(';')[0];
   const result = await send(page, { overrides: { Cookie } });
   assert.match(result.contents, /"status":"direct-verified","fileCount":1/);
   assert.doesNotMatch(JSON.stringify({ post, result }), /user-test|ne doit pas revenir|doit pas revenir|octopus-.+token-fictif|Ne pas revenir|Ne doit pas revenir/i);
   assert.equal(JSON.parse((await send(page, { overrides: { Cookie } })).contents).octopusResult, null);
+  assert.equal((await postForm({ Origin: 'null', 'Sec-Fetch-Site': 'same-origin' })).status, 403);
   assert.equal(fake.calls.length, 4);
 });

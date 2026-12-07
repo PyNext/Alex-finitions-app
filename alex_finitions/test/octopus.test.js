@@ -66,6 +66,7 @@ function cookie(response, name) {
 test('OAuth teste la liste des dossiers sans enregistrer de jeton ni envoyer de facture', async t => {
   const app = express();
   app.set('trust proxy', 1);
+  app.use(express.urlencoded({ extended: false }));
   const calls = [];
   let timestamp = 100;
   let mode = 'ok';
@@ -93,10 +94,16 @@ test('OAuth teste la liste des dossiers sans enregistrer de jeton ni envoyer de 
       });
     });
     req.on('error', reject);
-    req.end();
+    req.end(options.body);
   });
   const authorize = async () => {
-    const r = await send(page + '/autoriser', { method: 'POST' });
+    const form = await send(page);
+    const Cookie = cookie(form, '__Host-batibot-octopus-form');
+    const { octopusFormToken } = await form.json();
+    const r = await send(page + '/autoriser', {
+      method: 'POST', headers: { Cookie, Origin: 'null', 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ octopus_form: octopusFormToken }).toString(),
+    });
     assert.equal(r.status, 303);
     const auth = new URL(r.headers.get('location'));
     assert.equal(auth.href.split('?')[0], 'https://service.inaras.be/octopus-oauth/authorize');
@@ -105,7 +112,7 @@ test('OAuth teste la liste des dossiers sans enregistrer de jeton ni envoyer de 
     assert.equal(auth.searchParams.get('client_id'), clientId);
     return { state: auth.searchParams.get('state'), sc: cookie(r, '__Host-batibot-octopus-state') };
   };
-  assert.equal((await send(page + '/autoriser', { method: 'POST', headers: { origin: 'https://other.example' } })).status, 403);
+  assert.equal((await send(page + '/autoriser', { method: 'POST', headers: { origin: 'https://other.example', 'content-type': 'application/x-www-form-urlencoded' } })).status, 403);
   const launch = await authorize();
   const ret = target.pathname + '?state=' + launch.state + '&code=fictif';
   assert.equal((await send(ret)).status, 400);

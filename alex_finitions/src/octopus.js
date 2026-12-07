@@ -1,6 +1,6 @@
 'use strict';
 
-const { randomBytes } = require('node:crypto');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { probeOctopus } = require('./octopus-direct');
 
 const PAGE = '/connexion-octopus';
@@ -12,6 +12,7 @@ const TOKEN = 'https://service.inaras.be/octopus-oauth/token';
 const DOSSIERS = 'https://service.inaras.be/octopus-rest-api/v1/dossiers';
 const STATE_COOKIE = '__Host-batibot-octopus-state';
 const RESULT_COOKIE = '__Host-batibot-octopus-result';
+const FORM_COOKIE = '__Host-batibot-octopus-form';
 const TTL = 5 * 60 * 1000;
 const MAX_PENDING = 100;
 const tokenPattern = /^[a-f0-9]{64}$/u;
@@ -38,6 +39,7 @@ function getCookie(req, name) {
 function registerOctopus(app, { config, render, requireDirect = false, fetchImpl = globalThis.fetch, now = Date.now }) {
   const pending = new Map();
   const results = new Map();
+  const forms = new Map();
   const recentDirectAttempts = [];
   let directBusy = false;
   const cookie = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' };
@@ -57,11 +59,38 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
     return Boolean(config && (!requireDirect || req.direct) && !req.basePath && req.secure &&
       String(req.get('host') || '').toLowerCase() === config.callback.host);
   }
+  function formToken(req, res) {
+    const at = now();
+    const previous = getCookie(req, FORM_COOKIE);
+    prune(forms, at);
+    if (previous && forms.has(previous)) return previous;
+    if (forms.size >= MAX_PENDING) forms.delete(forms.keys().next().value);
+    const fresh = id();
+    forms.set(fresh, { expires: at + TTL });
+    res.cookie(FORM_COOKIE, fresh, { ...cookie, maxAge: TTL });
+    return fresh;
+  }
+  function consumeForm(req, res) {
+    const origin = req.get('origin');
+    const site = req.get('sec-fetch-site');
+    if ((origin && origin !== 'null' && origin !== config.callback.origin) ||
+        (site && site !== 'same-origin' && site !== 'none')) return false;
+    const token = getCookie(req, FORM_COOKIE);
+    const provided = req.body?.octopus_form;
+    const record = token && forms.get(token);
+    if (!record || record.expires <= now() || typeof provided !== 'string' ||
+        !tokenPattern.test(provided) || !timingSafeEqual(Buffer.from(token), Buffer.from(provided))) return false;
+    forms.delete(token);
+    res.clearCookie(FORM_COOKIE, cookie);
+    return true;
+  }
   function show(req, res, result = null) {
+    const canOpen = canConnect(req);
     return render(req, res, 'octopus', {
       title: 'Connexion Octopus',
       configured: Boolean(config),
-      canConnect: canConnect(req),
+      canConnect: canOpen,
+      octopusFormToken: canOpen ? formToken(req, res) : '',
       directPage: config ? new URL(PAGE, config.callback).href : '',
       callbackUrl: config?.callback.href || '',
       octopusResult: result,
@@ -87,8 +116,8 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
   });
   app.post(DIRECT, prepare, async (req, res) => {
     if (!canConnect(req)) return show(req, res.status(409));
-    if (req.get('origin') !== config.callback.origin) return res.sendStatus(403);
     if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    if (!consumeForm(req, res)) return show(req, res.status(403), { status: 'invalid-form' });
     const user = typeof req.body?.octopus_user === 'string' ? req.body.octopus_user.trim() : '';
     const password = typeof req.body?.octopus_password === 'string' ? req.body.octopus_password : '';
     if (req.body) {
@@ -110,7 +139,8 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
   });
   app.post(START, prepare, (req, res) => {
     if (!canConnect(req)) return show(req, res.status(409));
-    if (req.get('origin') !== config.callback.origin) return res.sendStatus(403);
+    if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    if (!consumeForm(req, res)) return show(req, res.status(403), { status: 'invalid-form' });
     const at = now();
     prune(pending, at);
     pending.delete(getCookie(req, STATE_COOKIE));

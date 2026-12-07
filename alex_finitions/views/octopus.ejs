@@ -21,6 +21,9 @@
     <h2>Vérification terminée</h2>
     <p role="status"><%= octopusResult.count %> dossier<%= octopusResult.count === 1 ? '' : 's' %> accessible<%= octopusResult.count === 1 ? '' : 's' %> via l’API Octopus.</p>
     <p>Cette vérification ponctuelle ne conserve pas l’accès et n’active pas de synchronisation.</p>
+  <% } else if (octopusResult?.status === 'invalid-form') { %>
+    <h2>Relance le test</h2>
+    <p role="status">Le formulaire a expiré ou la demande ne vient pas de cette page. Aucun identifiant n’a été transmis à Octopus. Tu peux reprendre le test ci-dessous.</p>
   <% } else if (octopusResult) { %>
     <h2>Accès non vérifié</h2>
     <p role="status"><%= octopusResult.status === 'refused' ? 'L’autorisation a été refusée.' : octopusResult.status === 'denied' ? 'Octopus a autorisé la connexion, mais la liste des dossiers n’a pas pu être lue.' : 'La connexion n’a pas abouti. Vérifie la configuration et réessaie.' %></p>
@@ -32,13 +35,14 @@
     <h3>Tester maintenant, sans attendre Octopus</h3>
     <p>Utilise le compte Octopus, pas le mot de passe de Batibot. Tes identifiants sont utilisés pour ce test uniquement : Batibot ne les enregistre pas.</p>
     <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester">
+      <input type="hidden" name="octopus_form" value="<%= octopusFormToken %>">
       <label>Nom d’utilisateur Octopus <input name="octopus_user" type="text" autocomplete="username" required maxlength="160" autocapitalize="off" spellcheck="false"></label>
       <label>Mot de passe Octopus <input name="octopus_password" type="password" autocomplete="current-password" required maxlength="512"></label>
       <div class="actions"><button type="submit">Tester la lecture Peppol</button></div>
     </form>
     <h3>Autorisation sur le site d’Octopus</h3>
     <p>Cette autre méthode nécessite qu’Octopus enregistre l’adresse de retour ci-dessous.</p>
-    <form method="post" action="<%= base %>/connexion-octopus/autoriser"><button class="secondary" type="submit">Connecter Octopus</button></form>
+    <form method="post" action="<%= base %>/connexion-octopus/autoriser"><input type="hidden" name="octopus_form" value="<%= octopusFormToken %>"><button class="secondary" type="submit">Connecter Octopus</button></form>
   <% } else if (configured) { %>
     <p>Pour revenir d’Octopus après la connexion, ouvre Batibot depuis son accès direct sécurisé.</p>
     <div class="actions"><a class="btn" href="<%= directPage %>" rel="noreferrer">Ouvrir l’accès direct</a></div>
