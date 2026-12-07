@@ -1356,3 +1356,54 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .cash-history-detail dl div { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 1px 0; }
 .cash-history-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
 .cash-history-note { margin: 5px 0; }
+
+.cash-history .cash-month-values { display: grid; gap: 7px; margin: 8px 0 6px; font-size: .75rem; }
+.cash-history .cash-month-values > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; border: 0; padding: 0; }
+.cash-month-values strong { margin: 0; font-variant-numeric: tabular-nums; }
+.cash-month-rail { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.cash-month-rail span { display: block; width: var(--cash-width); height: 100%; border-radius: inherit; }
+
+.fixed-badge-icon { position: relative; }
+.fixed-peppol-badge,
+.fixed-peppol-badge-inline {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box;
+  background: #d92a35; color: #fff; border-radius: 999px;
+  font-size: .68rem; font-weight: 750; line-height: 1;
+}
+.fixed-peppol-badge { position: absolute; top: -5px; right: -5px; z-index: 1; }
+.fixed-peppol-review + .fixed-peppol-review { border-top: 1px solid var(--line); padding-top: 10px; }
+.fixed-peppol-monthly { margin-bottom: 12px; }
+.fixed-peppol-monthly summary { display: list-item; cursor: pointer; }
+
+.record.peppol-purchase-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 8px; padding: 6px 10px; min-height: 48px;
+}
+.peppol-purchase-list { gap: 5px; }
+.peppol-purchase-row .record-main { min-width: 0; gap: 2px; }
+.peppol-purchase-name,
+.peppol-purchase-reference { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.peppol-purchase-meta { display: flex; flex-wrap: wrap; gap: 0 7px; color: var(--muted); font-size: .73rem; }
+.peppol-purchase-meta time { flex: none; }
+.peppol-purchase-reference { flex: 0 1 auto; }
+.peppol-purchase-amount { white-space: nowrap; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.peppol-purchase-issues { margin-top: 12px; overflow-wrap: anywhere; }
+.peppol-purchase-issues summary { cursor: pointer; display: list-item; }
+.peppol-purchase-row { color: inherit; text-decoration: none; }
+.peppol-source-title { overflow-wrap: anywhere; }
+
+.peppol-period-card { padding: 10px 12px; }
+.peppol-period-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.peppol-period-navigation { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.peppol-period-navigation h2 { margin: 0; font-size: 1rem; }
+.peppol-period-navigation .btn { padding: 0; width: 30px; min-height: 34px; display: grid; place-items: center; font-size: 1.15rem; }
+.peppol-period-meta { display: flex; flex-wrap: wrap; gap: 1px 6px; justify-content: flex-end; color: var(--muted); font-size: .73rem; text-align: right; }
+.peppol-period-warning { color: var(--muted); margin: 5px 0; font-size: .8rem; }
+.peppol-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.peppol-tabs .btn { font-size: .77rem; padding: 5px 8px; }
+.peppol-tabs .peppol-tab-selected { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.peppol-totals { display: flex; gap: 5px 14px; flex-wrap: wrap; margin: 7px 0 0; border-top: 1px solid var(--line); padding-top: 6px; font-size: .76rem; }
+.peppol-totals dt { color: var(--muted); }
+.peppol-totals dd { margin: 0; font-weight: 720; font-variant-numeric: tabular-nums; }
+.peppol-total-label { display: block; margin-top: 7px; font-size: .78rem; }

@@ -13,7 +13,7 @@ async function request(fetchImpl, url, options = {}) {
   });
 }
 
-async function listOctopus({ fetchImpl, clientId, user, password, since, expectedDossier }) {
+async function listOctopus({ fetchImpl, clientId, user, password, since, expectedDossier, connectOnly=false }) {
   const auth = await request(fetchImpl, REST + '/authentication', {
     method: 'POST',
     headers: { softwareHouseUuid: clientId, 'Content-Type': 'application/json' },
@@ -42,6 +42,7 @@ async function listOctopus({ fetchImpl, clientId, user, password, since, expecte
   const authResult = await connection.json();
   const dossierToken = authResult.Dossiertoken ?? authResult.dossierToken;
   if (typeof dossierToken !== 'string' || !dossierToken) return { status: 'direct-peppol-denied' };
+  if (connectOnly) return { status:'direct-verified', dossier,dossierToken };
   const recent = new URLSearchParams({ modifiedTimeStamp: since + ' 00:00:00' });
   const peppol = await request(fetchImpl, SYNC + '/dossiers/' + dossier + '/peppolfiles?' + recent, {
     headers: { dossierToken },
@@ -68,7 +69,7 @@ async function probeOctopus({ now, offerPreview = () => {}, ...params }) {
   return { status: 'direct-verified', fileCount, since };
 }
 
-async function previewOctopus({ fetchImpl, dossier, dossierToken, file, purchaseMode = false }) {
+async function downloadOctopus({ fetchImpl, dossier, dossierToken, file, purchaseMode = false }) {
   // Octopus documents this POST as retrieval only. It returns one file as binary.
   const response = await request(fetchImpl, SYNC + '/dossiers/' + dossier + '/peppolfiles', {
     method: 'POST',
@@ -99,7 +100,12 @@ async function previewOctopus({ fetchImpl, dossier, dossierToken, file, purchase
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
-  const invoice = readInvoice(Buffer.concat(chunks, size), { purchaseMode });
-  return invoice ? { status: 'preview-ready', invoice } : { status: 'preview-format' };
+  return { status:'preview-ready', bytes:Buffer.concat(chunks,size) };
 }
-module.exports = { listOctopus, probeOctopus, previewOctopus };
+async function previewOctopus(params) {
+  const fetched=await downloadOctopus(params);
+  if (!fetched.bytes) return fetched;
+  const invoice=readInvoice(fetched.bytes,{purchaseMode:params.purchaseMode});
+  return invoice ? { status:'preview-ready',invoice } : { status:'preview-format' };
+}
+module.exports = { listOctopus, probeOctopus, previewOctopus, downloadOctopus };

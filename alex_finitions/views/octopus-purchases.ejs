@@ -1,47 +1,80 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Achats Peppol</h1></div>
-<section class="card stack">
-  <h2><%= period.label %></h2>
-  <div class="actions">
-    <a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= previous %>">Trimestre précédent</a>
-    <% if(period.from !== current.from) { %><a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= next %>">Trimestre suivant</a><% } %>
-  </div>
+<div class="page-head"><h1>Documents Peppol</h1></div>
+<% const qs = (day,type,pageNumber=1) => base+'/achats-peppol?trimestre='+day+'&type='+type+(pageNumber>1?'&page='+pageNumber:'');
+   const timeLabel = value => new Intl.DateTimeFormat('fr-BE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date(value)); %>
+<section class="card peppol-period-card" data-peppol-status="<%= result %>" data-last-email-signal="<%= lastSignal || '' %>" data-mail-listening="<%= mailListening ? 'yes' : 'no' %>">
+  <header class="peppol-period-heading">
+    <div class="peppol-period-navigation">
+      <a class="btn secondary" href="<%= qs(previous,category) %>" aria-label="Trimestre précédent">‹</a>
+      <h2><%= period.label %></h2>
+      <% if(period.from !== current.from) { %><a class="btn secondary" href="<%= qs(next,category) %>" aria-label="Trimestre suivant">›</a><% } %>
+    </div>
+    <div class="peppol-period-meta">
+      <% if(lastChecked) { %><time datetime="<%= lastChecked %>" title="Dernier relevé"><%= timeLabel(lastChecked) %></time><% } %>
+      <span><%= shown %> <%= shown===1 ? 'document' : 'documents' %></span>
+    </div>
+  </header>
   <% if(!active) { %>
-    <p><%= requested ? 'Configuration incomplète.' : 'Synchronisation automatique désactivée.' %> Active-la dans la configuration de Batibot dans Home Assistant.</p>
-  <% } else { %>
-    <p><strong><%= result === 'waiting' ? 'Première vérification en attente' : result === 'ok' ? 'Synchronisation en lecture seule' : result === 'partial' ? 'Synchronisation en cours, liste partielle' : 'Connexion Octopus à vérifier' %></strong> · <%= lastChecked ? 'Dernier relevé réussi : ' + new Intl.DateTimeFormat('fr-BE',{ dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels' }).format(new Date(lastChecked)) : 'Vérification périodique' %></p>
-    <% if(mailEnabled) { %>
-      <p><%= mailListening ? 'Écoute des notifications Home Assistant activée' : 'Écoute des notifications Home Assistant indisponible' %> · Contrôle de secours chaque heure.</p>
-      <% if(lastSignal) { %><p>Dernier signal e-mail détecté : <%= new Intl.DateTimeFormat('fr-BE',{ dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels' }).format(new Date(lastSignal)) %>.</p><% } %>
-    <% } %>
+  <p class="peppol-period-warning"><%= requested ? 'Configuration Octopus incomplète.' : 'Connexion Octopus désactivée.' %></p>
+  <% } else if(result!=='ok') { %>
+  <p class="peppol-period-warning"><%= result==='waiting' ? 'Premier relevé en attente' : result==='partial' ? 'Relevé partiel' : 'Connexion Octopus à contrôler' %></p>
   <% } %>
-  <p><%= totals.count %> document(s) · <%= totals.pending %> à vérifier</p>
-  <% if(totals.count) { %><p><strong><%= formatMoney(totals.ht) %> HTVA · <%= formatMoney(totals.tax) %> de TVA facturée · <%= formatMoney(totals.gross) %> TVAC</strong></p><% } %>
-  <p>Total par date de facture, notes de crédit déduites. TVA facturée ne signifie pas TVA récupérable. Ces montants ne sont pas ajoutés aux sorties bancaires.</p>
+  <nav class="peppol-tabs" aria-label="Types de documents Peppol">
+    <% for(const [type,label] of [['achats','Achats'],['ventes','Ventes'],['avoirs','Notes de crédit']]) { %>
+      <a class="btn secondary<%= type===category ? ' peppol-tab-selected' : '' %>" href="<%= qs(period.from,type) %>"<% if(type===category) { %> aria-current="page"<% } %>><%= label %></a>
+    <% } %>
+  </nav>
+  <% for (const subtotal of stats) { %>
+    <% if(category==='avoirs') { %><strong class="peppol-total-label"><%= subtotal.direction==='sale' ? 'Notes de crédit de vente' : 'Notes de crédit d’achat' %></strong><% } %>
+    <dl class="peppol-totals">
+      <div><dt>HTVA</dt><dd><%= formatMoney(subtotal.ht) %></dd></div>
+      <div><dt>TVA facturée</dt><dd><%= formatMoney(subtotal.tax) %></dd></div>
+      <div><dt>TVAC</dt><dd><%= formatMoney(subtotal.gross) %></dd></div>
+    </dl>
+  <% } %>
 </section>
-<% if(issues) { const reasons = { 'buyer':'Destinataire à vérifier', 'currency':'Devise à vérifier', 'totals':'Montants à vérifier', 'conflict':'Même référence, montants ou date différents', 'preview-too-large':'Fichier trop volumineux', 'preview-format':'Format non pris en charge', 'access':'Fichier non accessible' }; %>
-<section class="card stack">
-  <h2><%= issues %> fichier(s) non compté(s)</h2>
-  <p>Fichiers à contrôler dans Octopus, tous trimestres confondus.<%= issues>problemFiles.length ? ' Les 30 plus récents sont affichés.' : '' %></p>
-  <ul><% for(const f of problemFiles) { %><li><%= formatDate(f.file_day) %> · <%= f.name %> · <%= reasons[f.state] || 'À vérifier' %></li><% } %></ul>
-</section>
-<% } %>
-<% for(const row of rows) { %>
-<section class="card stack">
-  <h3><%= row.supplier %> · <%= row.reference %></h3>
-  <p><%= formatDate(row.day) %><%= row.credit ? ' · Note de crédit' : '' %> · <%= row.reviewed ? 'Vérifié' : 'À vérifier' %></p>
-  <p><strong><%= formatMoney(row.gross) %> TVAC</strong> · <%= formatMoney(row.ht) %> HTVA · <%= formatMoney(row.tax) %> de TVA facturée</p>
-  <% if(!row.tax) { %><p>Aucune TVA facturée : vérifie le régime indiqué sur la facture.</p><% } %>
-  <form method="post" action="<%= base %>/achats-peppol/<%= row.id %>/verifier">
-    <input type="hidden" name="period" value="<%= period.from %>">
-    <button class="btn secondary" name="reviewed" value="<%= row.reviewed ? '0' : '1' %>"><%= row.reviewed ? 'Remettre à vérifier' : 'Marquer vérifiée' %></button>
-  </form>
-</section>
-<% } %>
-<% if(page>1 || totals.count>page*50) { %>
-<div class="actions">
-  <% if(page>1) { %><a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= period.from %>&amp;page=<%= page-1 %>">Page précédente</a><% } %>
-  <% if(totals.count>page*50) { %><a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= period.from %>&amp;page=<%= page+1 %>">Page suivante</a><% } %>
+<% if(rows.length) { %>
+<div class="record-list peppol-purchase-list" role="list" aria-label="Documents repris">
+  <% for(const row of rows) { %>
+    <div role="listitem"><a class="record peppol-purchase-row" href="<%= base %>/achats-peppol/factures/<%= row.id %>">
+      <div class="record-main">
+        <strong class="peppol-purchase-name"><%= row.supplier %></strong>
+        <div class="peppol-purchase-meta">
+          <time datetime="<%= row.day %>"><%= formatDate(row.day) %></time>
+          <span class="peppol-purchase-reference" title="<%= row.reference %>"><%= row.reference %></span>
+          <% if(row.credit) { %><span><%= row.direction==='sale' ? 'Vente' : 'Achat' %></span><% } %>
+        </div>
+      </div>
+      <strong class="peppol-purchase-amount" aria-label="<%= formatMoney(row.gross) %> TVAC"><%= formatMoney(row.gross) %></strong>
+    </a></div>
+  <% } %>
 </div>
+<% } else { %>
+<p class="empty"><%= category==='ventes' ? 'Aucune facture de vente dans le relevé Octopus pour cette période.' : category==='avoirs' ? 'Aucune note de crédit sur cette période.' : 'Aucune facture d’achat sur cette période.' %></p>
+<% } %>
+<% if(page>1 || shown>page*50) { %>
+<div class="actions">
+  <% if(page>1) { %><a class="btn secondary" href="<%= qs(period.from,category,page-1) %>">Page précédente</a><% } %>
+  <% if(shown>page*50) { %><a class="btn secondary" href="<%= qs(period.from,category,page+1) %>">Page suivante</a><% } %>
+</div>
+<% } %>
+<% if(issues) { const reasons = { 'buyer':'Destinataire non confirmé', 'currency':'Devise non prise en charge', 'totals':'Montants non confirmés', 'conflict':'Même référence, montants ou date différents', 'preview-too-large':'Fichier trop volumineux', 'preview-format':'Format non pris en charge', 'access':'Fichier non accessible' }; %>
+<details class="card peppol-purchase-issues">
+  <summary><%= issues %> <%= issues===1 ? 'document non repris' : 'documents non repris' %></summary>
+  <p>Tous trimestres confondus.<%= issues>problemFiles.length ? ' Les 30 plus récents sont affichés.' : '' %></p>
+  <div class="record-list peppol-purchase-list" role="list" aria-label="Documents non repris">
+    <% for(const f of problemFiles) { %>
+      <div role="listitem">
+        <a class="record peppol-purchase-row" href="<%= base %>/achats-peppol/documents/<%= f.id %>">
+          <div class="record-main">
+            <strong class="peppol-purchase-name"><%= fileLabel(f.name) %></strong>
+            <div class="peppol-purchase-meta"><time datetime="<%= f.file_day %>"><%= formatDate(f.file_day) %></time><span><%= reasons[f.state] || 'Non repris' %></span></div>
+          </div>
+          <span aria-hidden="true">›</span>
+        </a>
+      </div>
+    <% } %>
+  </div>
+</details>
 <% } %>
 <%- include('partials/foot') %>

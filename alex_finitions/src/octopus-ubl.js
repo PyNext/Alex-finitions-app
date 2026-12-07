@@ -20,6 +20,8 @@ const fields = new Map([
   [supplier + '/' + aggregate('PartyTaxScheme') + '/' + basic('CompanyID'), 'sellerTax'],
   [supplier + '/' + aggregate('PartyLegalEntity') + '/' + basic('CompanyID'), 'sellerId'],
   [supplier + '/' + basic('EndpointID'), 'sellerEndpoint'],
+  [buyer + '/' + aggregate('PartyLegalEntity') + '/' + basic('RegistrationName'), 'buyerLegal'],
+  [buyer + '/' + aggregate('PartyName') + '/' + basic('Name'), 'buyerTrade'],
   [buyer + '/' + aggregate('PartyTaxScheme') + '/' + basic('CompanyID'), 'buyerTax'],
   [buyer + '/' + aggregate('PartyLegalEntity') + '/' + basic('CompanyID'), 'buyerId'],
   [buyer + '/' + basic('EndpointID'), 'buyerEndpoint'],
@@ -97,7 +99,7 @@ function readInvoice(bytes, { purchaseMode = false } = {}) {
     if (!purchaseMode) return invoice;
     const ids = prefix => ['Tax', 'Id', 'Endpoint'].flatMap(suffix => (captures.get(prefix + suffix) || [])
       .filter(({ text }) => text).map(({ text, scheme }) => ({ text, scheme, type: suffix })));
-    return { ...invoice, credit, supplierIds: ids('seller'), buyerIds: ids('buyer') };
+    return { ...invoice, credit, buyerName:one('buyerLegal') || one('buyerTrade'), supplierIds: ids('seller'), buyerIds: ids('buyer') };
   } catch { return null; }
 }
 

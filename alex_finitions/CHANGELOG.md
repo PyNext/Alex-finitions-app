@@ -1,3 +1,10 @@
+## 1.8.35
+
+- Accueil : trésorerie du mois en cours, graphique des six derniers mois dans le détail replié.
+- Frais fixes : propositions Octopus regroupées, badge de compteur et bilan du mois précédent.
+- Achats Peppol : lignes compactes, accès à l’original sans copie locale et correction des montants pour les documents non repris.
+- Documents Peppol : en-tête compact, flèche retour, onglets séparés pour achats, ventes et notes de crédit.
+
 ## 1.8.34
 
 - Achats Peppol : synchronisation Octopus en lecture seule toutes les 15 minutes après activation, totaux par date de facture, notes de crédit et contrôle des documents.

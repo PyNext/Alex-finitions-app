@@ -295,6 +295,10 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
     return redirect(req,res,href(period.view,period.from));
   });
   return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),
-    history:today=>store.summary(cashflowHistoryPeriod(today)),bankRows:store.bankRows};
+    history:today=>{
+      const history=store.summary(cashflowHistoryPeriod(today));
+      const month=history.mixed ? store.summary(cashflowPeriod(today)) : history;
+      return {...history,current:month.mixed ? null : month.months.at(-1)};
+    },bankRows:store.bankRows};
 }
 module.exports={cashflowHistoryPeriod,cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

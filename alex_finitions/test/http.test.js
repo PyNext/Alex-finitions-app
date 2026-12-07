@@ -797,7 +797,9 @@ test('accueil mobile : le graphique sans CSV distingue l’absence de données',
   assert.equal(page.status, 200);
   const chart = page.text.match(/<div class="cash-history" aria-labelledby="cash-history-mobile">[\s\S]*?<\/section>/)[0];
   assert.match(chart, /Aucun mouvement importé ce mois/);
-  assert.equal([...chart.matchAll(/--cash-height: 0%/g)].length, 12);
+  assert.doesNotMatch(chart, /--cash-height|--cash-width|Selon les mouvements importés/);
+  assert.match(chart, /Trésorerie du mois/);
+  assert.match(chart, /<details>\s*<summary>Détail des 6 derniers mois/);
   assert.equal([...chart.matchAll(/data-month="/g)].length, 6);
 });
 

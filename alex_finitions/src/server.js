@@ -6,6 +6,8 @@ const https = require('https');
 const path = require('path');
 const express = require('express');
 const { configuration: octopusConfiguration, registerOctopus } = require('./octopus');
+const { installPurchaseFiles, fileLabel } = require('./octopus-purchase-files');
+const { createFixedPeppolReview } = require('./fixed-cost-peppol');
 const { mailbox, createPeppolMail } = require('./ha-peppol-mail');
 const { purchaseStore, purchaseConfig, createPurchaseSync, installPurchasePages } = require('./octopus-purchases');
 const multer = require('multer');
@@ -339,12 +341,14 @@ function mobileBack(view, data) {
     case 'chantier-detail': return '/chantiers';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
     case 'vat-demo': return '/tva-estimee?periode=' + data.period.from;
+    case 'octopus-purchases':
     case 'vat-estimate':
     case 'vat-paused':
     case 'cashflow': return '/';
     case 'bank-import':
     case 'octopus': return '/menu';
     case 'vat-inbox': return '/';
+    case 'octopus-purchase-file': return '/achats-peppol?trimestre='+data.back+'&type='+data.category;
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
     default: return '';
@@ -354,7 +358,7 @@ function mobileBack(view, data) {
 // Opt-in only: editor, payment and upload views must never reload on a swipe.
 const mobileRefreshViews = new Set([
   'home', 'menu', 'quotes-list', 'invoices-list', 'clients-list',
-  'chantiers-list', 'chantier-detail', 'articles-list', 'fixed-costs-list',
+  'chantiers-list', 'chantier-detail', 'articles-list', 'fixed-costs-list', 'octopus-purchases',
 ]);
 
 function render(req, res, view, data = {}) {
@@ -400,11 +404,13 @@ const octopusConfig = octopusConfiguration(process.env, addonOptions);
 registerOctopus(app, { config: octopusConfig, requireDirect: ingressMode, render });
 const peppolPurchases = purchaseStore(path.join(dataDir,'app.db'));
 const peppolConfig = () => purchaseConfig(addonOptions,db.getSettings().vat_number,octopusConfig?.clientId);
+const fixedPeppol = createFixedPeppolReview({costs:fixedCostStore,purchases:peppolPurchases,config:peppolConfig});
 const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
 const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});
 const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connectSupervisor(process.env.SUPERVISOR_TOKEN),
   onSignal:peppolSync.signal});
-installPurchasePages(app,{render,redirect,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening});
+installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel});
+installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect});
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
 
@@ -582,6 +588,7 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
+      fixedPeppolCount: fixedPeppol.data(fixedCosts).proposals.length,
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,
@@ -637,8 +644,24 @@ app.get('/frais-fixes', (req, res) => {
     title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]), vatCents: fixedCostVatCents(cost),
       bankNext: nextBankDate(cost,todayISO()),
       vatRate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' })),
+    peppolReview: fixedPeppol.data(costs,true),
     total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
   });
+});
+
+app.post('/frais-fixes/peppol', (req,res)=>{
+  const origin=req.get('origin'), site=req.get('sec-fetch-site');
+  if (site==='cross-site') return res.sendStatus(403);
+  if (!origin || origin==='null') {
+    if(site!=='same-origin') return res.sendStatus(403);
+  } else {
+    try { if(new URL(origin).host!==req.get('host')) return res.sendStatus(403); }
+    catch { return res.sendStatus(403); }
+  }
+  const action=req.body?.action;
+  const ok=action==='bilan' ? fixedPeppol.closeMonth(req.body?.month) : fixedPeppol.apply(req.body?.proposal,action);
+  if(!ok) return res.status(409).type('text').send('La proposition a changé ou a déjà été traitée. Ouvre à nouveau Frais fixes.');
+  return redirect(req,res,'/frais-fixes#propositions-peppol');
 });
 
 function renderFixedCost(req, res, id, fields, errors = [], fromImport = false) {

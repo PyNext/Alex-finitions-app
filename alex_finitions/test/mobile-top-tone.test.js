@@ -12,7 +12,7 @@ test('iPhone WebKit installé : surface initiale pleine largeur, sans couvrir le
   assert.match(head, /<body[^\n]+>\n<div class="standalone-top-tone" aria-hidden="true"><\/div>/);
   assert.match(head, /name="viewport" content="width=device-width, initial-scale=1"/);
   assert.doesNotMatch(head, /black-translucent/);
-  assert.match(head, /style\.css\?v=1\.8\.29/);
+  assert.match(head, /style\.css\?v=1\.8\.35/);
   assert.match(css, /\.standalone-top-tone \{ display: none; \}/);
   const scope = css.match(/@media \(display-mode: standalone\) and \(max-width: 999px\)\s*\{\s*@supports \(-webkit-touch-callout: none\) and \(-webkit-background-clip: text\)\s*\{\s*\.standalone-top-tone\s*\{([^}]+)\}/);
   assert.ok(scope);

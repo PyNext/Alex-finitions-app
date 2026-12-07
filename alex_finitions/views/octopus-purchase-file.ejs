@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Facture Peppol</h1></div>
+<section class="card stack">
+  <h2 class="peppol-source-title"><%= sourceName %></h2>
+  <% if(typeof invoice !== 'undefined') { %>
+    <p><%= invoice.reference %> · <%= formatDate(invoice.day) %><%= invoice.credit ? ' · Note de crédit' : '' %></p>
+    <p><strong><%= formatMoney(invoice.gross) %> TVAC</strong> · <%= formatMoney(invoice.ht) %> HTVA · <%= formatMoney(invoice.tax) %> de TVA facturée</p>
+    <% if(invoice.corrected) { %><p>Montants corrigés dans Batibot. L’original dans Octopus est inchangé.</p><% } %>
+    <% if(!fileId) { %><p>Le lien direct vers cet original n’est pas encore disponible.</p><% } %>
+  <% } else if(document) { %>
+    <p><%= document.number %> · <%= formatDate(document.date) %><%= document.credit ? ' · Note de crédit' : '' %></p>
+  <% } %>
+  <div class="actions">
+    <% if(originalAvailable && fileId) { %><a class="btn secondary" href="<%= base %>/achats-peppol/documents/<%= fileId %>/original">Télécharger l’original</a><% } %>
+    <% if(!originalAvailable || !fileId) { %><a class="btn secondary" href="https://portal.octopus.be/portal/documents/overview" target="_blank" rel="noopener noreferrer">Ouvrir Octopus</a><% } %>
+    <a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= back %>&amp;type=<%= category %>">Retour à la liste</a>
+  </div>
+  <% if(typeof originalName !== 'undefined') { %><details><summary>Nom du fichier</summary><p class="peppol-source-title"><%= originalName %></p></details><% } %>
+</section>
+<% if(canCorrect) { %>
+<form class="card stack" method="post" action="<%= base %>/achats-peppol/documents/<%= fileId %>">
+  <h2>Corriger les montants dans Batibot</h2>
+  <p>Reprends les chiffres de l’original. Si aucune TVA n’est facturée, saisis 0. La correction alimente les achats du trimestre, sans modifier Octopus ni la trésorerie.</p>
+  <% if(error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <label>Montant HTVA (€)<input name="ht" inputmode="decimal" maxlength="12" value="<%= values?.ht ?? '' %>" required></label>
+  <label>TVA facturée (€)<input name="tax" inputmode="decimal" maxlength="12" value="<%= values?.tax ?? '' %>" required></label>
+  <label>Total TVAC (€)<input name="gross" inputmode="decimal" maxlength="12" value="<%= values?.gross ?? '' %>" required></label>
+  <button class="btn" type="submit">Enregistrer la correction</button>
+</form>
+<% } else if(typeof issue !== 'undefined') { %>
+<section class="card"><p><%= error || 'Ce fichier ne peut pas être ajouté manuellement à partir de cette fiche.' %></p></section>
+<% } %>
+<%- include('partials/foot') %>

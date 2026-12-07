@@ -35,33 +35,39 @@ function createFixedCostVatStore(sql) {
 
   if (!names.has('variable_amount')) sql.exec(`ALTER TABLE fixed_costs ADD COLUMN variable_amount INTEGER NOT NULL DEFAULT 0
     CHECK (variable_amount IN (0, 1))`);
+  if (!names.has('peppol_amount_date')) sql.exec(`ALTER TABLE fixed_costs ADD COLUMN peppol_amount_date TEXT`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS fixed_cost_peppol_monthly (
+    company TEXT NOT NULL, month TEXT NOT NULL, PRIMARY KEY(company,month))`);
   sql.exec(`CREATE TABLE IF NOT EXISTS fixed_cost_ignored_proposals(
     cost_id INTEGER NOT NULL REFERENCES fixed_costs(id) ON DELETE CASCADE,
     proposal TEXT NOT NULL, PRIMARY KEY(cost_id,proposal))`);
-  const columns = 'id, title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount';
+  const columns = 'id, title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount, peppol_amount_date';
   const list = sql.prepare(`SELECT ${columns} FROM fixed_costs ORDER BY id`);
   const get = sql.prepare(`SELECT ${columns} FROM fixed_costs WHERE id = ?`);
   const insert = sql.prepare('INSERT INTO fixed_costs (title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const update = sql.prepare('UPDATE fixed_costs SET title = ?, amount_cents = ?, frequency = ?, vat_basis = COALESCE(?, vat_basis), vat_rate_bps = CASE WHEN ? THEN ? ELSE vat_rate_bps END, vat_month = CASE WHEN ? THEN ? ELSE vat_month END, vat_invoice_date = CASE WHEN ? THEN ? ELSE vat_invoice_date END, bank_day = CASE WHEN ? THEN ? ELSE bank_day END, bank_latest_date = CASE WHEN ? THEN ? ELSE bank_latest_date END, bank_amount_date = CASE WHEN ? THEN ? ELSE bank_amount_date END, variable_amount = COALESCE(?,variable_amount) WHERE id = ?');
+  const update = sql.prepare('UPDATE fixed_costs SET title = ?, amount_cents = ?, frequency = ?, vat_basis = COALESCE(?, vat_basis), vat_rate_bps = CASE WHEN ? THEN ? ELSE vat_rate_bps END, vat_month = CASE WHEN ? THEN ? ELSE vat_month END, vat_invoice_date = CASE WHEN ? THEN ? ELSE vat_invoice_date END, bank_day = CASE WHEN ? THEN ? ELSE bank_day END, bank_latest_date = CASE WHEN ? THEN ? ELSE bank_latest_date END, bank_amount_date = CASE WHEN ? THEN ? ELSE bank_amount_date END, variable_amount = COALESCE(?,variable_amount), peppol_amount_date = COALESCE(?,peppol_amount_date) WHERE id = ?');
   const remove = sql.prepare('DELETE FROM fixed_costs WHERE id = ?');
 
-  const shape = ({ vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount, ...row }) => ({ ...row,
+  const shape = ({ vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount, peppol_amount_date, ...row }) => ({ ...row,
     ...(vat_month === null ? {} : { vat_month }),
     ...(vat_invoice_date === null ? {} : { vat_invoice_date }),
     ...(bank_day === null ? {} : { bank_day }),
     ...(bank_latest_date === null ? {} : { bank_latest_date }),
     ...(bank_amount_date === null ? {} : { bank_amount_date }),
     ...(variable_amount ? { variable_amount } : {}),
+    ...(peppol_amount_date ? { peppol_amount_date } : {}),
   });
   return {
     listFixedCosts: () => list.all().map(shape),
     getFixedCost: (id) => { const row = get.get(id); return row ? shape(row) : null; },
-    saveFixedCost({ title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount }, id = null) {
+    saveFixedCost({ title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount, peppol_amount_date }, id = null) {
       return (id === null
         ? insert.run(title, amount_cents, frequency, vat_basis ?? 'non_precise', vat_rate_bps ?? null, vat_month ?? null, vat_invoice_date ?? null, bank_day ?? null, bank_latest_date ?? null, bank_amount_date ?? null, variable_amount ?? 0)
-        : update.run(title, amount_cents, frequency, vat_basis ?? null, Number(vat_rate_bps !== undefined), vat_rate_bps ?? null, Number(vat_month !== undefined), vat_month ?? null, Number(vat_invoice_date !== undefined), vat_invoice_date ?? null, Number(bank_day !== undefined), bank_day ?? null, Number(bank_latest_date !== undefined), bank_latest_date ?? null, Number(bank_amount_date !== undefined), bank_amount_date ?? null, variable_amount ?? null, id)).changes === 1;
+        : update.run(title, amount_cents, frequency, vat_basis ?? null, Number(vat_rate_bps !== undefined), vat_rate_bps ?? null, Number(vat_month !== undefined), vat_month ?? null, Number(vat_invoice_date !== undefined), vat_invoice_date ?? null, Number(bank_day !== undefined), bank_day ?? null, Number(bank_latest_date !== undefined), bank_latest_date ?? null, Number(bank_amount_date !== undefined), bank_amount_date ?? null, variable_amount ?? null, peppol_amount_date ?? null, id)).changes === 1;
     },
     deleteFixedCost: (id) => remove.run(id).changes === 1,
+    checkedPeppolMonth: (company,month) => Boolean(sql.prepare('SELECT 1 FROM fixed_cost_peppol_monthly WHERE company=? AND month=?').get(company,month)),
+    markPeppolMonth: (company,month) => sql.prepare('INSERT OR IGNORE INTO fixed_cost_peppol_monthly VALUES (?,?)').run(company,month),
     ignoredProposals: () => new Set(sql.prepare('SELECT proposal FROM fixed_cost_ignored_proposals').all().map(row=>row.proposal)),
     ignoreProposal: (id,key) => sql.prepare('INSERT OR IGNORE INTO fixed_cost_ignored_proposals VALUES (?,?)').run(id,key),
   };
@@ -79,7 +85,7 @@ function fixedCostVatStoreForFile(location) {
   }
   // Apply the additive migration on startup after the main database creates the tables.
   withStore(() => {});
-  return Object.fromEntries(['listFixedCosts', 'getFixedCost', 'saveFixedCost', 'deleteFixedCost','ignoredProposals','ignoreProposal'].map((method) =>
+  return Object.fromEntries(['listFixedCosts', 'getFixedCost', 'saveFixedCost', 'deleteFixedCost','checkedPeppolMonth','markPeppolMonth','ignoredProposals','ignoreProposal'].map((method) =>
     [method, (...args) => withStore((store) => store[method](...args))]));
 }
 

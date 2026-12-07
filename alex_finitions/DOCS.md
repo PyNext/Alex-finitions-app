@@ -72,8 +72,8 @@ demande les fichiers modifiés depuis le début du trimestre en cours. Seuls
 les UBL qui identifient l’entreprise comme destinataire et dont les totaux EUR
 sont cohérents entrent dans le relevé. Les autres fichiers sont signalés sans
 gonfler les totaux. Les documents déjà traités et les factures identiques ne
-sont pas recomptés. Les métadonnées et le statut de contrôle sont enregistrés
-localement, pas le fichier original. Une note de crédit conforme réduit le
+sont pas recomptés. Les métadonnées sont enregistrées localement, pas le fichier original.
+La liste des achats est en lecture seule et ne demande aucune validation. Une note de crédit conforme réduit le
 total d’achats selon sa propre date d’émission.
 
 Ce relevé ne remplace ni les mouvements bancaires ni la déclaration de TVA

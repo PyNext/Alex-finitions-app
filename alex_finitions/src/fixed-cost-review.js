@@ -98,7 +98,7 @@ function reviewExisting(transactions,costs,cadence,today) {
     const variable=cost.variable_amount===1||irregular;
     const variableAverage=variable&&recent.length>=2?Math.round(recent.reduce((sum,r)=>sum+r.cents,0)/recent.length):null;
     const canChangeAmount=delta>0&&['tvac','sans_tva'].includes(cost.vat_basis)&&cost.variable_amount!==1
-      &&(!irregular||repeated)&&(!cost.bank_amount_date||last.day>=cost.bank_amount_date);
+      &&(!irregular||repeated)&&(!cost.bank_amount_date||last.day>=cost.bank_amount_date) && (!cost.peppol_amount_date||last.day>cost.peppol_amount_date);
     const amountReason=canChangeAmount?(repeated?'repeated':annual?'annual':small?'small':''):'';
     const amount=amountReason ? last.cents : null;
     // Do not infer a usual day from a single monthly debit or a cluster of irregular expenses.
@@ -118,7 +118,7 @@ function reviewExisting(transactions,costs,cadence,today) {
 const signingKey=randomBytes(32);
 const sign=body=>createHmac('sha256',signingKey).update(body).digest();
 function snapshot(cost) {
-  return [cost.id,cost.title,cost.amount_cents,cost.frequency,cost.vat_basis,cost.vat_rate_bps,cost.vat_month||null,cost.vat_invoice_date||null,cost.bank_day||null,cost.bank_latest_date||null,cost.bank_amount_date||null,cost.variable_amount||0];
+  return [cost.id,cost.title,cost.amount_cents,cost.frequency,cost.vat_basis,cost.vat_rate_bps,cost.vat_month||null,cost.vat_invoice_date||null,cost.bank_day||null,cost.bank_latest_date||null,cost.bank_amount_date||null,cost.variable_amount||0,...(cost.peppol_amount_date ? [cost.peppol_amount_date] : [])];
 }
 function proposalKey(before,proposal) {
   const phase=proposal.schedule ? monthNum(proposal.schedule.latest)%(steps[proposal.frequency||before[3]]||1) : null;
@@ -162,4 +162,4 @@ function updatesFromSelection(cost,proposal,body) {
   if(body.frequency==='1'&&proposal.frequency)update.frequency=proposal.frequency;
   return update;
 }
-module.exports={nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection,pendingFixedReview,ignoreKey};
+module.exports={similarity,nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection,pendingFixedReview,ignoreKey};
