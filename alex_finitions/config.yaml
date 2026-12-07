@@ -1,5 +1,5 @@
 name: Batibot
-version: "1.8.37"
+version: "1.8.38"
 slug: alex_finitions
 description: Devis, factures et chantiers pour Alex Finitions SRL
 arch:
@@ -34,6 +34,9 @@ options:
   octopus_sync_user: ""
   octopus_sync_password: ""
   octopus_mailbox: ""
+  drive_picker_client: ""
+  drive_picker_public_key: ""
+  drive_picker_project: ""
 schema:
   password: password?
   pointage_entite: str?
@@ -44,3 +47,6 @@ schema:
   octopus_sync_user: str?
   octopus_sync_password: password?
   octopus_mailbox: str?
+  drive_picker_client: str?
+  drive_picker_public_key: str?
+  drive_picker_project: str?

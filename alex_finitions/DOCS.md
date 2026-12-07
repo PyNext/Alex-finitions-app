@@ -28,6 +28,23 @@ l’état du dépôt restent en base pour bloquer un renvoi identique via Batibo
 En cas de réponse inconnue, vérifiez l’arrivée côté Octopus et ne relancez pas
 sans cette vérification.
 
+### Sélecteur Google Drive (facultatif)
+
+Pour les justificatifs bancaires et les achats hors Peppol, configurez le
+client OAuth Web, la clé publique du sélecteur et le numéro du projet Google
+Cloud dans `drive_picker_client`, `drive_picker_public_key` et
+`drive_picker_project`. Activez Google Picker et l’API Google Drive dans ce
+projet. Autorisez l’origine HTTPS de Batibot dans les origines JavaScript du
+client OAuth (origine seulement, sans chemin), et limitez la clé à cette origine
+et aux API utilisées. N’utilisez ni secret client ni jeton dans ces options.
+
+L’accès demandé est limité aux fichiers choisis (`drive.file`), et le jeton
+reste en mémoire dans le navigateur. Le PDF choisi remplit le formulaire
+existant sans envoi automatique. Le bouton Fichiers reste disponible ; sur
+iPhone, ouvrez Batibot dans Safari si le conteneur Home Assistant bloque
+l’ouverture de la connexion Google. Les tailles maximales restent 2 Mo
+pour un justificatif bancaire et 8 Mo pour un dépôt Octopus.
+
 ### Justificatifs et lecture des factures d’achat
 
 Dans **Chantier → Ajouter une dépense**, prends une photo ou joins les pages

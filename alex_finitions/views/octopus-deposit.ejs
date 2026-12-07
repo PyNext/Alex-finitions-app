@@ -8,6 +8,7 @@
   <% if (ready) { %>
   <form method="post" class="stack" enctype="multipart/form-data" action="<%= base %>/achats-hors-peppol/deposer">
     <label>Facture originale (1 PDF, 8 Mo maximum)<input type="file" name="facture" accept=".pdf,application/pdf" required></label>
+    <%- include('partials/drive-file',{maxBytes:8388608}) %>
     <label class="vat-check"><input type="checkbox" name="confirmer" value="oui" required><span>J’ai vérifié que cette facture n’est pas déjà dans Octopus.</span></label>
     <div><button class="btn" type="submit">Déposer le PDF dans Octopus</button></div>
   </form>

@@ -55,6 +55,7 @@
     <label><%= row.mime?'Remplacer':'Joindre' %> un justificatif (facultatif, 2 Mo max.)
       <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png">
     </label>
+    <%- include('partials/drive-file',{maxBytes:2097152}) %>
     <div><button type="submit">Enregistrer le classement</button></div>
   </form>
 </section>

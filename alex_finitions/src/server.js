@@ -363,6 +363,13 @@ const mobileRefreshViews = new Set([
   'chantiers-list', 'chantier-detail', 'articles-list', 'fixed-costs-list', 'octopus-purchases',
 ]);
 
+function drivePickerOptions(options) {
+  const client=options.drive_picker_client, key=options.drive_picker_public_key, app=options.drive_picker_project;
+  return typeof client==='string' && /^[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(client)
+    && typeof key==='string' && /^[a-z0-9_-]{20,100}$/i.test(key)
+    && typeof app==='string' && /^\d{5,24}$/.test(app) ? {client,key,app} : null;
+}
+
 function render(req, res, view, data = {}) {
   res.set('Cache-Control', 'no-store');
   res.render(view, {
@@ -377,6 +384,7 @@ function render(req, res, view, data = {}) {
     base: req.basePath || '',
     logoVersion: logoStamp(),
     vatEstimateEnabled,
+    drivePicker: ['bank-receipt','octopus-deposit'].includes(view) ? drivePickerOptions(addonOptions) : null,
     hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),
     bodyClass: '',
     profileMessage: '',

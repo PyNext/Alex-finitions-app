@@ -1,3 +1,6 @@
+## 1.8.38
+- Choix facultatif d’un PDF Google Drive pour les justificatifs bancaires et les achats hors Peppol, sans envoi automatique.
+
 ## 1.8.37
 - Dépôt manuel d’un PDF fournisseur dans la boîte d’import Octopus, sans envoi Peppol (désactivé par défaut).
 - Après le rattachement d’un achat Peppol, revenir aux propositions du même trimestre, ou à la liste principale si toutes sont traitées.
