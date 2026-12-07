@@ -2,6 +2,7 @@
 
 const REST = 'https://service.inaras.be/octopus-rest-api/v1';
 const SYNC = 'https://service.inaras.be/octopus-filesync-api/v1';
+const { MAX_BYTES, readInvoice, safeDate } = require('./octopus-ubl');
 const DAY = 24 * 60 * 60 * 1000;
 
 async function request(fetchImpl, url, options = {}) {
@@ -12,7 +13,7 @@ async function request(fetchImpl, url, options = {}) {
   });
 }
 
-async function probeOctopus({ fetchImpl, clientId, user, password, now }) {
+async function probeOctopus({ fetchImpl, clientId, user, password, now, offerPreview = () => {} }) {
   const auth = await request(fetchImpl, REST + '/authentication', {
     method: 'POST',
     headers: { softwareHouseUuid: clientId, 'Content-Type': 'application/json' },
@@ -48,7 +49,49 @@ async function probeOctopus({ fetchImpl, clientId, user, password, now }) {
   if (!peppol.ok) return { status: 'direct-peppol-denied' };
   const files = await peppol.json();
   if (!Array.isArray(files)) return { status: 'direct-peppol-denied' };
+  const eligible = new Map();
+  for (const { fileName, fileDate } of files.filter(v => v && typeof v === 'object')) {
+    if (typeof fileName !== 'string' || fileName.length > 255 || !/^[^\/\\\u0000-\u001f\u007f]+$/u.test(fileName) || !safeDate(fileDate)) continue;
+    eligible.set(fileDate + ':' + fileName, { fileName, fileDate });
+  }
+  if (eligible.size) {
+    const candidates = Array.from(eligible.values()).sort((a, b) => b.fileDate.localeCompare(a.fileDate)).slice(0, 50);
+    offerPreview({ dossier, dossierToken, candidates });
+  }
   return { status: 'direct-verified', fileCount: files.length, since };
 }
 
-module.exports = { probeOctopus };
+async function previewOctopus({ fetchImpl, dossier, dossierToken, file }) {
+  // Octopus documents this POST as retrieval only. It returns one file as binary.
+  const response = await request(fetchImpl, SYNC + '/dossiers/' + dossier + '/peppolfiles', {
+    method: 'POST',
+    headers: { Accept: 'application/octet-stream', 'Content-Type': 'application/json', dossierToken },
+    body: JSON.stringify({ fileDate: file.fileDate, fileName: file.fileName }),
+  });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return { status: 'preview-unavailable' };
+  }
+  if (Number(response.headers.get('content-length')) > MAX_BYTES) {
+    await response.body.cancel();
+    return { status: 'preview-too-large' };
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BYTES) {
+        await reader.cancel();
+        return { status: 'preview-too-large' };
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const invoice = readInvoice(Buffer.concat(chunks, size));
+  return invoice ? { status: 'preview-ready', invoice } : { status: 'preview-format' };
+}
+module.exports = { probeOctopus, previewOctopus };

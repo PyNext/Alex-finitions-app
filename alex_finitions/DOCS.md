@@ -49,5 +49,8 @@ TVA estimée, ni les envois Peppol.
 
 Le formulaire **Tester la lecture Peppol** n’exige pas l’enregistrement OAuth
 chez Octopus. Il utilise l’adresse HTTPS configurée pour accéder à Batibot,
-puis lit uniquement le nombre de fichiers Peppol modifiés récemment si un seul
-dossier est accessible. Aucun jeton ni identifiant ne reste enregistré.
+puis liste les fichiers Peppol modifiés récemment si un seul dossier est
+accessible. Tu peux choisir un seul fichier pour voir un aperçu de facture UBL
+(dans la limite de 2 Mio). Le jeton du dossier et la liste restent seulement en
+mémoire le temps du choix : cinq minutes au maximum, ou jusqu’à l’ouverture du
+fichier. Ni mot de passe, ni facture, ni aperçu ne sont enregistrés.

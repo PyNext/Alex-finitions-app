@@ -1,11 +1,12 @@
 'use strict';
 
 const { randomBytes, timingSafeEqual } = require('node:crypto');
-const { probeOctopus } = require('./octopus-direct');
+const { probeOctopus, previewOctopus } = require('./octopus-direct');
 
 const PAGE = '/connexion-octopus';
 const START = PAGE + '/autoriser';
 const DIRECT = PAGE + '/tester';
+const PREVIEW = PAGE + '/apercu';
 const CALLBACK = PAGE + '/retour';
 const AUTHORIZE = 'https://service.inaras.be/octopus-oauth/authorize';
 const TOKEN = 'https://service.inaras.be/octopus-oauth/token';
@@ -13,6 +14,7 @@ const DOSSIERS = 'https://service.inaras.be/octopus-rest-api/v1/dossiers';
 const STATE_COOKIE = '__Host-batibot-octopus-state';
 const RESULT_COOKIE = '__Host-batibot-octopus-result';
 const FORM_COOKIE = '__Host-batibot-octopus-form';
+const PREVIEW_COOKIE = '__Host-batibot-octopus-preview';
 const TTL = 5 * 60 * 1000;
 const MAX_PENDING = 100;
 const tokenPattern = /^[a-f0-9]{64}$/u;
@@ -40,6 +42,12 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
   const pending = new Map();
   const results = new Map();
   const forms = new Map();
+  const previews = new Map();
+  let previewTimer;
+  function prunePreviews(at) {
+    prune(previews, at);
+    if (!previews.size && previewTimer) { clearInterval(previewTimer); previewTimer = undefined; }
+  }
   const recentDirectAttempts = [];
   let directBusy = false;
   const cookie = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' };
@@ -86,11 +94,14 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
   }
   function show(req, res, result = null) {
     const canOpen = canConnect(req);
+    prunePreviews(now());
+    const availablePreview = canOpen ? previews.get(getCookie(req, PREVIEW_COOKIE)) : null;
     return render(req, res, 'octopus', {
       title: 'Connexion Octopus',
       configured: Boolean(config),
       canConnect: canOpen,
       octopusFormToken: canOpen ? formToken(req, res) : '',
+      previewFiles: availablePreview?.candidates || [],
       directPage: config ? new URL(PAGE, config.callback).href : '',
       callbackUrl: config?.callback.href || '',
       octopusResult: result,
@@ -133,14 +144,57 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
     recentDirectAttempts.push(at);
     directBusy = true;
     try {
-      return result(res, await probeOctopus({ fetchImpl, clientId: config.clientId, user, password, now }));
+      clearPreview(req, res);
+      const outcome = await probeOctopus({
+        fetchImpl, clientId: config.clientId, user, password, now,
+        offerPreview: data => {
+          const time = now();
+          prunePreviews(time);
+          if (previews.size >= MAX_PENDING) previews.delete(previews.keys().next().value);
+          const key = id();
+          previews.set(key, { ...data, expires: time + TTL });
+          if (!previewTimer) {
+            previewTimer = setInterval(() => prunePreviews(now()), 15000);
+            previewTimer.unref();
+          }
+          res.cookie(PREVIEW_COOKIE, key, { ...cookie, maxAge: TTL });
+        },
+      });
+      return result(res, outcome);
     } catch { return result(res, { status: 'direct-unavailable' }); }
     finally { directBusy = false; }
+  });
+  function clearPreview(req, res) {
+    const key = getCookie(req, PREVIEW_COOKIE);
+    const saved = key ? previews.get(key) : null;
+    if (key) {
+      previews.delete(key);
+      res.clearCookie(PREVIEW_COOKIE, cookie);
+    }
+    return saved;
+  }
+  app.post(PREVIEW, prepare, async (req, res) => {
+    if (!canConnect(req)) return show(req, res.status(409));
+    if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    if (!consumeForm(req, res)) return show(req, res.status(403), { status: 'invalid-form' });
+    // The preview session is consumed before making the one authorized read.
+    const saved = clearPreview(req, res);
+    if (!saved || saved.expires <= now()) return result(res, { status: 'preview-expired' });
+    const selection = req.body?.octopus_file;
+    if (typeof selection !== 'string' || !/^(?:0|[1-9]\d?)$/.test(selection) || !saved.candidates[Number(selection)]) {
+      return result(res, { status: 'preview-select' });
+    }
+    try {
+      return result(res, await previewOctopus({
+        fetchImpl, dossier: saved.dossier, dossierToken: saved.dossierToken, file: saved.candidates[Number(selection)],
+      }));
+    } catch { return result(res, { status: 'preview-unavailable' }); }
   });
   app.post(START, prepare, (req, res) => {
     if (!canConnect(req)) return show(req, res.status(409));
     if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
     if (!consumeForm(req, res)) return show(req, res.status(403), { status: 'invalid-form' });
+    clearPreview(req, res);
     const at = now();
     prune(pending, at);
     pending.delete(getCookie(req, STATE_COOKIE));

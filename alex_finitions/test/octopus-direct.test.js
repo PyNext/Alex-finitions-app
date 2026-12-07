@@ -5,7 +5,19 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const http = require('node:http');
 const { configuration, registerOctopus } = require('../src/octopus');
-const { probeOctopus } = require('../src/octopus-direct');
+const { probeOctopus, previewOctopus } = require('../src/octopus-direct');
+const { readInvoice } = require('../src/octopus-ubl');
+const invoiceXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+ xmlns:c="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+ xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2">
+ <c:ID>SUP-005</c:ID><c:IssueDate>2026-12-01</c:IssueDate><c:DocumentCurrencyCode>EUR</c:DocumentCurrencyCode>
+ <a:AccountingSupplierParty><a:Party><a:PartyLegalEntity><c:RegistrationName>Test &amp; Fils</c:RegistrationName></a:PartyLegalEntity></a:Party></a:AccountingSupplierParty>
+ <a:AccountingCustomerParty><a:Party><a:PartyName><c:Name>Client privé non affiché</c:Name></a:PartyName></a:Party></a:AccountingCustomerParty>
+ <a:TaxTotal><c:TaxAmount currencyID="GBP">17.00</c:TaxAmount></a:TaxTotal>
+ <a:TaxTotal><c:TaxAmount currencyID="EUR">21.00</c:TaxAmount></a:TaxTotal>
+ <a:LegalMonetaryTotal><c:TaxExclusiveAmount currencyID="EUR">100.00</c:TaxExclusiveAmount><c:TaxInclusiveAmount currencyID="EUR">121.00</c:TaxInclusiveAmount><c:PayableAmount currencyID="EUR">20.00</c:PayableAmount></a:LegalMonetaryTotal>
+</Invoice>`;
 
 const clientId = '12345678-4321-4321-4321-123456789abc';
 const credentials = { clientId, user: 'user-test', password: 'a&b ne doit pas revenir' };
@@ -14,7 +26,7 @@ const corpus = [
   { token: 'octopus-api-token-fictif' },
   [{ dossierKey: { id: 25 }, dossierDescription: 'Ne doit pas revenir' }],
   { Dossiertoken: 'octopus-dossier-token-fictif' },
-  [{ fileName: 'Ne doit pas revenir.xml', fileDate: '2026-12-01' }],
+  [{ fileName: 'Ancien.xml', fileDate: '2026-11-18' }, { fileName: 'Fournisseur.xml', fileDate: '2026-12-01' }],
 ];
 function testApi(responses = corpus) {
   const calls = [];
@@ -22,13 +34,13 @@ function testApi(responses = corpus) {
     calls.push({ url: new URL(url), opts });
     const data = responses[calls.length - 1];
     if (data === undefined) throw Error('Appel non attendu');
-    return typeof data === 'number' ? Response.json({}, { status: data }) : Response.json(data);
+    return typeof data === 'number' ? Response.json({}, { status: data }) : typeof data === 'string' ? new Response(data) : Response.json(data);
   } };
 }
 
 test('le test Octopus ne lit que les métadonnées Peppol récentes du seul dossier accessible', async () => {
   const fake = testApi();
-  assert.deepEqual(await probeOctopus({ ...credentials, ...fake, now }), { status: 'direct-verified', fileCount: 1, since: '2026-11-07' });
+  assert.deepEqual(await probeOctopus({ ...credentials, ...fake, now }), { status: 'direct-verified', fileCount: 2, since: '2026-11-07' });
   assert.deepEqual(fake.calls.map(({ url, opts }) => [url.pathname, opts.method || 'GET']), [
     ['/octopus-rest-api/v1/authentication', 'POST'],
     ['/octopus-rest-api/v1/dossiers', 'GET'],
@@ -56,11 +68,11 @@ test('refus API, liste vide et plusieurs dossiers ne déclenchent pas de lecture
   }
 });
 
-test('formulaire via HTTPS : résultat unique, sans mot de passe, document ni jeton', async t => {
+test('formulaire via HTTPS : sélection du seul fichier lu, sans exposer de jeton', async t => {
   const host = 'batibot.example:8443';
   const origin = 'https://' + host;
   const page = '/connexion-octopus';
-  const fake = testApi();
+  const fake = testApi([...corpus, invoiceXml]);
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.urlencoded({ extended: false }));
@@ -117,9 +129,51 @@ test('formulaire via HTTPS : résultat unique, sans mot de passe, document ni je
   assert.match(resultCookie, /HttpOnly; Secure; SameSite=Lax/i);
   const Cookie = resultCookie.split(';')[0];
   const result = await send(page, { overrides: { Cookie } });
-  assert.match(result.contents, /"status":"direct-verified","fileCount":1/);
+  assert.match(result.contents, /"status":"direct-verified","fileCount":2/);
   assert.doesNotMatch(JSON.stringify({ post, result }), /user-test|ne doit pas revenir|doit pas revenir|octopus-.+token-fictif|Ne pas revenir|Ne doit pas revenir/i);
   assert.equal(JSON.parse((await send(page, { overrides: { Cookie } })).contents).octopusResult, null);
   assert.equal((await postForm({ Origin: 'null', 'Sec-Fetch-Site': 'same-origin' })).status, 403);
   assert.equal(fake.calls.length, 4);
+  const previewCookie = post.headers['set-cookie'].find(cookie => cookie.startsWith('__Host-batibot-octopus-preview=')).split(';')[0];
+  const previewPage = await send(page, { overrides: { Cookie: previewCookie } });
+  const sessionCookie = previewPage.headers['set-cookie'].find(cookie => cookie.startsWith('__Host-batibot-octopus-form=')).split(';')[0];
+  const choice = JSON.parse(previewPage.contents);
+  assert.deepEqual(choice.previewFiles.map(f => f.fileName), ['Fournisseur.xml', 'Ancien.xml']);
+  const submitted = new URLSearchParams({ octopus_file: '0', octopus_form: choice.octopusFormToken }).toString();
+  const postPreview = () => send(page + '/apercu', { method: 'POST', overrides: { Origin: 'null', Cookie: [sessionCookie, previewCookie].join('; ') }, form: submitted });
+  const viewed = await postPreview();
+  assert.equal(viewed.status, 303);
+  const previewResult = viewed.headers['set-cookie'].find(cookie => cookie.startsWith('__Host-batibot-octopus-result=')).split(';')[0];
+  const summary = JSON.parse((await send(page, { overrides: { Cookie: previewResult } })).contents);
+  assert.equal(summary.octopusResult.status, 'preview-ready');
+  assert.equal(summary.octopusResult.invoice.number, 'SUP-005');
+  assert.equal(summary.previewFiles.length, 0);
+  assert.doesNotMatch(JSON.stringify(summary), /token-fictif|Client privé|Ancien.xml/);
+  assert.equal(fake.calls.length, 5);
+  assert.equal(fake.calls[4].opts.method, 'POST');
+  assert.match(fake.calls[4].url.pathname, /25\/peppolfiles$/);
+  assert.deepEqual(JSON.parse(fake.calls[4].opts.body), { fileDate: '2026-12-01', fileName: 'Fournisseur.xml' });
+  assert.equal((await postPreview()).status, 403);
+  assert.equal(fake.calls.length, 5);
+});
+
+test('la lecture UBL distingue TVA, TVAC et solde à payer et ne devine jamais un montant', () => {
+  const view = readInvoice(Buffer.from(invoiceXml));
+  assert.deepEqual(view, {
+    number: 'SUP-005', supplierName: 'Test & Fils', date: '2026-12-01', currency: 'EUR',
+    excludingTax: '100.00', tax: '21.00', includingTax: '121.00',
+  });
+  assert.equal(readInvoice(Buffer.from(invoiceXml.replace('currencyID="EUR">21.00','currencyID="GBP">21.00'))).tax, null);
+  assert.equal(readInvoice(Buffer.from(invoiceXml.replace('TaxInclusiveAmount','OtherAmount').replace('</c:TaxInclusiveAmount>','</c:OtherAmount>'))).includingTax, null);
+  assert.equal(readInvoice(Buffer.from(invoiceXml.replace('<Invoice', '<!DOCTYPE Invoice><Invoice'))), null);
+  assert.equal(readInvoice(Buffer.from('not an XML invoice')), null);
+  assert.equal(readInvoice(Buffer.from(invoiceXml.replace('2026-12-01','2026-02-31'))), null);
+});
+
+test('l’aperçu en lecture seule refuse un fichier trop grand avant analyse', async () => {
+  const r = await previewOctopus({
+    fetchImpl: async () => new Response('faux document', { headers: { 'Content-Length': '2097153' } }),
+    dossier: 1, dossierToken: 'test', file: { fileDate: '2026-12-01', fileName: 'fichier.xml' },
+  });
+  assert.deepEqual(r, { status: 'preview-too-large' });
 });

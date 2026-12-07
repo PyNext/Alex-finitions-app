@@ -1,3 +1,7 @@
+## 1.8.33
+
+- Aperçu d’une facture UBL Peppol choisie après le test direct. Pas d’import, de comptabilisation ou d’envoi.
+
 ## 1.8.32
 
 - Corrige le refus « Forbidden » lors de l’envoi du formulaire Octopus sur les navigateurs qui masquent l’origine. Le formulaire conserve sa protection contre les requêtes provenant d’un autre site.

@@ -1,10 +1,30 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Connexion Octopus</h1></div>
 <section class="card stack">
-  <% if (octopusResult?.status === 'direct-verified') { %>
+  <% if (octopusResult?.status === 'preview-ready') { const invoice = octopusResult.invoice; %>
+    <h2>Aperçu de la facture</h2>
+    <dl>
+      <dt>Fournisseur</dt><dd><%= invoice.supplierName %></dd>
+      <dt>Numéro</dt><dd><%= invoice.number %></dd>
+      <dt>Date de facture</dt><dd><%= formatDate(invoice.date) %></dd>
+      <% for (const [label, amount] of [['HTVA', invoice.excludingTax], ['TVA', invoice.tax], ['TVAC', invoice.includingTax]]) { %>
+        <dt><%= label %></dt><dd><%= amount === null ? 'Non trouvé dans le fichier' : amount.replace('.', ',') + ' ' + invoice.currency %></dd>
+      <% } %>
+    </dl>
+    <p>Rien n’a été enregistré ni modifié. Compare avec le même document dans la boîte Peppol d’Octopus pour vérifier s’il était encore non comptabilisé.</p>
+  <% } else if (octopusResult?.status?.startsWith('preview-')) { const previewErrors = {
+    'preview-expired': 'L’accès temporaire a expiré. Relance le test Peppol pour choisir un fichier.',
+    'preview-select': 'Le fichier sélectionné ne correspond pas à la liste proposée. Relance le test.',
+    'preview-unavailable': 'Octopus n’a pas renvoyé ce fichier. Rien n’a été importé.',
+    'preview-too-large': 'Ce fichier dépasse la limite de 2 Mo de l’aperçu. Choisis une autre facture.',
+    'preview-format': 'Ce fichier n’a pas pu être lu comme une facture UBL. Choisis une autre facture identifiable.',
+  }; %>
+    <h2>Aperçu non disponible</h2>
+    <p role="status"><%= previewErrors[octopusResult.status] %></p>
+  <% } else if (octopusResult?.status === 'direct-verified') { %>
     <h2>Liste Peppol accessible</h2>
     <p role="status">Octopus renvoie <%= octopusResult.fileCount %> fichier<%= octopusResult.fileCount === 1 ? '' : 's' %> Peppol modifié<%= octopusResult.fileCount === 1 ? '' : 's' %> depuis le <%= formatDate(octopusResult.since) %>.</p>
-    <p>Le test n’a téléchargé aucun fichier. Il ne confirme pas encore quels documents sont des achats ni s’ils sont déjà comptabilisés.</p>
+    <p>La liste ne dit pas quels fichiers sont des achats ni s’ils sont déjà comptabilisés. Choisis seulement une facture que tu reconnais dans Octopus.</p>
   <% } else if (octopusResult?.status?.startsWith('direct-')) {
     const directMessages = {
       'direct-rejected': 'Octopus a refusé la connexion API. Vérifie le compte, le mot de passe et l’accès au Service Web.',
@@ -32,6 +52,22 @@
   <% } %>
   <p>Ce test vérifie l’accès à l’API Octopus sans importer, comptabiliser ni envoyer de facture.</p>
   <% if (canConnect) { %>
+    <% if (previewFiles.length) { %>
+      <h3>Lire une facture sans l’importer</h3>
+      <p>Choisis le même fichier que dans ta boîte Peppol. La liste est disponible pendant cinq minutes, pour un seul aperçu.</p>
+      <form class="stack" method="post" action="<%= base %>/connexion-octopus/apercu">
+        <input type="hidden" name="octopus_form" value="<%= octopusFormToken %>">
+        <label>Fichier Peppol
+          <select name="octopus_file" required>
+            <option value="">Choisir un fichier</option>
+            <% previewFiles.forEach((f, i) => { %><option value="<%= i %>"><%= formatDate(f.fileDate) %> · <%= f.fileName %></option><% }); %>
+          </select>
+        </label>
+        <div class="actions"><button type="submit">Voir l’aperçu</button></div>
+      </form>
+    <% } else if (octopusResult?.status === 'direct-verified' && octopusResult.fileCount > 0) { %>
+      <p>Octopus n’a renvoyé aucun nom de fichier exploitable pour cet aperçu.</p>
+    <% } %>
     <h3>Tester maintenant, sans attendre Octopus</h3>
     <p>Utilise le compte Octopus, pas le mot de passe de Batibot. Tes identifiants sont utilisés pour ce test uniquement : Batibot ne les enregistre pas.</p>
     <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester">
