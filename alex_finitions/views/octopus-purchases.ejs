@@ -1,5 +1,10 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Documents Peppol</h1></div>
+<div class="page-head"><h1>Documents Peppol</h1>
+  <% if(category==='achats') { %><a class="btn secondary" href="<%= base %>/achats-hors-peppol/deposer">Déposer une facture hors Peppol</a><% } %>
+</div>
+<% if (typeof projectAttached !== 'undefined' && projectAttached) { %>
+  <p class="notice" role="status">Dépense ajoutée au chantier.</p>
+<% } %>
 <% const filtered = typeof withReference !== 'undefined' && withReference;
    const proposalList = typeof proposals !== 'undefined' ? proposals : [];
    const proposed = new Set(proposalList);

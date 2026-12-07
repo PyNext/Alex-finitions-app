@@ -344,7 +344,12 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   const express=require('express'),app=express();
   app.use(express.urlencoded({extended:false}));
   require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:()=>({company:buyer}),store,
-    projects:()=>projects,render:(_req,res,_view,model)=>res.json(model),redirect:(_req,res,to)=>res.redirect(to)});
+    projects:()=>projects,now:()=>'2026-12-30',render:(_req,res,_view,model)=>res.json(model),redirect:(_req,res,to)=>res.redirect(to)});
+  app.set('view engine','ejs');
+  app.set('views',path.join(__dirname,'../views'));
+  require('../src/octopus-purchases').installPurchasePages(app,{store,config:()=>({company:buyer}),projects:()=>projects,
+    now:()=>'2026-12-30',sync:{status:()=>({result:'ok',lastSignal:null,lastChecked:null})},
+    render:(_req,res,view,model)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatMoney:String,formatDate:String,...model})});
   const live=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>live.once('listening',resolve));
   t.after(()=>new Promise(resolve=>live.close(resolve)));
@@ -371,7 +376,23 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   assert.equal((await (await fetch(base+id)).json()).invoice.project_ignored,1);
   assert.equal((await send(id,'restore','')).status,302);
   assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
-  assert.equal((await send(id,'attach','2')).status,302);
+  const last=add('W-05');
+  const accepted=await send(id,'attach','2');
+  assert.equal(accepted.status,302);
+  assert.equal(accepted.headers.get('location'),'/achats-peppol?trimestre=2026-10-01&type=achats&chantiers=1&rattache=1');
+  const returned=await (await fetch(origin+accepted.headers.get('location'))).text();
+  assert.match(returned,/Dépense ajoutée au chantier/);
+  assert.match(returned,/W-05/);
+  assert.doesNotMatch(returned,/W-01/);
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[last]);
+  const final=await send(last,'attach','1');
+  assert.equal(final.status,302);
+  assert.equal(final.headers.get('location'),'/achats-peppol?trimestre=2026-10-01&type=achats&rattache=1');
+  const main=await (await fetch(origin+final.headers.get('location'))).text();
+  assert.match(main,/Dépense ajoutée au chantier/);
+  assert.match(main,/W-01/);
+  assert.match(main,/W-05/);
+  assert.doesNotMatch(main,/Aucun chantier proposé/);
   assert.deepEqual(store.projectProposals(buyer,period,projects),[]);
   assert.equal((await send(id,'attach','2')).status,302);
   assert.equal((await send(id,'attach','1')).status,409);

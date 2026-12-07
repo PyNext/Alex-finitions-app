@@ -85,7 +85,11 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     }
     if(req.body?.action!=='attach'||!project||!projects().some(p=>p.id===project)) return res.sendStatus(400);
     const state=store.attachProject(company,invoice.id,project);
-    if(state==='ok') return redirect(req,res,PAGE+'/factures/'+invoice.id+'#chantier-peppol');
+    if(state==='ok') {
+      const period={...vatQuarter(invoice.day),today:now()};
+      const pending=store.projectProposals(company,period,projects()).length>0;
+      return redirect(req,res,PAGE+'?trimestre='+period.from+'&type=achats'+(pending?'&chantiers=1':'')+'&rattache=1');
+    }
     return showInvoice(req,res,state==='duplicate'?'Cette facture existe déjà dans les dépenses d’un chantier. Aucun doublon ajouté.'
       :'Cette facture est déjà liée à un chantier ou le chantier a changé.',409,false);
   }));

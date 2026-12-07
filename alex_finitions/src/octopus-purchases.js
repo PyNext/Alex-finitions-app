@@ -345,10 +345,10 @@ function createPurchaseSync({ store, config, fetchImpl=fetch, now=()=>new Date()
   };
 }
 
-function installPurchasePages(app,{render,store,config,sync,mailListening=()=>false,fileLabel=x=>x,projects=()=>[]}) {
+function installPurchasePages(app,{render,store,config,sync,mailListening=()=>false,fileLabel=x=>x,projects=()=>[],now=todayISO}) {
   const path = '/achats-peppol';
   app.get(path,(req,res) => {
-    const today = todayISO();
+    const today = now();
     const day = safeDate(req.query.trimestre);
     const period = {...vatQuarter(day && day<=today ? day : today),today};
     const current = vatQuarter(today);
@@ -359,7 +359,7 @@ function installPurchasePages(app,{render,store,config,sync,mailListening=()=>fa
     const proposalsOnly=category==='achats' && req.query.chantiers==='1';
     const proposals=category==='achats' ? store.projectProposals(company,period,projects()) : [];
     res.set('Cache-Control','no-store');
-    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,withReference,proposalsOnly,proposals,
+    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,withReference,proposalsOnly,proposals,projectAttached:category==='achats'&&req.query.rattache==='1',
       previous:addDays(period.from,-1), next:addDays(period.to,1),page, active:Boolean(credentials),requested,
       ...sync.status(), mailListening:mailListening(), fileLabel, ...store.overview(company,period), ...store.details(company,period,(page-1)*50,category,withReference,proposalsOnly ? proposals : null) });
   });

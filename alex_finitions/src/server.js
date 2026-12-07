@@ -6,6 +6,7 @@ const https = require('https');
 const path = require('path');
 const express = require('express');
 const { configuration: octopusConfiguration, registerOctopus } = require('./octopus');
+const {installOctopusDeposit} = require('./octopus-deposit');
 const { installPurchaseFiles, fileLabel } = require('./octopus-purchase-files');
 const { createFixedPeppolReview } = require('./fixed-cost-peppol');
 const { mailbox, createPeppolMail } = require('./ha-peppol-mail');
@@ -348,6 +349,7 @@ function mobileBack(view, data) {
     case 'bank-import':
     case 'octopus': return '/menu';
     case 'vat-inbox': return '/';
+    case 'octopus-deposit': return '/achats-peppol';
     case 'octopus-purchase-file': return '/achats-peppol?trimestre='+data.back+'&type='+data.category;
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
@@ -411,6 +413,8 @@ const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connect
   onSignal:peppolSync.signal});
 installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel,projects:()=>db.chantiers().list()});
 installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect,pdfJsPath,projects:()=>db.chantiers().list()});
+installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
+  enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()) });
 

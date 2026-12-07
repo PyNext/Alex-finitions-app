@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Déposer une facture fournisseur</h1></div>
+<section class="card stack">
+  <h2>Achats hors Peppol</h2>
+  <% if (sent) { %><p class="notice" role="status">PDF déposé dans la boîte d’import Octopus.</p><% } %>
+  <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <p>Le PDF original est remis dans la boîte d’import de ton dossier Octopus pour ton comptable. Batibot ne l’envoie pas sur Peppol et ne crée pas d’écriture comptable.</p>
+  <% if (ready) { %>
+  <form method="post" class="stack" enctype="multipart/form-data" action="<%= base %>/achats-hors-peppol/deposer">
+    <label>Facture originale (1 PDF, 8 Mo maximum)<input type="file" name="facture" accept=".pdf,application/pdf" required></label>
+    <label class="vat-check"><input type="checkbox" name="confirmer" value="oui" required><span>J’ai vérifié que cette facture n’est pas déjà dans Octopus.</span></label>
+    <div><button class="btn" type="submit">Déposer le PDF dans Octopus</button></div>
+  </form>
+  <% } else { %>
+    <p>Le dépôt direct n’est pas activé pour ce dossier. Tu peux déposer le PDF dans le portail Octopus.</p>
+  <% } %>
+  <div class="actions">
+    <a class="btn secondary" href="<%= base %>/achats-peppol">Retour aux documents Peppol</a>
+    <a class="btn secondary" href="https://portal.octopus.be/portal/dashboard" target="_blank" rel="noopener noreferrer">Ouvrir Octopus</a>
+  </div>
+</section>
+<%- include('partials/foot') %>

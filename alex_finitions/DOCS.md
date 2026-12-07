@@ -14,6 +14,20 @@ Le certificat Let’s Encrypt est celui de DuckDNS (`/ssl`). Sans mot de passe o
 
 La base SQLite et le logo envoyé sont dans `/data` (`app.db` et `uploads/`). Ce dossier est conservé par les sauvegardes Home Assistant.
 
+### Déposer un PDF fournisseur hors Peppol
+
+**Documents Peppol → Achats → Déposer une facture hors Peppol.** Cette fonction
+reste désactivée par défaut (`octopus_deposit`). N’activez-la qu’après vérification
+du droit de dépôt du dossier relié, de sa boîte d’import et de ses règles
+d’encodage automatique dans Octopus. Batibot ne crée aucune écriture et
+n’envoie rien sur Peppol. La boîte d’import est gérée par Octopus.
+
+Choisissez un PDF original et confirmez qu’il ne se trouve pas déjà dans
+Octopus. Le fichier n’est pas conservé dans Batibot. Seule son empreinte et
+l’état du dépôt restent en base pour bloquer un renvoi identique via Batibot.
+En cas de réponse inconnue, vérifiez l’arrivée côté Octopus et ne relancez pas
+sans cette vérification.
+
 ### Justificatifs et lecture des factures d’achat
 
 Dans **Chantier → Ajouter une dépense**, prends une photo ou joins les pages

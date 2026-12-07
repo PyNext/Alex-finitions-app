@@ -1,3 +1,7 @@
+## 1.8.37
+- Dépôt manuel d’un PDF fournisseur dans la boîte d’import Octopus, sans envoi Peppol (désactivé par défaut).
+- Après le rattachement d’un achat Peppol, revenir aux propositions du même trimestre, ou à la liste principale si toutes sont traitées.
+
 ## 1.8.36
 - Pastilles rouges communes : actions Banque, frais fixes et propositions de chantier Octopus ; aucun compteur pour une simple synchronisation.
 - Aperçu des factures Peppol dans Batibot : PDF joint ou détail lisible, sans copie locale de l’original.
