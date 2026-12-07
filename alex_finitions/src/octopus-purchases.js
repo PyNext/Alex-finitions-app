@@ -2,6 +2,8 @@
 
 const { DatabaseSync } = require('node:sqlite');
 const { listOctopus, previewOctopus } = require('./octopus-direct');
+const { fixedCostImportKey: normalize } = require('./fixed-cost-import');
+const {references,suggestFromReferences} = require('./purchase-chantier-match');
 const { safeDate } = require('./octopus-ubl');
 const { vatQuarter } = require('./dashboard');
 const { todayISO, addDays } = require('./format');
@@ -73,13 +75,74 @@ function purchaseStore(file) {
       invoice_id INTEGER, corrected_at TEXT, PRIMARY KEY(buyer,file_day,name)
     );
     CREATE INDEX IF NOT EXISTS peppol_purchase_source_invoice ON peppol_purchase_sources(buyer,invoice_id);
+    CREATE TABLE IF NOT EXISTS peppol_project_links (
+      invoice_id INTEGER PRIMARY KEY REFERENCES peppol_purchase_invoices(id) ON DELETE CASCADE,
+      project_id INTEGER NOT NULL REFERENCES chantiers(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS peppol_project_lookup ON peppol_project_links(project_id);
+    CREATE TABLE IF NOT EXISTS peppol_project_ignored (
+      invoice_id INTEGER PRIMARY KEY REFERENCES peppol_purchase_invoices(id) ON DELETE CASCADE
+    );
   `);
     if(!db.prepare('PRAGMA table_info(peppol_purchase_invoices)').all().some(col=>col.name==='direction')) {
       db.exec(`ALTER TABLE peppol_purchase_invoices ADD COLUMN direction TEXT NOT NULL DEFAULT 'purchase'
         CHECK(direction IN ('purchase','sale'))`);
     }
+    if(!db.prepare('PRAGMA table_info(peppol_purchase_invoices)').all().some(col=>col.name==='job_refs')) {
+      db.exec('ALTER TABLE peppol_purchase_invoices ADD COLUMN job_refs TEXT');
+    }
   });
+  const rememberRefs=(db,buyer,id,invoice)=>Array.isArray(invoice.jobRefs) && db.prepare(
+    'UPDATE peppol_purchase_invoices SET job_refs=? WHERE buyer=? AND id=? AND identity=? AND job_refs IS NULL'
+  ).run(JSON.stringify(invoice.jobRefs||[]),buyer,id,invoiceIdentity(invoice));
+  function duplicateExpense(db, invoice) {
+    const ref=invoice.reference.trim().toUpperCase();
+    const supplier=normalize(invoice.supplier);
+    if(!supplier) return false;
+    return [
+      ...db.prepare("SELECT supplier FROM chantier_expenses WHERE kind='facture' AND upper(trim(invoice_number))=?").all(ref),
+      ...db.prepare('SELECT supplier FROM vat_purchase_register WHERE project_id IS NOT NULL AND upper(trim(reference))=?').all(ref),
+    ].some(row=>normalize(row.supplier)===supplier);
+  }
   return {
+    rememberRefs: (buyer,id,invoice)=>dbUse(db=>rememberRefs(db,buyer,id,invoice)),
+    projectProposals: (buyer,period,projects)=> projects?.length ? dbUse(db=>db.prepare(`SELECT a.id,a.supplier,a.reference,a.job_refs
+      FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ? AND a.direction='purchase' AND a.credit=0
+      AND a.job_refs IS NOT NULL AND a.job_refs <> '[]'
+      AND NOT EXISTS (SELECT 1 FROM peppol_project_links WHERE invoice_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM peppol_project_ignored WHERE invoice_id=a.id)`)
+      .all(buyer,period.from,period.today<period.to?period.today:period.to)
+      .filter(row=>suggestFromReferences(references(row.job_refs),projects).length && !duplicateExpense(db,row)).map(row=>row.id)) : [],
+    ignoreProject: (buyer,id,ignore)=>dbUse(db=>ignore
+      ? db.prepare(`INSERT OR IGNORE INTO peppol_project_ignored SELECT id FROM peppol_purchase_invoices WHERE buyer=? AND id=?
+        AND direction='purchase' AND credit=0 AND NOT EXISTS (SELECT 1 FROM peppol_project_links WHERE invoice_id=?)`).run(buyer,id,id).changes
+      : db.prepare(`DELETE FROM peppol_project_ignored WHERE invoice_id=?
+        AND EXISTS (SELECT 1 FROM peppol_purchase_invoices WHERE buyer=? AND id=?)`).run(id,buyer,id).changes),
+    attachProject: (buyer,id,project)=>dbUse(db=>{
+      db.exec('BEGIN IMMEDIATE');
+      let committed=false;
+      try {
+        const invoice=db.prepare("SELECT * FROM peppol_purchase_invoices WHERE buyer=? AND id=? AND direction='purchase' AND credit=0").get(buyer,id);
+        if(!invoice || !db.prepare('SELECT 1 FROM chantiers WHERE id=?').get(project)) return 'invalid';
+        const assigned=db.prepare('SELECT project_id FROM peppol_project_links WHERE invoice_id=?').get(id);
+        if(assigned) return assigned.project_id===project ? 'ok' : 'assigned';
+        if(duplicateExpense(db,invoice)) return 'duplicate';
+        db.prepare('INSERT INTO peppol_project_links VALUES (?,?)').run(id,project);
+        db.prepare('DELETE FROM peppol_project_ignored WHERE invoice_id=?').run(id);
+        db.exec('COMMIT'); committed=true;
+        return 'ok';
+      } finally { if(!committed) db.exec('ROLLBACK'); }
+    }),
+    detachProject: (buyer,id,project)=>dbUse(db=>db.prepare(`DELETE FROM peppol_project_links WHERE invoice_id=? AND project_id=?
+      AND EXISTS (SELECT 1 FROM peppol_purchase_invoices WHERE buyer=? AND id=?)`).run(id,project,buyer,id).changes),
+    projectPurchases: (buyer,project)=>dbUse(db=>db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.gross,a.tax AS vat,a.ht AS net_cents,1 AS peppol
+      FROM peppol_purchase_invoices a JOIN peppol_project_links l ON l.invoice_id=a.id WHERE a.buyer=? AND l.project_id=?
+      ORDER BY a.day DESC,a.id DESC`).all(buyer,project).filter(invoice=>!duplicateExpense(db,invoice))),
+    refsPending: (buyer,from,limit)=>dbUse(db=>db.prepare(`SELECT f.file_day AS fileDate,f.name AS fileName,a.id AS invoiceId
+      FROM peppol_purchase_invoices a JOIN peppol_purchase_sources s ON s.buyer=a.buyer AND s.invoice_id=a.id
+      JOIN peppol_purchase_files f ON f.buyer=s.buyer AND f.file_day=s.file_day AND f.name=s.name AND f.state='imported'
+      WHERE a.buyer=? AND a.day>=? AND a.job_refs IS NULL AND a.direction='purchase' AND a.credit=0
+      ORDER BY a.day DESC,a.id DESC LIMIT ?`).all(buyer,from,limit)),
     sync: buyer => dbUse(db => db.prepare('SELECT * FROM peppol_purchase_sync WHERE buyer=?').get(buyer)),
     bind: (buyer, dossier) => dbUse(db => db.prepare('INSERT OR IGNORE INTO peppol_purchase_sync VALUES (?,?,NULL)').run(buyer,dossier)),
     finish: (buyer, day) => dbUse(db => db.prepare('UPDATE peppol_purchase_sync SET cursor=? WHERE buyer=?').run(day,buyer)),
@@ -107,6 +170,7 @@ function purchaseStore(file) {
                 VALUES (?,?,?,?,?,?,?,?,?,?)`).run(buyer,values.identity,invoice.number,values.party || invoice.supplierName,invoice.date,
                   values.ht,values.tax,values.gross,Number(invoice.credit),values.direction || 'purchase').lastInsertRowid);
             }
+            if(invoiceId && state==='imported') rememberRefs(db,buyer,invoiceId,invoice);
           }
           db.prepare(`INSERT INTO peppol_purchase_files VALUES (?,?,?,?,?)
             ON CONFLICT(buyer,file_day,name) DO UPDATE SET state=excluded.state,attempts=excluded.attempts`)
@@ -119,7 +183,7 @@ function purchaseStore(file) {
     },
     file: (buyer,id) => dbUse(db=>db.prepare(`SELECT rowid AS id, file_day AS fileDate, name AS fileName,state
       FROM peppol_purchase_files WHERE buyer=? AND rowid=?`).get(buyer,id)),
-    invoice: (buyer,id) => dbUse(db=>db.prepare(`SELECT a.*,
+    invoice: (buyer,id) => dbUse(db=>db.prepare(`SELECT a.*, (SELECT project_id FROM peppol_project_links WHERE invoice_id=a.id) AS project_id, EXISTS(SELECT 1 FROM peppol_project_ignored WHERE invoice_id=a.id) AS project_ignored,
       (SELECT f.rowid FROM peppol_purchase_sources s JOIN peppol_purchase_files f
         ON f.buyer=s.buyer AND f.file_day=s.file_day AND f.name=s.name
         WHERE s.buyer=a.buyer AND s.invoice_id=a.id ORDER BY CASE f.state WHEN 'imported' THEN 0 ELSE 1 END,f.rowid LIMIT 1) AS file_id,
@@ -133,6 +197,7 @@ function purchaseStore(file) {
       const id=invoice && db.prepare('SELECT id FROM peppol_purchase_invoices WHERE buyer=? AND identity=?')
         .get(buyer,invoiceIdentity(invoice))?.id;
       db.prepare('INSERT OR IGNORE INTO peppol_purchase_sources VALUES (?,?,?,?,NULL)').run(buyer,file.fileDate,file.fileName,id||null);
+      if(id && file.state==='imported') rememberRefs(db,buyer,id,invoice);
     }),
     fixedDocuments: (buyer, from, to) => dbUse(db => db.prepare(`SELECT id,reference,supplier,identity,day,ht,tax,gross
       FROM peppol_purchase_invoices WHERE buyer=? AND day BETWEEN ? AND ? AND credit=0 AND direction='purchase' ORDER BY day DESC,id DESC LIMIT 2000`).all(buyer,from,to)),
@@ -144,16 +209,21 @@ function purchaseStore(file) {
         WHERE buyer=? AND state NOT IN ('imported','outgoing','duplicate','retry')`).get(buyer).count;
       return {totals,issues};
     }),
-    details: (buyer, period, offset, category=null) => dbUse(db => {
+    details: (buyer, period, offset, category=null, withReference=false, proposalIds=null) => dbUse(db => {
       const bound=[buyer,period.from,period.today < period.to ? period.today : period.to];
       const filter=category==='ventes' ? "AND credit=0 AND direction='sale'" : category==='avoirs' ? 'AND credit=1'
         : category==='achats' ? "AND credit=0 AND direction='purchase'" : "AND direction='purchase'";
       const where='WHERE buyer=? AND day BETWEEN ? AND ? '+filter;
       const stats=db.prepare(`SELECT direction,count(*) AS count,sum(ht) AS ht,sum(tax) AS tax,sum(gross) AS gross
         FROM peppol_purchase_invoices ${where} GROUP BY direction`).all(...bound);
-      const rows = db.prepare(`SELECT id,supplier,reference,day,gross,credit,direction FROM peppol_purchase_invoices ${where}
-        ORDER BY day DESC,id DESC LIMIT 50 OFFSET ?`).all(...bound,offset);
-      return { rows, stats, shown:stats.reduce((n,r)=>n+r.count,0),
+      const filtered = category==='achats' && (withReference || proposalIds!==null);
+      const referenceWhere = where+(filtered ? proposalIds!==null ? " AND id IN (SELECT value FROM json_each(?))" : " AND job_refs IS NOT NULL AND job_refs<>'[]'" : '');
+      const filteredBound=filtered&&proposalIds!==null ? [...bound,JSON.stringify(proposalIds)] : bound;
+      const rows = db.prepare(`SELECT id,supplier,reference,day,gross,credit,direction,job_refs, (SELECT project_id FROM peppol_project_links WHERE invoice_id=peppol_purchase_invoices.id) AS project_id FROM peppol_purchase_invoices ${referenceWhere}
+        ORDER BY day DESC,id DESC LIMIT 50 OFFSET ?`).all(...filteredBound,offset);
+      const totalDocs=stats.reduce((n,r)=>n+r.count,0);
+      const shown=filtered?db.prepare(`SELECT count(*) AS n FROM peppol_purchase_invoices ${referenceWhere}`).get(...filteredBound).n:totalDocs;
+      return { rows, stats, shown, totalDocs,
       problemFiles: db.prepare(`SELECT rowid AS id,file_day,name,state FROM peppol_purchase_files
         WHERE buyer=? AND state NOT IN ('imported','outgoing','duplicate','retry') ORDER BY file_day DESC,name LIMIT 30`).all(buyer),
       };
@@ -222,6 +292,14 @@ function createPurchaseSync({ store, config, fetchImpl=fetch, now=()=>new Date()
       else store.indexFile(buyer,file,eligible?.state==='imported' ? read.invoice : null);
       if(read.status==='preview-unavailable' && ++indexFailures>=2) break;
     }
+    const refs = store.refsPending(buyer,vatQuarter(day).from,Math.max(0,Math.min(5,batchSize-queue.length-history.length)));
+    for (const file of refs) {
+      let read;
+      try {read=await previewOctopus({fetchImpl,dossier:list.dossier,dossierToken:list.dossierToken,
+        file:{fileDate:file.fileDate,fileName:file.fileName},purchaseMode:true});} catch {break;}
+      if(!read.invoice) break;
+      if(classify(read.invoice,buyer,true).state!=='buyer') store.rememberRefs(buyer,file.invoiceId,read.invoice);
+    }
     const backlog = queue.length > batchSize;
     if (!backlog && !retries) store.finish(buyer,day);
     lastChecked = now().toISOString();
@@ -267,7 +345,7 @@ function createPurchaseSync({ store, config, fetchImpl=fetch, now=()=>new Date()
   };
 }
 
-function installPurchasePages(app,{render,store,config,sync,mailListening=()=>false,fileLabel=x=>x}) {
+function installPurchasePages(app,{render,store,config,sync,mailListening=()=>false,fileLabel=x=>x,projects=()=>[]}) {
   const path = '/achats-peppol';
   app.get(path,(req,res) => {
     const today = todayISO();
@@ -276,11 +354,14 @@ function installPurchasePages(app,{render,store,config,sync,mailListening=()=>fa
     const current = vatQuarter(today);
     const page = typeof req.query.page==='string' && /^[1-9]\d{0,3}$/.test(req.query.page) ? Number(req.query.page) : 1;
     const category=['achats','ventes','avoirs'].includes(req.query.type) ? req.query.type : 'achats';
+    const withReference=category==='achats' && req.query.reference==='1';
     const { company,credentials,requested } = config();
+    const proposalsOnly=category==='achats' && req.query.chantiers==='1';
+    const proposals=category==='achats' ? store.projectProposals(company,period,projects()) : [];
     res.set('Cache-Control','no-store');
-    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,
+    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,withReference,proposalsOnly,proposals,
       previous:addDays(period.from,-1), next:addDays(period.to,1),page, active:Boolean(credentials),requested,
-      ...sync.status(), mailListening:mailListening(), fileLabel, ...store.overview(company,period), ...store.details(company,period,(page-1)*50,category) });
+      ...sync.status(), mailListening:mailListening(), fileLabel, ...store.overview(company,period), ...store.details(company,period,(page-1)*50,category,withReference,proposalsOnly ? proposals : null) });
   });
 
 }

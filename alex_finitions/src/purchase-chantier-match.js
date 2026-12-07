@@ -52,4 +52,17 @@ function buyerReference(text) {
   }
   return values.size===1?[...values][0]:'';
 }
-module.exports={suggestChantiers,buyerReference};
+function references(value) {
+  try {
+    const parsed=JSON.parse(value);
+    return Array.isArray(parsed)?parsed.filter(ref=>typeof ref==='string').slice(0,8):[];
+  } catch{return [];}
+}
+function suggestFromReferences(refs,projects) {
+  const ranked=new Map();
+  for(const ref of refs) for(const match of suggestChantiers(ref,projects)) {
+    if(!ranked.has(match.id)||ranked.get(match.id).score<match.score) ranked.set(match.id,match);
+  }
+  return [...ranked.values()].sort((a,b)=>b.score-a.score).slice(0,12);
+}
+module.exports={suggestChantiers,buyerReference,references,suggestFromReferences};

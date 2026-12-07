@@ -10,6 +10,7 @@
   <% } else if(document) { %>
     <p><%= document.number %> · <%= formatDate(document.date) %><%= document.credit ? ' · Note de crédit' : '' %></p>
   <% } %>
+  <% if(refs.length) { %><p><strong>Référence sur la facture :</strong> <%= refs.join(' · ') %></p><% } %>
   <div class="actions">
     <% if(originalAvailable && fileId) { %><a class="btn secondary" href="<%= base %>/achats-peppol/documents/<%= fileId %>/original">Télécharger l’original</a><% } %>
     <% if(!originalAvailable || !fileId) { %><a class="btn secondary" href="https://portal.octopus.be/portal/documents/overview" target="_blank" rel="noopener noreferrer">Ouvrir Octopus</a><% } %>
@@ -17,6 +18,70 @@
   </div>
   <% if(typeof originalName !== 'undefined') { %><details><summary>Nom du fichier</summary><p class="peppol-source-title"><%= originalName %></p></details><% } %>
 </section>
+<% if(pdfHref) { %>
+<section class="card stack">
+  <h2>PDF d’origine</h2>
+  <div class="peppol-pdf" data-peppol-pdf data-pdf="<%= base + pdfHref %>" data-engine="<%= base + pdfJsPath %>"
+    data-pdf-label=" de la facture" data-pdf-fallback="Le PDF n’a pas pu s’afficher. Les informations disponibles sont reprises ci-dessous.">
+    <%- include('partials/quote-pdf-canvas') %>
+    <noscript>Active JavaScript pour afficher le PDF dans Batibot.</noscript>
+  </div>
+</section>
+<script src="<%= base %>/quote-preview.js?v=1.8.36" defer></script>
+<% } %>
+<% if(typeof invoice !== 'undefined' && invoice.direction==='purchase' && !invoice.credit) { %>
+<section class="card stack" id="chantier-peppol">
+  <h2>Chantier <%- include('partials/proposal-badge', {count:!assigned&&matches.length?1:0,description:'achat à rattacher'}) %></h2>
+  <% if(notice) { %><p class="error" role="alert"><%= notice %></p><% } %>
+  <% if(assigned) { %>
+    <a class="record" href="<%= base %>/chantiers/<%= assigned.id %>#depenses"><%= assigned.name %> · Voir les dépenses</a>
+    <form method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
+      <input type="hidden" name="project" value="<%= assigned.id %>">
+      <button class="btn secondary" type="submit" name="action" value="detach">Retirer du chantier</button>
+    </form>
+  <% } else if(candidates.length) { %>
+    <% if(invoice.project_ignored) { %><p>Proposition ignorée. Tu peux toujours choisir un chantier manuellement.</p><% } else { %>
+    <p><%= matches.length ? 'Chantiers proposés d’après la référence. Choisis le bon avant d’ajouter la facture.' :
+      refs.length ? 'Aucun chantier trouvé pour cette référence.' : 'Pas de référence chantier détectée sur cette facture.' %></p><% } %>
+    <form class="stack" method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
+      <label>Choisir le chantier
+        <select name="project" required>
+          <option value="" selected>Choisir…</option>
+          <% if(matches.length) { %><optgroup label="Suggestions">
+            <% for(const p of matches) { %><option value="<%= p.id %>"><%= [p.name,p.address,p.quote,p.reason].filter(Boolean).join(' · ') %></option><% } %>
+          </optgroup><% } %>
+          <% const others=candidates.filter(p=>!matches.some(m=>m.id===p.id)); if(others.length) { %><optgroup label="<%= matches.length ? 'Autres chantiers' : 'Chantiers' %>">
+            <% for(const p of others) { %><option value="<%= p.id %>"><%= [p.name,p.address,p.quote_number].filter(Boolean).join(' · ') %></option><% } %>
+          </optgroup><% } %>
+        </select>
+      </label>
+      <button class="btn" type="submit" name="action" value="attach">Ajouter aux dépenses du chantier</button>
+    </form>
+    <% if(matches.length || invoice.project_ignored) { %>
+      <form method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
+        <button class="btn secondary" type="submit" name="action" value="<%= invoice.project_ignored?'restore':'ignore' %>"><%= invoice.project_ignored?'Réafficher la proposition':'Ignorer la proposition' %></button>
+      </form>
+    <% } %>
+  <% } else { %><p>Aucun chantier disponible.</p><% } %>
+</section>
+<% } %>
+<% if(typeof document !== 'undefined' && document && (typeof invoice !== 'undefined' || canCorrect)) { %>
+<section class="card stack">
+  <h2><%= pdfHref ? 'Détail des lignes' : 'Aperçu de la facture Peppol' %></h2>
+  <% if(document.buyerName) { %><p>Client : <%= document.buyerName %></p><% } %>
+  <% if(document.lines.length) { %>
+    <ul class="peppol-invoice-lines">
+    <% for(const line of document.lines) { %>
+      <li><strong><%= line.name || line.description || 'Ligne de facture' %></strong>
+        <% if(line.description && line.name && line.name!==line.description) { %><span><%= line.description %></span><% } %>
+        <% if(line.quantity || line.net!==null) { %><small><%= [line.quantity && 'Qté : '+line.quantity,line.net!==null && Number(line.net).toLocaleString('fr-BE',{maximumFractionDigits:4})+' '+document.currency+' HTVA'].filter(Boolean).join(' · ') %></small><% } %>
+      </li>
+    <% } %>
+    </ul>
+    <% if(document.lineCount>document.lines.length) { %><p>Les 100 premières lignes sont affichées. Télécharge l’original pour le document complet.</p><% } %>
+  <% } else { %><p>Le fichier ne contient pas de lignes lisibles par Batibot.</p><% } %>
+</section>
+<% } %>
 <% if(canCorrect) { %>
 <form class="card stack" method="post" action="<%= base %>/achats-peppol/documents/<%= fileId %>">
   <h2>Corriger les montants dans Batibot</h2>

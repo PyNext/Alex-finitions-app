@@ -1,4 +1,6 @@
 const inline = document.getElementById('devis-preview');
+const peppolPdf = document.querySelector('[data-peppol-pdf]');
+if (peppolPdf) showPdf(peppolPdf);
 const standalone = document.querySelector('.quote-mobile-pdf');
 if (inline) {
   const form = inline.closest('form');
@@ -44,7 +46,7 @@ function showPdf(viewer, form) {
   function fail(detail) {
     if (abort.signal.aborted) return;
     canvas.hidden = controls.hidden = true;
-    message.textContent = detail || (actions?.hidden
+    message.textContent = detail || viewer.dataset.pdfFallback || (actions?.hidden
       ? 'Impossible de charger l’aperçu. Réessaie dans l’onglet Visualisation.'
       : 'Aperçu indisponible. Tu peux toujours ouvrir le PDF en plein écran.');
     message.hidden = false;
@@ -61,7 +63,7 @@ function showPdf(viewer, form) {
       const fullSize = page.getViewport({ scale: 1 });
       const width = Math.min(800, viewer.clientWidth || 400);
       const viewport = page.getViewport({
-        scale: width * Math.min(window.devicePixelRatio || 1, 2) / fullSize.width,
+        scale: Math.min(width * Math.min(window.devicePixelRatio || 1, 2) / fullSize.width, 2400 / Math.max(fullSize.width, fullSize.height)),
       });
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -70,7 +72,7 @@ function showPdf(viewer, form) {
       page.cleanup();
       shown = number;
       label.textContent = 'Page ' + number + ' / ' + pdf.numPages;
-      canvas.setAttribute('aria-label', 'Page ' + number + ' du devis');
+      canvas.setAttribute('aria-label', 'Page ' + number + (viewer.dataset.pdfLabel || ' du devis'));
       previous.disabled = number === 1;
       next.disabled = number === pdf.numPages;
       message.hidden = true;
@@ -110,6 +112,10 @@ function showPdf(viewer, form) {
         download.download = viewer.dataset.filename;
         actions.hidden = false;
         source = { data: new Uint8Array(await blob.arrayBuffer()) };
+      } else if (viewer.hasAttribute('data-peppol-pdf')) {
+        const response = await fetch(viewer.dataset.pdf, {signal:abort.signal,cache:'no-store'});
+        if(!response.ok || response.headers.get('content-type')?.split(';')[0]!=='application/pdf') return fail();
+        source = { data: new Uint8Array(await response.arrayBuffer()) };
       } else {
         source = { url: viewer.dataset.pdf };
       }
@@ -118,7 +124,7 @@ function showPdf(viewer, form) {
       if (abort.signal.aborted) return;
       GlobalWorkerOptions.workerSrc = engine + 'pdf.worker.min.mjs';
       loading = getDocument({
-        ...source, standardFontDataUrl: engine + 'fonts/', isEvalSupported: false, useWasm: false,
+        ...source, standardFontDataUrl: engine + 'fonts/', isEvalSupported: false, useWasm: false, maxImageSize: 16000000,
       });
       pdf = await loading.promise;
       if (!abort.signal.aborted) await render(1);

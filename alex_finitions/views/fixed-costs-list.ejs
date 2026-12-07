@@ -2,7 +2,7 @@
 <div class="page-head">
   <h1>Frais fixes</h1>
   <div class="fixed-cost-actions">
-    <a class="btn secondary" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour via la banque</a>
+    <a class="btn secondary" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour via la banque <%- include('partials/proposal-badge',{count:typeof bankCount==='undefined'?0:bankCount,description:'propositions Banque'}) %></a>
     <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
   </div>
 </div>
@@ -13,7 +13,7 @@
 <div id="propositions-peppol"></div>
 <% if (peppolReview.proposals.length) { %>
 <section class="card stack">
-  <h2>Propositions Octopus · <%= peppolReview.proposals.length %></h2>
+  <h2>Propositions Octopus <%- include('partials/proposal-badge',{count:peppolReview.proposals.length,description:'propositions Octopus'}) %></h2>
   <% for (const p of peppolReview.proposals) { %>
     <div class="stack fixed-peppol-review">
       <strong><%= p.cost.title %></strong>

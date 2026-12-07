@@ -1363,15 +1363,14 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .cash-month-rail { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 6px; overflow: hidden; }
 .cash-month-rail span { display: block; width: var(--cash-width); height: 100%; border-radius: inherit; }
 
-.fixed-badge-icon { position: relative; }
-.fixed-peppol-badge,
-.fixed-peppol-badge-inline {
+.proposal-badge-icon, .fixed-badge-icon { position: relative; }
+.proposal-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box;
   background: #d92a35; color: #fff; border-radius: 999px;
-  font-size: .68rem; font-weight: 750; line-height: 1;
+  font-size: .68rem; font-weight: 750; line-height: 1; flex: 0 0 auto; vertical-align: middle;
 }
-.fixed-peppol-badge { position: absolute; top: -5px; right: -5px; z-index: 1; }
+.proposal-badge-overlay { position: absolute; top: -5px; right: -5px; z-index: 1; }
 .fixed-peppol-review + .fixed-peppol-review { border-top: 1px solid var(--line); padding-top: 10px; }
 .fixed-peppol-monthly { margin-bottom: 12px; }
 .fixed-peppol-monthly summary { display: list-item; cursor: pointer; }
@@ -1407,3 +1406,13 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .peppol-totals dt { color: var(--muted); }
 .peppol-totals dd { margin: 0; font-weight: 720; font-variant-numeric: tabular-nums; }
 .peppol-total-label { display: block; margin-top: 7px; font-size: .78rem; }
+
+.peppol-pdf { min-width: 0; }
+.peppol-pdf canvas:not([hidden]) { display: block; width: 100%; height: auto; background: #fff; }
+.peppol-invoice-lines { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.peppol-invoice-lines li { display: grid; gap: .3rem; padding: .6rem 0; border-top: 1px solid rgba(112,122,93,.25); }
+
+a.mobile-money-coverage > .proposal-badge, a.mobile-money-unpaid > .proposal-badge { margin-left: auto; }
+a.mobile-money-coverage > .coverage-value + .proposal-badge,
+a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { margin-left: 0; }
+.peppol-purchase-meta > .proposal-badge { min-width: 20px; }

@@ -1,3 +1,8 @@
+## 1.8.36
+- Pastilles rouges communes : actions Banque, frais fixes et propositions de chantier Octopus ; aucun compteur pour une simple synchronisation.
+- Aperçu des factures Peppol dans Batibot : PDF joint ou détail lisible, sans copie locale de l’original.
+- Achats Peppol : suggestions de chantier d’après la référence, avec choix explicite et sans double ajout.
+
 ## 1.8.35
 
 - Accueil : trésorerie du mois en cours, graphique des six derniers mois dans le détail replié.

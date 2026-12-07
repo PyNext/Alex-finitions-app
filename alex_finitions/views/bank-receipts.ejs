@@ -2,7 +2,7 @@
 <div class="page-head"><h1>Paiements clients à rapprocher</h1></div>
 <section class="card stack">
   <nav class="actions">
-    <a class="btn <%= done?'secondary':'' %>" href="<%= base %>/banque/encaissements">À traiter</a>
+    <a class="btn <%= done?'secondary':'' %>" href="<%= base %>/banque/encaissements">À traiter <%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %></a>
     <a class="btn <%= done?'':'secondary' %>" href="<%= base %>/banque/encaissements?etat=traite">Traités</a>
   </nav>
   <p class="hint">Les entrées viennent de Banque. Rien n’est lié automatiquement à une facture.</p>

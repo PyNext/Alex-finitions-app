@@ -59,7 +59,8 @@
     <% } %>
     <% for (const purchase of supplierPurchases) { %>
       <article class="chantier-line">
-        <% if(vatEstimateEnabled) { %><a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
+        <% if(purchase.peppol) { %><a href="<%= base %>/achats-peppol/factures/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
+        <% } else if(vatEstimateEnabled) { %><a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
         <% } else { %><strong><%= purchase.supplier %> · <%= purchase.reference %></strong><% if(purchase.mime) { %>
           <a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>/document">Voir le justificatif</a>
         <% } } %>

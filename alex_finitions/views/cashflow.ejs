@@ -33,7 +33,7 @@
   <form method="post" class="fixed-cost-actions" action="<%= base %>/solde/actualiser">
     <input type="hidden" name="view" value="<%= data.period.view %>">
     <input type="hidden" name="period" value="<%= data.period.from %>">
-    <button type="submit">Mettre à jour</button>
+    <button type="submit">Mettre à jour <%- include('partials/proposal-badge',{count:data.anyPending?1:0,description:'mise à jour disponible'}) %></button>
     <a class="btn secondary" href="<%= base %>/banque">Importer un CSV dans Banque</a>
   </form>
   <p class="hint">L’import garde le solde affiché tel quel. Ce bouton reprend les nouveaux mouvements pour les vues Mois, Trimestre et Année, sans te redemander le CSV.</p>

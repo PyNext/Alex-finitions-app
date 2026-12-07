@@ -45,7 +45,7 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect}) {
       if(match&&match.date<=row.day&&!row.invoice_id&&!row.category) row.suggestion=match.number;
     }
     return render(req,res,'bank-receipts',{title:'Paiements clients à rapprocher',rows:rows.slice(0,pageSize),hasNext:rows.length>pageSize,done,page,
-      backUrl:'/banque',categories:credits.categories,errors:[]});
+      backUrl:'/banque',categories:credits.categories,errors:[],receiptCount:credits.bankCount()});
   });
   app.get(root+'/:id',(req,res)=>detail(req,res));
   app.post(root+'/:id/lier',(req,res)=>{

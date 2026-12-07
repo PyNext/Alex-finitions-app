@@ -2,6 +2,7 @@
 <div class="page-head">
   <h1><%= title %></h1>
   <div class="actions">
+    <% if (!fiche && typeof proposalCount!=='undefined' && proposalCount) { %><a class="btn secondary" href="<%= base %>/achats-peppol?chantiers=1">Achats à rattacher <%- include('partials/proposal-badge', {count:proposalCount,description:'propositions de chantier'}) %></a><% } %>
     <% if (fiche) { %><a class="btn secondary" href="<%= base %>/clients/<%= fiche.id %>">Fiche client</a><% } %>
     <a class="btn" href="<%= base %>/chantiers/nouveau<%= fiche ? '?client=' + fiche.id : '' %>">Nouveau chantier</a>
   </div>

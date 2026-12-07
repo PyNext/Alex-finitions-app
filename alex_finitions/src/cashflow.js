@@ -299,6 +299,6 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
       const history=store.summary(cashflowHistoryPeriod(today));
       const month=history.mixed ? store.summary(cashflowPeriod(today)) : history;
       return {...history,current:month.mixed ? null : month.months.at(-1)};
-    },bankRows:store.bankRows};
+    },bankRows:store.bankRows,bankOverview:store.bankOverview};
 }
 module.exports={cashflowHistoryPeriod,cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

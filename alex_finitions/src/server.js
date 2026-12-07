@@ -409,10 +409,10 @@ const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
 const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});
 const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connectSupervisor(process.env.SUPERVISOR_TOKEN),
   onSignal:peppolSync.signal});
-installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel});
-installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect});
+installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel,projects:()=>db.chantiers().list()});
+installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect,pdfJsPath,projects:()=>db.chantiers().list()});
 
-registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
+registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {
@@ -548,6 +548,16 @@ function monthlyCoverage(today, income, costs, fixed = monthlyCost(costs)) {
     purchases:purchases.cents+addedPurchases.cents,fixed,hasFixed:costs.length>0};
 }
 
+function peppolProjectCount(today) {
+  return peppolPurchases.projectProposals(peppolConfig().company,vatQuarter(today),db.chantiers().list()).length;
+}
+function fixedProposalCounts(costs,today,bank=bankFixedReview(today)) {
+  const octopus=fixedPeppol.data(costs).proposals;
+  const bankUpdates=bank.result?.updates.filter(p=>p.schedule||p.frequency||p.amount!==null)||[];
+  const newBank=bank.count-bankUpdates.length;
+  const costIds=new Set([...octopus,...bankUpdates].map(p=>p.cost.id));
+  return {unique:costIds.size+newBank,bank:bank.count,octopus:octopus.length};
+}
 app.get('/', (req, res) => {
   const today = todayISO();
   const quotes = db.listQuotes(null).map((quote) => ({
@@ -558,6 +568,9 @@ app.get('/', (req, res) => {
   const invoices = db.listInvoices();
   const fixedCosts = fixedCostStore.listFixedCosts();
   const fixedMonthly = monthlyCost(fixedCosts);
+  const fixedProposals=fixedProposalCounts(fixedCosts,today);
+  const bankBalance=Number(cashflow.bankOverview().pending>0);
+  const receiptsPending=credits.bankCount();
   const totalCache = new Map();
   const invoiceTotal = (id) => {
     if (!totalCache.has(id)) totalCache.set(id, summarize(db.getInvoiceLines(id)));
@@ -588,7 +601,7 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      fixedPeppolCount: fixedPeppol.data(fixedCosts).proposals.length,
+      fixedProposals, bankBalance, receiptsPending, projectProposals:peppolProjectCount(today),
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,
@@ -644,7 +657,7 @@ app.get('/frais-fixes', (req, res) => {
     title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]), vatCents: fixedCostVatCents(cost),
       bankNext: nextBankDate(cost,todayISO()),
       vatRate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' })),
-    peppolReview: fixedPeppol.data(costs,true),
+    peppolReview: fixedPeppol.data(costs,true), bankCount:bankFixedReview().count,
     total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
   });
 });
@@ -795,7 +808,13 @@ app.post('/frais-fixes/:id/supprimer', (req, res) => {
 
 app.get('/menu', (req, res) => {
   const company = db.getSettings().company_name || 'Batibot';
-  render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company) });
+  const today=todayISO(), bank=bankFixedReview(today), receipts=credits.bankCount();
+  const proposalCounts={
+    '/frais-fixes':fixedProposalCounts(fixedCostStore.listFixedCosts(),today,bank).unique,
+    '/banque':bank.count+receipts+Number(cashflow.bankOverview().pending>0),
+    '/factures':receipts, '/achats-peppol':peppolProjectCount(today),
+  };
+  render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company),proposalCounts });
 });
 
 function asArray(value) {
@@ -1626,7 +1645,7 @@ app.get('/factures', (req, res) => {
       return {...invoice, credit, settledByCredit, late:!settledByCredit&&invoiceIsLate(invoice,today),total:totals.tvac};
     })
     .filter(invoice=>!filter||(filter==='retard'?invoice.late:filter==='validee'?invoice.status==='validee'&&!invoice.settledByCredit:invoice.status===filter));
-  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query });
+  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query,receiptCount:credits.bankCount() });
 });
 
 app.get('/factures/:id', (req, res) => {

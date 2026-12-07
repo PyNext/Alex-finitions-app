@@ -12,13 +12,14 @@
   <% if(!result) { %><p class="hint">Appuie sur Mettre à jour pour chercher des propositions dans les mouvements disponibles.</p><% } %>
 </section>
 <% if (result) { %>
-  <section class="stack" aria-labelledby="fixed-cost-update-results">
-    <h2 id="fixed-cost-update-results">Mettre à jour les frais existants</h2>
-    <p class="hint">Coche uniquement les changements que tu veux garder. Aucun frais n’est supprimé. La date de facture et les réglages de TVA ne sont jamais remplacés par un débit bancaire.</p>
-    <% const actionable = result.updates.filter(item=>item.schedule||item.amount!==null||item.frequency);
+  <% const actionable = result.updates.filter(item=>item.schedule||item.amount!==null||item.frequency);
        const observed = result.updates.filter(item=>!item.schedule&&item.amount===null&&!item.frequency);
        const existingSuggestions = result.suggestions.filter(item=>item.already);
        const newSuggestions = result.suggestions.filter(item=>!item.already); %>
+
+  <section class="stack" aria-labelledby="fixed-cost-update-results">
+    <h2 id="fixed-cost-update-results">Mettre à jour les frais existants <%- include('partials/proposal-badge',{count:actionable.length,description:'propositions Banque'}) %></h2>
+    <p class="hint">Coche uniquement les changements que tu veux garder. Aucun frais n’est supprimé. La date de facture et les réglages de TVA ne sont jamais remplacés par un débit bancaire.</p>
     <% for (const update of actionable) { %>
       <form method="post" action="<%= base %>/frais-fixes/import/actualiser" class="card stack fixed-cost-candidate" data-candidate data-saved-label="Mis à jour">
         <h3><%= update.cost.title %></h3>
@@ -60,7 +61,7 @@
     <% if (!result.updates.length && !result.ambiguous.length) { %><p class="hint">Aucun frais existant reconnu dans ce CSV.</p><% } %>
   </section>
   <section class="stack" aria-labelledby="fixed-cost-import-results">
-    <h2 id="fixed-cost-import-results">Frais à vérifier</h2>
+    <h2 id="fixed-cost-import-results">Frais à vérifier <%- include('partials/proposal-badge',{count:newSuggestions.length,description:'nouveaux frais proposés'}) %></h2>
     <p class="hint"><%= result.count %> opérations uniques<% if (result.from) { %> · <%= formatDate(result.from) %> au <%= formatDate(result.to) %><% } %><% if (result.duplicates) { %> · <%= result.duplicates %> doublon(s) ignoré(s)<% } %><% if (result.rejectedCurrency) { %> · <%= result.rejectedCurrency %> opération(s) hors EUR ignorée(s)<% } %></p>
     <p class="hint">Une dépense récurrente n’est pas toujours un frais fixe. Vérifie le libellé, le montant et la fréquence avant de l’ajouter. Un montant variable n’est qu’une moyenne des paiements repérés.</p>
     <% for (const suggestion of newSuggestions) { %>

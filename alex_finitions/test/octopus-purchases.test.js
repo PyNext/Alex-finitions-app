@@ -267,3 +267,116 @@ test('relevé Peppol : achats, ventes et notes de crédit séparés sans gonfler
   assert.equal(store.overview(buyer,period).totals.gross,0);
   assert.equal(store.fixedDocuments(buyer,period.from,period.today).length,1);
 });
+
+test('aperçu Peppol : PDF joint ou détail UBL, jamais de lien externe',async t=>{
+  const dir=temp(t),store=purchaseStore(path.join(dir,'db'));
+  const PDFDocument=require('pdfkit');
+  const bytes=await new Promise(resolve=>{
+    const pdf=new PDFDocument(), chunks=[];
+    pdf.on('data',chunk=>chunks.push(chunk));
+    pdf.on('end',()=>resolve(Buffer.concat(chunks)));
+    pdf.text('Document de test');pdf.end();
+  });
+  const inject=(s,extra)=>s.replace(/<\/Invoice>$/,extra+'</Invoice>');
+  const extras='<a:OrderReference><c:ID>CATHLEENE</c:ID></a:OrderReference>'+
+    '<c:BuyerReference>N/A</c:BuyerReference><a:InvoiceLine><c:InvoicedQuantity>2</c:InvoicedQuantity>'+
+    '<c:LineExtensionAmount currencyID="EUR">100.00</c:LineExtensionAmount>'+
+    '<a:Item><c:Name>Test &lt;matériel&gt;</c:Name></a:Item></a:InvoiceLine>';
+  const attachment=(mime,data)=>
+    '<a:AdditionalDocumentReference><a:Attachment><c:EmbeddedDocumentBinaryObject mimeCode="'+mime+'">'+data+
+    '</c:EmbeddedDocumentBinaryObject></a:Attachment></a:AdditionalDocumentReference>';
+  const withPdf=inject(xml(),extras+attachment('application/pdf',bytes.toString('base64')));
+  const withoutPdf=inject(xml({number:'NO-PDF'}),extras+attachment('application/pdf',Buffer.from('not a PDF').toString('base64')));
+  assert.deepEqual(readInvoice(Buffer.from(withPdf),{purchaseMode:true}).jobRefs,['CATHLEENE']);
+  assert.equal(readInvoice(Buffer.from(withPdf),{purchaseMode:true}).pdf,undefined);
+  const files=new Map([['pdf.xml',{file:fakeFile('pdf'),xml:withPdf}],['xml.xml',{file:fakeFile('xml'),xml:withoutPdf}]]);
+  const fake=api(files), clock=()=>new Date('2026-12-30T12:00Z'), period=vatQuarter('2026-12-30');
+  await createPurchaseSync({store,config:configuration,fetchImpl:fake.request,now:clock}).tick();
+  const app=require('express')();
+  app.set('view engine','ejs');
+  app.set('views',path.join(__dirname,'../views'));
+  const projects=[{id:1,name:'Cathleen',address:'Rue du test, Waterloo',client_name:'Cathleen',quote_number:'2026-003'}];
+  require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:configuration,store,fetchImpl:fake.request,
+    projects:()=>projects,pdfJsPath:'/moteur-pdf',render:(_req,res,view,model)=>res.render(view,{base:'',showNav:false,bodyClass:'',
+      logoVersion:'1',formatMoney:String,formatDate:String,...model})});
+  const live=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>live.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>live.close(resolve)));
+  const base='http://127.0.0.1:'+live.address().port+'/achats-peppol/factures/';
+  const rows=store.details(buyer,period,0).rows;
+  const first=base+rows.find(row=>row.reference==='S-86').id;
+  const second=base+rows.find(row=>row.reference==='NO-PDF').id;
+  const opened=await (await fetch(first)).text();
+  assert.match(opened,/PDF d’origine/);
+  assert.match(opened,/data-peppol-pdf/);
+  assert.match(opened,/Cathleen · Rue du test, Waterloo · 2026-003 · Nom proche à confirmer/);
+  assert.match(opened,/option value="" selected/);
+  assert.match(opened,/Télécharger l’original/);
+  const served=await fetch(first+'/pdf');
+  assert.equal(served.headers.get('cache-control'),'no-store');
+  assert.equal(served.headers.get('content-type'),'application/pdf');
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()),bytes);
+  const fallback=await (await fetch(second)).text();
+  assert.match(fallback,/Aperçu de la facture Peppol/);
+  assert.match(fallback,/Test &lt;matériel&gt;/);
+  assert.doesNotMatch(fallback,/data-peppol-pdf/);
+  assert.equal((await fetch(second+'/pdf')).status,404);
+});
+
+test('rattachement d’achat : confirmation, choix de Waterloo, protection des doublons et retrait',async t=>{
+  const dir=temp(t),file=path.join(dir,'db'),store=purchaseStore(file);
+  const db=new (require('node:sqlite').DatabaseSync)(file);
+  db.exec(`CREATE TABLE chantiers(id INTEGER PRIMARY KEY);
+    INSERT INTO chantiers VALUES (1),(2);
+    CREATE TABLE chantier_expenses(supplier,invoice_number,kind);
+    CREATE TABLE vat_purchase_register(supplier,reference,project_id);`);
+  t.after(()=>db.close());
+  function add(name,credit=false,client=buyer) {
+    const invoice=readInvoice(Buffer.from(xml({number:name,credit,client}).replace(/(<c:ID>[^<]+<\/c:ID>)/,'$1<c:BuyerReference>Waterloo</c:BuyerReference>')),{purchaseMode:true});
+    const owner=client===buyer?buyer:client;
+    const values=classify(invoice,owner,true);
+    store.record(owner,fakeFile(name),'imported',1,invoice,values);
+    return store.details(owner,vatQuarter('2026-12-30'),0,credit?'avoirs':'achats').rows.find(row=>row.reference===name).id;
+  }
+  const id=add('W-01'), credit=add('W-02',true), other=add('W-03',false,'BE0234567891'), duplicate=add('W-04');
+  db.exec("INSERT INTO chantier_expenses VALUES ('exemple Fournisseur','W-04','facture')");
+  const projects=[1,2].map(n=>({id:n,name:'Chantier '+n,address:n+' rue du Test, Waterloo',client_name:'Client '+n,quote_number:'2026-00'+n}));
+  const express=require('express'),app=express();
+  app.use(express.urlencoded({extended:false}));
+  require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:()=>({company:buyer}),store,
+    projects:()=>projects,render:(_req,res,_view,model)=>res.json(model),redirect:(_req,res,to)=>res.redirect(to)});
+  const live=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>live.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>live.close(resolve)));
+  const origin='http://127.0.0.1:'+live.address().port;
+  const base=origin+'/achats-peppol/factures/';
+  const send=(i,action,project,auth=origin)=>fetch(base+i+'/chantier',{redirect:'manual',method:'POST',
+    headers:{origin:auth},body:new URLSearchParams({action,project})});
+  const period=vatQuarter('2026-12-30');
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
+  const filtered=store.details(buyer,period,0,'achats',false,[id]);
+  assert.equal(filtered.totalDocs,2);
+  assert.equal(filtered.shown,1);
+  assert.equal(filtered.rows[0].id,id);
+  const before=await (await fetch(base+id)).json();
+  assert.deepEqual(before.matches.map(x=>x.id),[1,2]);
+  assert.equal(store.projectPurchases(buyer,1).length,0);
+  assert.equal((await send(id,'attach','1','https://outside.invalid')).status,403);
+  assert.equal((await send(id,'attach','3')).status,400);
+  assert.equal((await send(credit,'attach','1')).status,404);
+  assert.equal((await send(other,'attach','1')).status,404);
+  assert.equal((await send(duplicate,'attach','1')).status,409);
+  assert.equal((await send(id,'ignore','')).status,302);
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[]);
+  assert.equal((await (await fetch(base+id)).json()).invoice.project_ignored,1);
+  assert.equal((await send(id,'restore','')).status,302);
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
+  assert.equal((await send(id,'attach','2')).status,302);
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[]);
+  assert.equal((await send(id,'attach','2')).status,302);
+  assert.equal((await send(id,'attach','1')).status,409);
+  assert.deepEqual(store.projectPurchases(buyer,2).map(p=>[p.id,p.net_cents,p.peppol]),[[id,10000,1]]);
+  assert.equal((await send(id,'detach','2')).status,302);
+  assert.equal(store.projectPurchases(buyer,2).length,0);
+  assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
+});

@@ -13,7 +13,7 @@
   <nav aria-label="Menu Batibot" id="mobile-menu-groups">
     <% for (const [section, items] of [
       ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers']]],
-      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent']]],
+      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent'], ['Achats Peppol', '/achats-peppol', 'factures']]],
       ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
       ['Compte', [['Profil et réglages', '/reglages', 'compte'], ['Connexion Octopus', '/connexion-octopus', 'compte']]],
     ]) { %>
@@ -21,7 +21,8 @@
         <h2><%= section %></h2>
         <% for (const [label, url, icon] of items) { %>
           <a href="<%= base %><%= url %>" data-menu-link>
-            <span class="mobile-menu-icon mobile-menu-icon-<%= icon %>"><%- include('partials/mobile-icon', { icon }) %></span>
+            <span class="mobile-menu-icon mobile-menu-icon-<%= icon %> proposal-badge-icon"><%- include('partials/mobile-icon', { icon }) %>
+              <%- include('partials/proposal-badge', {count:proposalCounts[url]||0,overlay:true,description:'actions à traiter'}) %></span>
             <span><%= label %></span>
           </a>
         <% } %>
@@ -35,7 +36,9 @@
   <nav class="menu-list" aria-label="Menu">
     <a href="<%= base %>/chantiers">Chantiers</a>
     <a href="<%= base %>/factures">Factures</a>
-    <a href="<%= base %>/banque">Banque</a>
+    <% for(const [label,url] of [['Banque','/banque'],['Frais fixes','/frais-fixes'],['Achats Peppol','/achats-peppol']]) { %>
+    <a href="<%= base + url %>"><%= label %> <%- include('partials/proposal-badge',{count:proposalCounts[url]||0,description:'actions à traiter'}) %></a>
+    <% } %>
     <a href="<%= base %>/articles">Articles</a>
     <a href="<%= base %>/reglages">Réglages</a>
     <a href="<%= base %>/connexion-octopus">Connexion Octopus</a>

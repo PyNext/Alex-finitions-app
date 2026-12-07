@@ -42,9 +42,9 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, projectPurchases = () => [] }) {
+function registerChantierPages(app, { render, redirect, projectPurchases = () => [], projectProposalCount=()=>0 }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
-    title: 'Chantiers', projects: store().list(), fiche: null,
+    title: 'Chantiers', projects: store().list(), fiche: null, proposalCount:projectProposalCount(),
   }));
   app.get('/clients/:id/chantiers', (req, res) => {
     const client = db.getClient(numId(req.params.id));

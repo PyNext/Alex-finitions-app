@@ -1,6 +1,11 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Documents Peppol</h1></div>
-<% const qs = (day,type,pageNumber=1) => base+'/achats-peppol?trimestre='+day+'&type='+type+(pageNumber>1?'&page='+pageNumber:'');
+<% const filtered = typeof withReference !== 'undefined' && withReference;
+   const proposalList = typeof proposals !== 'undefined' ? proposals : [];
+   const proposed = new Set(proposalList);
+   const proposalMode = typeof proposalsOnly !== 'undefined' && proposalsOnly;
+   const mode = proposalMode ? 'chantiers' : filtered ? 'reference' : '';
+   const qs = (day,type,pageNumber=1,only=mode) => base+'/achats-peppol?trimestre='+day+'&type='+type+(pageNumber>1?'&page='+pageNumber:'')+(only&&type==='achats'?'&'+only+'=1':'');
    const timeLabel = value => new Intl.DateTimeFormat('fr-BE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date(value)); %>
 <section class="card peppol-period-card" data-peppol-status="<%= result %>" data-last-email-signal="<%= lastSignal || '' %>" data-mail-listening="<%= mailListening ? 'yes' : 'no' %>">
   <header class="peppol-period-heading">
@@ -11,7 +16,7 @@
     </div>
     <div class="peppol-period-meta">
       <% if(lastChecked) { %><time datetime="<%= lastChecked %>" title="Dernier relevé"><%= timeLabel(lastChecked) %></time><% } %>
-      <span><%= shown %> <%= shown===1 ? 'document' : 'documents' %></span>
+      <span><%= typeof totalDocs==='undefined' ? shown : totalDocs %> <%= (typeof totalDocs==='undefined' ? shown : totalDocs)===1 ? 'document' : 'documents' %></span>
     </div>
   </header>
   <% if(!active) { %>
@@ -33,6 +38,15 @@
     </dl>
   <% } %>
 </section>
+<% if(category==='achats' && (typeof totalDocs!=='undefined' ? totalDocs : shown)>0) { %>
+  <nav class="actions" aria-label="Filtrer les achats">
+    <% if(mode) { %><a class="btn secondary" href="<%= qs(period.from,category,1,'') %>">Tous les achats</a><% } %>
+    <% if(!filtered) { %><a class="btn secondary" href="<%= qs(period.from,category,1,'reference') %>">Avec référence</a><% } %>
+    <% if(proposed.size || proposalMode) { %>
+      <a class="btn <%= proposalMode ? '' : 'secondary' %>" href="<%= qs(period.from,category,1,'chantiers') %>"<% if(proposalMode) { %> aria-current="page"<% } %>>Chantiers proposés <%- include('partials/proposal-badge',{count:proposed.size,description:'achats à rattacher'}) %></a>
+    <% } %>
+  </nav>
+<% } %>
 <% if(rows.length) { %>
 <div class="record-list peppol-purchase-list" role="list" aria-label="Documents repris">
   <% for(const row of rows) { %>
@@ -42,6 +56,9 @@
         <div class="peppol-purchase-meta">
           <time datetime="<%= row.day %>"><%= formatDate(row.day) %></time>
           <span class="peppol-purchase-reference" title="<%= row.reference %>"><%= row.reference %></span>
+          <% if(proposed.has(row.id)) { %><%- include('partials/proposal-badge',{count:1,description:'achat à rattacher'}) %><% } %>
+          <% if(row.project_id) { %><span>Liée à un chantier</span>
+          <% } else if(row.direction==='purchase' && !row.credit && row.job_refs && row.job_refs!=='[]') { %><span title="Référence client ou chantier">Réf. : <%= JSON.parse(row.job_refs)[0] %></span><% } %>
           <% if(row.credit) { %><span><%= row.direction==='sale' ? 'Vente' : 'Achat' %></span><% } %>
         </div>
       </div>
@@ -50,7 +67,7 @@
   <% } %>
 </div>
 <% } else { %>
-<p class="empty"><%= category==='ventes' ? 'Aucune facture de vente dans le relevé Octopus pour cette période.' : category==='avoirs' ? 'Aucune note de crédit sur cette période.' : 'Aucune facture d’achat sur cette période.' %></p>
+<p class="empty"><%= proposalMode ? 'Aucun chantier proposé pour les achats de ce trimestre.' : filtered ? 'Aucune référence détectée dans les achats de ce trimestre.' : category==='ventes' ? 'Aucune facture de vente dans le relevé Octopus pour cette période.' : category==='avoirs' ? 'Aucune note de crédit sur cette période.' : 'Aucune facture d’achat sur cette période.' %></p>
 <% } %>
 <% if(page>1 || shown>page*50) { %>
 <div class="actions">

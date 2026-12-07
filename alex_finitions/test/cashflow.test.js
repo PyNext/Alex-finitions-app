@@ -113,6 +113,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(page,/2 nouveaux mouvements dans Banque/);
   const homeBefore=await(await get('/')).text();
   assert.match(homeBefore,/Nouveaux mouvements · mettre à jour/);
+  assert.match(homeBefore,/aria-label="1 mise à jour du solde">1/);
+  assert.match(await(await get('/banque')).text(),/<strong>Solde<\/strong>[\s\S]{0,180}aria-label="1 mise à jour">1/);
+  assert.match(await(await get('/factures')).text(),/aria-label="1 entrées à traiter">1/);
   assert.doesNotMatch(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
   const chartBefore=homeBefore.split('id="cash-history-mobile"')[1].split('</section>')[0];
   const rowBefore=chartBefore.split('data-month="'+p.from.slice(0,7)+'"')[1].split('data-month=')[0];
@@ -125,6 +128,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(applied.headers.get('location'),/ok=1$/);
   page=await(await get('/solde?vue=trimestre&ok=1')).text();
   assert.match(page,/Solde mis à jour avec les mouvements de Banque/);
+  assert.doesNotMatch(await(await get('/')).text(),/aria-label="\d+ mise à jour du solde"/);
   assert.match(page,/\+118,00\s+€/);
   assert.match(page,/150,00\s+€/);
   assert.match(page,/32,00\s+€/);
