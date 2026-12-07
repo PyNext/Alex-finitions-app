@@ -1,3 +1,6 @@
+## 1.8.42
+- Banque : affiche le bouton Google Drive lorsque la configuration est déjà enregistrée.
+
 ## 1.8.41
 - Banque : choisir jusqu’à cinq CSV Belfius dans Google Drive, sans import avant validation.
 

@@ -385,7 +385,7 @@ function render(req, res, view, data = {}) {
     base: req.basePath || '',
     logoVersion: logoStamp(),
     vatEstimateEnabled,
-    drivePicker: ['bank-receipt','octopus-deposit'].includes(view) ? drivePickerOptions(addonOptions) : null,
+    drivePicker: ['bank-import','bank-receipt','octopus-deposit'].includes(view) ? drivePickerOptions(addonOptions) : null,
     hasProfilePhoto: ['home', 'menu', 'settings'].includes(view) && fs.existsSync(profilePhotoPath),
     bodyClass: '',
     profileMessage: '',

@@ -13,6 +13,12 @@ process.env.DATA_DIR = dataDir;
 process.env.INGRESS_MODE = '1';
 process.env.APP_PASSWORD = 'test-password';
 
+fs.writeFileSync(path.join(dataDir, 'options.json'), JSON.stringify({
+  drive_picker_client: 'banque-test.apps.googleusercontent.com',
+  drive_picker_public_key: 'test-key-not-for-production',
+  drive_picker_project: '123456789',
+}));
+
 const { app } = require('../src/server');
 const db = require('../src/db');
 
@@ -52,6 +58,17 @@ async function request(method, urlPath, form) {
     text: await response.text(),
   };
 }
+
+test('Banque : le serveur transmet la configuration du bouton Drive pour le CSV', async () => {
+  const page = await request('GET', '/banque');
+  assert.equal(page.status, 200);
+  assert.match(page.text, /data-drive-pick data-client="banque-test\.apps\.googleusercontent\.com"/);
+  assert.match(page.text, /data-max="1048576" data-format="csv"/);
+  assert.match(page.text, /name="statements"[^>]+multiple/);
+  const clients = await request('GET', '/clients');
+  assert.equal(clients.status, 200);
+  assert.doesNotMatch(clients.text, /banque-test\.apps\.googleusercontent\.com/);
+});
 
 test('fiche client : nouveau et édition répondent 200', async () => {
   const created = await request('GET', '/clients/nouveau');
