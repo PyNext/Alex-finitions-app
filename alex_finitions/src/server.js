@@ -394,7 +394,7 @@ app.use((req, res, next) => {
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
 
-registerOctopus(app, { config: octopusConfiguration(process.env, addonOptions), render });
+registerOctopus(app, { config: octopusConfiguration(process.env, addonOptions), requireDirect: ingressMode, render });
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
 

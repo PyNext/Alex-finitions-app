@@ -46,3 +46,8 @@ TVA estimée, ni les envois Peppol.
    l’identifiant logiciel, port compris si nécessaire.
 4. Ouvrir la page via la même origine HTTPS et choisir **Connecter Octopus**.
    La liste des dossiers est lue uniquement pour compter les dossiers accessibles.
+
+Le formulaire **Tester la lecture Peppol** n’exige pas l’enregistrement OAuth
+chez Octopus. Il utilise l’adresse HTTPS configurée pour accéder à Batibot,
+puis lit uniquement le nombre de fichiers Peppol modifiés récemment si un seul
+dossier est accessible. Aucun jeton ni identifiant ne reste enregistré.

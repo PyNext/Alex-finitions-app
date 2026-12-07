@@ -1,9 +1,11 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
+const { probeOctopus } = require('./octopus-direct');
 
 const PAGE = '/connexion-octopus';
 const START = PAGE + '/autoriser';
+const DIRECT = PAGE + '/tester';
 const CALLBACK = PAGE + '/retour';
 const AUTHORIZE = 'https://service.inaras.be/octopus-oauth/authorize';
 const TOKEN = 'https://service.inaras.be/octopus-oauth/token';
@@ -33,20 +35,26 @@ function getCookie(req, name) {
   return tokenPattern.test(value) ? value : '';
 }
 
-function registerOctopus(app, { config, render, fetchImpl = globalThis.fetch, now = Date.now }) {
+function registerOctopus(app, { config, render, requireDirect = false, fetchImpl = globalThis.fetch, now = Date.now }) {
   const pending = new Map();
   const results = new Map();
+  const recentDirectAttempts = [];
+  let directBusy = false;
   const cookie = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' };
   const id = () => randomBytes(32).toString('hex');
   function prune(map, at) {
     for (const [key, record] of map) if (record.expires <= at) map.delete(key);
   }
   function prepare(req, res, next) {
-    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    res.set({
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "form-action 'self' https://service.inaras.be/octopus-oauth/authorize; frame-ancestors 'self'; base-uri 'self'",
+    });
     next();
   }
   function canConnect(req) {
-    return Boolean(config && !req.basePath && req.secure &&
+    return Boolean(config && (!requireDirect || req.direct) && !req.basePath && req.secure &&
       String(req.get('host') || '').toLowerCase() === config.callback.host);
   }
   function show(req, res, result = null) {
@@ -76,6 +84,29 @@ function registerOctopus(app, { config, render, fetchImpl = globalThis.fetch, no
       res.clearCookie(RESULT_COOKIE, cookie);
     }
     return show(req, res, found && found.expires > now() ? found : null);
+  });
+  app.post(DIRECT, prepare, async (req, res) => {
+    if (!canConnect(req)) return show(req, res.status(409));
+    if (req.get('origin') !== config.callback.origin) return res.sendStatus(403);
+    if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    const user = typeof req.body?.octopus_user === 'string' ? req.body.octopus_user.trim() : '';
+    const password = typeof req.body?.octopus_password === 'string' ? req.body.octopus_password : '';
+    if (req.body) {
+      delete req.body.octopus_user;
+      delete req.body.octopus_password;
+    }
+    if (!user || !password || user.length > 160 || password.length > 512) {
+      return result(res, { status: 'direct-invalid' });
+    }
+    const at = now();
+    while (recentDirectAttempts.length && recentDirectAttempts[0] <= at - 60000) recentDirectAttempts.shift();
+    if (directBusy || recentDirectAttempts.length >= 5) return result(res, { status: 'direct-limited' });
+    recentDirectAttempts.push(at);
+    directBusy = true;
+    try {
+      return result(res, await probeOctopus({ fetchImpl, clientId: config.clientId, user, password, now }));
+    } catch { return result(res, { status: 'direct-unavailable' }); }
+    finally { directBusy = false; }
   });
   app.post(START, prepare, (req, res) => {
     if (!canConnect(req)) return show(req, res.status(409));

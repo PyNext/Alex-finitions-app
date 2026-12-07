@@ -1,7 +1,23 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Connexion Octopus</h1></div>
 <section class="card stack">
-  <% if (octopusResult?.status === 'verified') { %>
+  <% if (octopusResult?.status === 'direct-verified') { %>
+    <h2>Liste Peppol accessible</h2>
+    <p role="status">Octopus renvoie <%= octopusResult.fileCount %> fichier<%= octopusResult.fileCount === 1 ? '' : 's' %> Peppol modifié<%= octopusResult.fileCount === 1 ? '' : 's' %> depuis le <%= formatDate(octopusResult.since) %>.</p>
+    <p>Le test n’a téléchargé aucun fichier. Il ne confirme pas encore quels documents sont des achats ni s’ils sont déjà comptabilisés.</p>
+  <% } else if (octopusResult?.status?.startsWith('direct-')) {
+    const directMessages = {
+      'direct-rejected': 'Octopus a refusé la connexion API. Vérifie le compte, le mot de passe et l’accès au Service Web.',
+      'direct-unavailable': 'Le test API n’a pas abouti. Réessaie dans un instant.',
+      'direct-dossiers-denied': 'La connexion a réussi, mais la liste des dossiers n’a pas pu être lue.',
+      'direct-no-selection': octopusResult.dossierCount === 0 ? 'Ce compte ne donne accès à aucun dossier.' : 'Plusieurs dossiers sont accessibles. Pour éviter de lire le mauvais, aucun dossier n’a été ouvert.',
+      'direct-peppol-denied': 'La connexion au compte a réussi, mais l’API n’a pas renvoyé la liste Peppol.',
+      'direct-invalid': 'Renseigne ton nom d’utilisateur Octopus et ton mot de passe.',
+      'direct-limited': 'Un test est déjà en cours ou la limite a été atteinte. Attends une minute avant de réessayer.',
+    }; %>
+    <h2>Lecture Peppol non vérifiée</h2>
+    <p role="status"><%= directMessages[octopusResult.status] %></p>
+  <% } else if (octopusResult?.status === 'verified') { %>
     <h2>Vérification terminée</h2>
     <p role="status"><%= octopusResult.count %> dossier<%= octopusResult.count === 1 ? '' : 's' %> accessible<%= octopusResult.count === 1 ? '' : 's' %> via l’API Octopus.</p>
     <p>Cette vérification ponctuelle ne conserve pas l’accès et n’active pas de synchronisation.</p>
@@ -11,9 +27,18 @@
   <% } else { %>
     <h2><%= configured ? 'Vérifier l’accès API' : 'Connexion à configurer' %></h2>
   <% } %>
-  <p>Tu t’identifies sur le site d’Octopus. Batibot vérifie seulement l’accès aux dossiers, sans importer, comptabiliser ni envoyer de facture.</p>
+  <p>Ce test vérifie l’accès à l’API Octopus sans importer, comptabiliser ni envoyer de facture.</p>
   <% if (canConnect) { %>
-    <form method="post" action="<%= base %>/connexion-octopus/autoriser"><button type="submit">Connecter Octopus</button></form>
+    <h3>Tester maintenant, sans attendre Octopus</h3>
+    <p>Utilise le compte Octopus, pas le mot de passe de Batibot. Tes identifiants sont utilisés pour ce test uniquement : Batibot ne les enregistre pas.</p>
+    <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester">
+      <label>Nom d’utilisateur Octopus <input name="octopus_user" type="text" autocomplete="username" required maxlength="160" autocapitalize="off" spellcheck="false"></label>
+      <label>Mot de passe Octopus <input name="octopus_password" type="password" autocomplete="current-password" required maxlength="512"></label>
+      <div class="actions"><button type="submit">Tester la lecture Peppol</button></div>
+    </form>
+    <h3>Autorisation sur le site d’Octopus</h3>
+    <p>Cette autre méthode nécessite qu’Octopus enregistre l’adresse de retour ci-dessous.</p>
+    <form method="post" action="<%= base %>/connexion-octopus/autoriser"><button class="secondary" type="submit">Connecter Octopus</button></form>
   <% } else if (configured) { %>
     <p>Pour revenir d’Octopus après la connexion, ouvre Batibot depuis son accès direct sécurisé.</p>
     <div class="actions"><a class="btn" href="<%= directPage %>" rel="noreferrer">Ouvrir l’accès direct</a></div>

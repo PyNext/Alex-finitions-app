@@ -1,3 +1,7 @@
+## 1.8.31
+
+- Test direct de la liste des fichiers Peppol avec le compte Octopus, sans conservation des identifiants et sans téléchargement ni envoi.
+
 ## 1.8.30
 
 - Menu « Connexion Octopus » et vérification ponctuelle de l’accès API par OAuth, sans import, écriture ni envoi.
