@@ -11,7 +11,16 @@
   <% } else if(row.client_payment) { %><p>Déjà rapproché d’une facture client.</p>
   <% } else { %>
     <h3><%= row.cents>0?'Notes de crédit fournisseurs possibles':'Factures fournisseurs possibles' %></h3>
-    <% if(!row.choices.length){ %><p><%= ready?'Aucun document correspondant parmi ceux lus dans Octopus. Vérifie si le justificatif manque.':'Pas encore de synchronisation Octopus. Impossible de dire si le justificatif manque.' %></p><% } %>
+    <% if(!row.choices.length&&!row.amountGaps.length){ %><p><%= ready?'Aucun document correspondant parmi ceux lus dans Octopus. Vérifie si le justificatif manque.':'Pas encore de synchronisation Octopus. Impossible de dire si le justificatif manque.' %></p><% } %>
+    <% if(row.amountGaps.length){ %>
+    <div class="stack">
+      <strong>Montant différent à vérifier</strong>
+      <% for(const match of row.amountGaps) { %>
+        <p><a href="<%= base %>/achats-peppol/documents/<%= match.id %>">Facture <%= match.reference %></a> du <%= formatDate(match.day) %> : <strong><%= formatMoney(match.gross) %></strong> · virement <%= formatMoney(Math.abs(row.cents)) %> · <strong><%= formatMoney(Math.abs(match.gap)) %> <%= match.gap>0?'de moins':'de plus' %></strong>.</p>
+      <% } %>
+      <p class="hint">Même fournisseur, dates proches. Ça peut être un paiement partiel ou un autre virement. Rien n’est rapproché automatiquement.</p>
+    </div>
+    <% } %>
     <% for(const doc of row.choices){ %>
       <form class="stack" method="post" action="<%= home %>/<%= row.id %><%= quarter %>">
         <input type="hidden" name="document" value="<%= doc.id %>">
@@ -20,8 +29,8 @@
         <div><button type="submit" name="action" value="lier">Confirmer le rapprochement</button></div>
       </form>
     <% } %>
-    <% if(row.cents<0){ %><div><a href="<%= base %>/achats-hors-peppol/deposer">Déposer un justificatif manquant dans Octopus</a></div>
-    <% } else { %><div><a href="<%= base %>/banque/encaissements/<%= row.id %>">Revenir au mouvement et à son PDF</a></div><% } %>
+    <% if(row.cents<0&&!row.amountGaps.length){ %><div><a href="<%= base %>/achats-hors-peppol/deposer">Déposer un justificatif manquant dans Octopus</a></div>
+    <% } else if(row.cents>0) { %><div><a href="<%= base %>/banque/encaissements/<%= row.id %>">Revenir au mouvement et à son PDF</a></div><% } %>
     <form method="post" action="<%= home %>/<%= row.id %><%= quarter %>"><button class="secondary" type="submit" name="action" value="sans_document">Aucun justificatif attendu</button></form>
   <% } %>
   <% if(link||row.ignored){ %><form method="post" action="<%= home %>/<%= row.id %><%= quarter %>"><button class="secondary" name="action" value="annuler">Remettre à traiter</button></form><% } %>
@@ -44,7 +53,7 @@
   <% for(const entry of rows){ %>
     <li><div><strong><%= entry.payee || entry.label || 'Mouvement bancaire' %></strong>
       <small><%= formatDate(entry.day) %> · <%= formatMoney(entry.cents) %></small>
-      <small><%= entry.invoice_id?'Document lié':entry.ignored?'Sans justificatif attendu':entry.choices.length?entry.choices.length+' correspondance(s) possible(s)':ready?'Document correspondant non trouvé':'À vérifier après synchronisation' %></small></div>
+      <small><%= entry.invoice_id?'Document lié':entry.ignored?'Sans justificatif attendu':entry.amountGaps.length?'Montant différent à vérifier':entry.choices.length?entry.choices.length+' correspondance(s) possible(s)':ready?'Document correspondant non trouvé':'À vérifier après synchronisation' %></small></div>
       <a class="btn secondary" href="<%= home %>/<%= entry.id %><%= quarter %>">Ouvrir</a></li>
   <% } %>
   </ul>

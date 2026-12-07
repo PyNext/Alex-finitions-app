@@ -1,3 +1,6 @@
+## 1.8.44
+- Banque : avertit si une facture proche du même fournisseur présente un montant différent, sans rapprochement automatique.
+
 ## 1.8.43
 - Option : choisir des CSV ou PDF dans le dossier Drive dédié depuis l’app iPhone, sans fenêtre de connexion Google.
 

@@ -22,6 +22,18 @@ function documentCandidates(row,documents) {
     }).sort((a,b)=>b.score-a.score||b.day.localeCompare(a.day)||b.id-a.id).slice(0,8);
 }
 
+// Informational only: a plausible supplier invoice is not a recorded payment.
+function amountWarnings(row,documents) {
+  const payer=companyName(row.payee), paid=-row.cents;
+  if(paid<=0||payer.length<4) return [];
+  const earliest=addDays(row.day,-15), latest=addDays(row.day,3);
+  return documents.filter(doc=>doc.direction==='purchase'&&!doc.credit&&companyName(doc.supplier)===payer&&
+    doc.day>=earliest&&doc.day<=latest&&doc.gross>0&&doc.gross!==paid)
+    .map(doc=>({...doc,gap:doc.gross-paid,days:Math.abs(Date.parse(row.day)-Date.parse(doc.day))/86400000}))
+    .filter(doc=>Math.abs(doc.gap)<=Math.min(50000,Math.round(doc.gross/4)))
+    .sort((a,b)=>a.days-b.days||Math.abs(a.gap)-Math.abs(b.gap)||b.id-a.id).slice(0,3);
+}
+
 function installBankOctopus(app,{file,credits,store,config,render,redirect,now=todayISO}) {
   function dbUse(fn){
     const db=new DatabaseSync(file);
@@ -55,19 +67,31 @@ function installBankOctopus(app,{file,credits,store,config,render,redirect,now=t
       WHERE buyer=? AND direction='purchase' AND day BETWEEN ? AND ?
       AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews r WHERE r.buyer=d.buyer AND r.invoice_id=d.id)`)
       .all(buyer,addDays(period.from,-90),addDays(period.to,7)));
-    const byAmount=new Map();
+    const byAmount=new Map(), byVendor=new Map();
     for(const doc of rows) {
       const key=-doc.gross;
       if(!byAmount.has(key))byAmount.set(key,[]);
       byAmount.get(key).push(doc);
+      if(!doc.credit){
+        const supplier=companyName(doc.supplier);
+        if(!byVendor.has(supplier))byVendor.set(supplier,[]);
+        byVendor.get(supplier).push(doc);
+      }
     }
-    return row=>documentCandidates(row,byAmount.get(row.cents)||[]);
+    const exact=row=>documentCandidates(row,byAmount.get(row.cents)||[]);
+    return {exact,warnings:row=>amountWarnings(row,byVendor.get(companyName(row.payee))||[])};
+
   }
   function show(req,res,error='',status=200) {
     const {buyer,period,ready}=scope(req);
     const id=idOf(req.params.id), find=candidates(buyer,period);
-    let all=entries(buyer,period,id).map(row=>({...row,choices:row.ignored||row.invoice_id||row.client_payment||
-      (row.cents>0&&row.category&&row.category!=='remboursement')?[]:find(row)}));
+    let all=entries(buyer,period,id).map(row=>{
+      const eligible=!row.ignored&&!row.invoice_id&&!row.client_payment&&
+        !(row.cents>0&&row.category&&row.category!=='remboursement');
+      const choices=eligible?find.exact(row):[];
+      const amountGaps=eligible&&!choices.some(doc=>doc.score>0)?find.warnings(row):[];
+      return {...row,choices,amountGaps};
+    });
     if(id&&!all.length) return res.sendStatus(404);
     const row=id?all[0]:null, done=req.query.etat==='traite';
     const page=Math.min(10000,idOf(req.query.page)||1);
@@ -96,7 +120,7 @@ function installBankOctopus(app,{file,credits,store,config,render,redirect,now=t
     }
     const invoiceId=idOf(req.body?.document);
     const ignore=req.body?.action==='sans_document';
-    if(row.invoice_id||row.ignored||(!ignore&&(req.body?.action!=='lier'||!candidates(buyer,period)(row).some(d=>d.id===invoiceId))))
+    if(row.invoice_id||row.ignored||(!ignore&&(req.body?.action!=='lier'||!candidates(buyer,period).exact(row).some(d=>d.id===invoiceId))))
       return show(req,res,'Ce rapprochement n’est plus disponible. Recharge le mouvement.',409);
     const changed=dbUse(db=>{
       db.exec('BEGIN IMMEDIATE');
@@ -120,4 +144,4 @@ function installBankOctopus(app,{file,credits,store,config,render,redirect,now=t
   return {link:(id)=>dbUse(db=>db.prepare('SELECT invoice_id FROM bank_octopus_reviews WHERE bank_id=? AND buyer=?').get(id,config().company||'')?.invoice_id)};
 }
 
-module.exports={documentCandidates,installBankOctopus};
+module.exports={documentCandidates,amountWarnings,installBankOctopus};
