@@ -16,7 +16,11 @@ async function harness({size='40',mime='application/pdf',authError=false,cancel=
   const form={querySelector:()=>fileInput,submit:()=>assert.fail('automatic submission'),requestSubmit:()=>assert.fail('automatic submission')};
   const status={textContent:''};
   const button={dataset:{max:String(max),client:'client.apps.googleusercontent.com',key:'test-key',app:'12345'},
-    parentElement:{querySelector:()=>status},form,disabled:false,
+    // The immediate parent holds only the button; status is beside it in the widget.
+    parentElement:{querySelector:()=>null},closest:selector=>{
+      assert.equal(selector,'[data-drive-field]');
+      return {querySelector:s=>s==='[data-drive-status]'?status:null};
+    },form,disabled:false,
     addEventListener:(name,fn)=>{if(name==='click')events.click=fn;}};
   let callback;
   class PickerBuilder {
@@ -87,7 +91,7 @@ test('sélecteur Drive : refus, annulation et dépassement ne joignent rien',asy
   const unconfigured=ejs.render(fs.readFileSync(file,'utf8'),{drivePicker:null,base:''});
   assert.doesNotMatch(unconfigured,/data-drive-pick/);
   const configured=ejs.render(fs.readFileSync(file,'utf8'),{drivePicker:{client:'example',key:'public',app:'12345'},base:'/app',maxBytes:max});
-  assert.match(configured,/type="button"[^>]+data-drive-pick/);
+  assert.match(configured,/data-drive-field>[\s\S]*type="button"[^>]+data-drive-pick[\s\S]*data-drive-status/);
   assert.match(configured,/\/app\/drive-file\.js/);
   assert.doesNotMatch(configured,/type="submit"/);
 });

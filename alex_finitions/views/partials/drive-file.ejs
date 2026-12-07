@@ -1,8 +1,8 @@
 <% if (typeof drivePicker !== 'undefined' && drivePicker) { %>
-<div class="stack">
+<div class="stack" data-drive-field>
   <div><button type="button" class="btn secondary" data-drive-pick data-client="<%= drivePicker.client %>"
     data-key="<%= drivePicker.key %>" data-app="<%= drivePicker.app %>" data-max="<%= maxBytes %>">Choisir dans Google Drive</button></div>
   <p class="hint" role="status" data-drive-status></p>
 </div>
-<script src="<%= base %>/drive-file.js?v=1.8.38" defer></script>
+<script src="<%= base %>/drive-file.js?v=1.8.39" defer></script>
 <% } %>

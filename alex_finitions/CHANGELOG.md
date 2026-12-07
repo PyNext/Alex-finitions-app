@@ -1,3 +1,6 @@
+## 1.8.39
+- Corrige le clic sur « Choisir dans Google Drive » dans les justificatifs et les factures hors Peppol.
+
 ## 1.8.38
 - Choix facultatif d’un PDF Google Drive pour les justificatifs bancaires et les achats hors Peppol, sans envoi automatique.
 

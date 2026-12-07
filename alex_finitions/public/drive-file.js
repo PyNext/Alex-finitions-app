@@ -55,7 +55,7 @@
     return new File([blob],(cleaned||'Facture')+'.pdf',{type:'application/pdf'});
   }
   for(const button of document.querySelectorAll('[data-drive-pick]')) {
-    const status=button.parentElement.querySelector('[data-drive-status]');
+    const status=button.closest('[data-drive-field]')?.querySelector('[data-drive-status]');
     const input=button.form?.querySelector('input[type="file"]');
     if(!input||!status) continue;
     const max=Number(button.dataset.max);
