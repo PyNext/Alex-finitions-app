@@ -6,6 +6,8 @@ const https = require('https');
 const path = require('path');
 const express = require('express');
 const { configuration: octopusConfiguration, registerOctopus } = require('./octopus');
+const { mailbox, createPeppolMail } = require('./ha-peppol-mail');
+const { purchaseStore, purchaseConfig, createPurchaseSync, installPurchasePages } = require('./octopus-purchases');
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
@@ -394,7 +396,15 @@ app.use((req, res, next) => {
   return res.status(401).type('text/plain').send('Connexion requise.');
 });
 
-registerOctopus(app, { config: octopusConfiguration(process.env, addonOptions), requireDirect: ingressMode, render });
+const octopusConfig = octopusConfiguration(process.env, addonOptions);
+registerOctopus(app, { config: octopusConfig, requireDirect: ingressMode, render });
+const peppolPurchases = purchaseStore(path.join(dataDir,'app.db'));
+const peppolConfig = () => purchaseConfig(addonOptions,db.getSettings().vat_number,octopusConfig?.clientId);
+const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
+const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});
+const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connectSupervisor(process.env.SUPERVISOR_TOKEN),
+  onSignal:peppolSync.signal});
+installPurchasePages(app,{render,redirect,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening});
 
 registerChantierPages(app, { render, redirect, projectPurchases: (id) => vatRegister.projectPurchases(id) });
 
@@ -573,6 +583,8 @@ app.get('/', (req, res) => {
       fixedMonthly,
       fixedCount: fixedCosts.length,
       vat,
+      peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
+        peppolPurchases.overview(peppolConfig().company,period) : null,
       cashflow: cashflow.home(req,today),
       cashflowHistory: cashflow.history(today),
       vatReminder: vatEstimateEnabled ? vatRegister.reminder(today) : null,
@@ -2052,9 +2064,13 @@ if (require.main === module) {
   });
   const directServer = startDirectAccess();
   zoneSync?.start();
+  peppolSync.start();
+  if (peppolConfig().credentials) peppolMail.start();
 
   function shutdown() {
     zoneSync?.stop();
+    peppolMail.stop();
+    peppolSync.stop();
     let pending = 1 + (directServer ? 1 : 0);
     const done = () => {
       pending -= 1;

@@ -54,3 +54,48 @@ accessible. Tu peux choisir un seul fichier pour voir un aperçu de facture UBL
 (dans la limite de 2 Mio). Le jeton du dossier et la liste restent seulement en
 mémoire le temps du choix : cinq minutes au maximum, ou jusqu’à l’ouverture du
 fichier. Ni mot de passe, ni facture, ni aperçu ne sont enregistrés.
+
+### Octopus : suivi des achats Peppol
+
+Dans **Settings → Apps → Batibot → Configuration**, activer `octopus_sync`
+et saisir `octopus_sync_user` et `octopus_sync_password` dans les options
+réservées aux administrateurs Home Assistant. Garder la configuration Octopus
+existante et vérifier le numéro de TVA de l’entreprise dans Batibot. Utiliser
+si possible un compte dédié aux droits minimaux. Ces options restent sur
+l’instance Home Assistant, hors navigateur, et peuvent être incluses dans ses
+sauvegardes : protéger les accès administrateurs et les sauvegardes. Ne jamais
+saisir ces valeurs dans le code ou les envoyer par chat.
+
+Après redémarrage, Batibot interroge le dossier unique accessible en lecture
+seule, puis recommence environ toutes les 15 minutes. Le premier relevé
+demande les fichiers modifiés depuis le début du trimestre en cours. Seuls
+les UBL qui identifient l’entreprise comme destinataire et dont les totaux EUR
+sont cohérents entrent dans le relevé. Les autres fichiers sont signalés sans
+gonfler les totaux. Les documents déjà traités et les factures identiques ne
+sont pas recomptés. Les métadonnées et le statut de contrôle sont enregistrés
+localement, pas le fichier original. Une note de crédit conforme réduit le
+total d’achats selon sa propre date d’émission.
+
+Ce relevé ne remplace ni les mouvements bancaires ni la déclaration de TVA
+et n’écrit rien dans Octopus. Désactiver `octopus_sync` et redémarrer pour
+arrêter les lectures sans supprimer les documents déjà repris.
+
+#### Mise à jour à l’arrivée d’un e-mail
+
+Ajouter l’intégration IMAP de Home Assistant (Settings → Devices & services).
+Pour Gmail, utiliser le mot de passe d’application Google de la boîte
+professionnelle, pas le mot de passe du compte. Configurer le serveur
+`imap.gmail.com` (993, TLS activé), dossier INBOX, et limiter la recherche à
+`FROM "noreply@octopus.be" SUBJECT "nouveau document peppol"`. Laisser
+le mode IMAP-Push activé ; ne pas inclure le corps ni les en-têtes.
+Puis renseigner cette adresse dans l’option `octopus_mailbox` de Batibot et
+redémarrer. Batibot ne se connecte jamais à la boîte e-mail : il écoute le
+signal publié par Home Assistant, ignore les messages initiaux et ne conserve
+ni contenu, ni URL ni pièce jointe. Les identifiants Octopus restent séparés.
+
+À la première notification réelle, vérifier dans Achats Peppol la date du
+dernier signal, l’heure de synchronisation et la présence de la facture une
+seule fois. Le signal est regroupé pendant 20 secondes, puis Batibot
+interroge uniquement son API Octopus habituelle. Si le mail est retardé
+ou absent, une lecture de secours est prévue toutes les heures. Si la boîte
+n’est pas renseignée, la lecture périodique reste à 15 minutes.

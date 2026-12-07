@@ -72,10 +72,14 @@
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
     <% } %>
-    <% } else { %>
-    <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/tva-estimee">
+    <% } %>
+    <% if (finance.peppol || !vatEstimateEnabled) { %>
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %><%= finance.peppol ? '/achats-peppol' : '/tva-estimee' %>">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
-      <span><strong>Peppol</strong><small>En attente de la connexion Peppol</small></span>
+      <% if(finance.peppol) { %>
+      <span><strong>Achats Peppol</strong><small><%= finance.peppol.totals.pending %> à vérifier<% if(finance.peppol.issues) { %> · <%= finance.peppol.issues %> à contrôler<% } %></small></span>
+      <span class="mobile-home-fixed-total"><%= formatMoney(finance.peppol.totals.gross) %><small>ce trimestre</small></span>
+      <% } else { %><span><strong>Peppol</strong><small>En attente de la connexion Peppol</small></span><% } %>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
     <% } %>
@@ -88,7 +92,7 @@
 <div class="desktop-only desktop-home-title desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
-<div class="desktop-only vat-home-desktop"><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
+<div class="desktop-only vat-home-desktop"><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/achats-peppol">Achats Peppol · <%= finance.peppol.totals.pending %> à vérifier</a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
 <a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.pending ? 'À mettre à jour' : finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>

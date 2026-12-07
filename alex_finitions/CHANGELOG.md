@@ -1,3 +1,9 @@
+## 1.8.34
+
+- Achats Peppol : synchronisation Octopus en lecture seule toutes les 15 minutes après activation, totaux par date de facture, notes de crédit et contrôle des documents.
+- Notification e-mail Octopus via IMAP Home Assistant : actualisation rapide avec un contrôle horaire de secours.
+- Les mouvements de trésorerie et l’estimation de TVA récupérable ne sont pas modifiés.
+
 ## 1.8.33
 
 - Aperçu d’une facture UBL Peppol choisie après le test direct. Pas d’import, de comptabilisation ou d’envoi.

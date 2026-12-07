@@ -13,7 +13,7 @@ async function request(fetchImpl, url, options = {}) {
   });
 }
 
-async function probeOctopus({ fetchImpl, clientId, user, password, now, offerPreview = () => {} }) {
+async function listOctopus({ fetchImpl, clientId, user, password, since, expectedDossier }) {
   const auth = await request(fetchImpl, REST + '/authentication', {
     method: 'POST',
     headers: { softwareHouseUuid: clientId, 'Content-Type': 'application/json' },
@@ -32,6 +32,7 @@ async function probeOctopus({ fetchImpl, clientId, user, password, now, offerPre
 
   const dossier = dossiers[0]?.dossierKey?.id;
   if (!Number.isSafeInteger(dossier) || dossier <= 0) return { status: 'direct-unavailable' };
+  if (expectedDossier && expectedDossier !== dossier) return { status: 'direct-dossier-mismatch' };
   const dossierQuery = new URLSearchParams({ dossierId: String(dossier) });
   // This POST only gets a temporary access token; it does not change the accounting dossier.
   const connection = await request(fetchImpl, SYNC + '/authentication/connect?' + dossierQuery, {
@@ -41,7 +42,6 @@ async function probeOctopus({ fetchImpl, clientId, user, password, now, offerPre
   const authResult = await connection.json();
   const dossierToken = authResult.Dossiertoken ?? authResult.dossierToken;
   if (typeof dossierToken !== 'string' || !dossierToken) return { status: 'direct-peppol-denied' };
-  const since = new Date(now() - 30 * DAY).toISOString().slice(0, 10);
   const recent = new URLSearchParams({ modifiedTimeStamp: since + ' 00:00:00' });
   const peppol = await request(fetchImpl, SYNC + '/dossiers/' + dossier + '/peppolfiles?' + recent, {
     headers: { dossierToken },
@@ -54,14 +54,21 @@ async function probeOctopus({ fetchImpl, clientId, user, password, now, offerPre
     if (typeof fileName !== 'string' || fileName.length > 255 || !/^[^\/\\\u0000-\u001f\u007f]+$/u.test(fileName) || !safeDate(fileDate)) continue;
     eligible.set(fileDate + ':' + fileName, { fileName, fileDate });
   }
-  if (eligible.size) {
-    const candidates = Array.from(eligible.values()).sort((a, b) => b.fileDate.localeCompare(a.fileDate)).slice(0, 50);
-    offerPreview({ dossier, dossierToken, candidates });
-  }
-  return { status: 'direct-verified', fileCount: files.length, since };
+  return { status: 'direct-verified', fileCount: files.length, since, dossier, dossierToken, candidates: [...eligible.values()] };
 }
 
-async function previewOctopus({ fetchImpl, dossier, dossierToken, file }) {
+async function probeOctopus({ now, offerPreview = () => {}, ...params }) {
+  const since = new Date(now() - 30 * DAY).toISOString().slice(0, 10);
+  const listed = await listOctopus({ ...params, since });
+  if (listed.status !== 'direct-verified') return listed;
+  const { dossier, dossierToken, candidates, fileCount } = listed;
+  if (candidates.length) {
+    offerPreview({ dossier, dossierToken, candidates: candidates.sort((a, b) => b.fileDate.localeCompare(a.fileDate)).slice(0, 50) });
+  }
+  return { status: 'direct-verified', fileCount, since };
+}
+
+async function previewOctopus({ fetchImpl, dossier, dossierToken, file, purchaseMode = false }) {
   // Octopus documents this POST as retrieval only. It returns one file as binary.
   const response = await request(fetchImpl, SYNC + '/dossiers/' + dossier + '/peppolfiles', {
     method: 'POST',
@@ -70,6 +77,7 @@ async function previewOctopus({ fetchImpl, dossier, dossierToken, file }) {
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
+    if (purchaseMode && [401,403,429].includes(response.status)) return { status: 'preview-paused' };
     return { status: 'preview-unavailable' };
   }
   if (Number(response.headers.get('content-length')) > MAX_BYTES) {
@@ -91,7 +99,7 @@ async function previewOctopus({ fetchImpl, dossier, dossierToken, file }) {
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
-  const invoice = readInvoice(Buffer.concat(chunks, size));
+  const invoice = readInvoice(Buffer.concat(chunks, size), { purchaseMode });
   return invoice ? { status: 'preview-ready', invoice } : { status: 'preview-format' };
 }
-module.exports = { probeOctopus, previewOctopus };
+module.exports = { listOctopus, probeOctopus, previewOctopus };
