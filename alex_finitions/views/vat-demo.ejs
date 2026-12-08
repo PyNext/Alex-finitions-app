@@ -16,6 +16,6 @@
     <p><strong>Solde simulé : <%= formatMoney(demoNet) %></strong> (positif : à payer ; négatif : à récupérer).</p>
     <p class="hint">Les ventes réelles ne sont pas incluses. Les achats non vérifiés et les autoliquidations à confirmer restent hors de ce calcul.</p>
   </details>
-  <div><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= period.from %>&amp;banque=1#controle">Revenir au contrôle TVA</a></div>
+  <div><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= period.from %>#controle">Revenir au contrôle TVA</a></div>
 </section>
 <%- include('partials/foot') %>

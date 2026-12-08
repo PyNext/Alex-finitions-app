@@ -2,7 +2,7 @@
 <div class="page-head">
   <h1>Frais fixes</h1>
   <div class="fixed-cost-actions">
-    <a class="btn secondary" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour via la banque <%- include('partials/proposal-badge',{count:typeof bankCount==='undefined'?0:bankCount,description:'propositions Banque'}) %></a>
+    <a class="btn secondary" href="<%= base %>/frais-fixes/import">Propositions de la banque <%- include('partials/proposal-badge',{count:typeof bankCount==='undefined'?0:bankCount,description:'propositions Banque'}) %></a>
     <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
   </div>
 </div>
@@ -29,20 +29,6 @@
     </div>
   <% } %>
 </section>
-<% } %>
-<% if(peppolReview.monthly) { const audit=peppolReview.monthly; %>
-<details class="card fixed-peppol-monthly">
-  <summary>Bilan mensuel des frais fixes · <%= audit.label %></summary>
-  <p><%= audit.count %> facture(s) Peppol dans le mois, <%= audit.detected %> frais fixe(s) existant(s) repéré(s). Les frais hors Peppol restent à vérifier avec la banque.</p>
-  <% if(audit.possible.length) { %>
-    <h3>Fournisseurs récurrents à examiner</h3>
-    <ul><% for(const p of audit.possible) { %><li><%= p.supplier %> · <%= formatMoney(p.gross) %> TVAC repérés sur <%= p.months %> mois</li><% } %></ul>
-  <% } %>
-  <form method="post" action="<%= base %>/frais-fixes/peppol">
-    <input type="hidden" name="month" value="<%= audit.month %>">
-    <button class="btn secondary" name="action" value="bilan">Marquer le bilan comme vérifié</button>
-  </form>
-</details>
 <% } %>
 <% if (costs.length) { %>
 <div class="record-list fixed-cost-list">

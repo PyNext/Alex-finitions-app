@@ -45,7 +45,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     const decisions=store.decisions(period.from);
     return bankRows(period.from,period.today).filter(row=>row.cents<0&&!decisions.has(row.reviewKey)).length;
   };
-  const flowHref=(period)=>link(period)+'&banque=1#controle';
+  const flowHref=(period)=>link(period)+'#controle';
   const oneBankRow=(period,hash)=>{
     if(typeof hash!=='string'||!/^([a-f0-9]{64})$/.test(hash)) return null;
     return bankReview(period).find(row=>row.hash===hash)||null;
@@ -60,11 +60,11 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       title:'TVA estimée',vat,purchases,sales,closed:period.from<current.from,completed:store.completed(period.from),
       previous:previousQuarter(period),current:current.from, amount:options.amount??decimal(vat.legacy),
       chantier:store.chantier(period),
-      bankRows:options.bankRows?groupReview(options.bankRows,costs,store.decisions(period.from)):(options.showBank ? bankReview(period) : null),
+      bankRows:options.bankRows?groupReview(options.bankRows,costs,store.decisions(period.from)):bankReview(period),
       saved:options.saved??false,errors:options.errors??[],
     });
   }
-  app.get('/tva-estimee',(req,res)=>display(req,res,periodFor(req.query.periode),{saved:req.query.ok==='1',showBank:req.query.banque==='1'}));
+  app.get('/tva-estimee',(req,res)=>display(req,res,periodFor(req.query.periode),{saved:req.query.ok==='1'}));
   app.post('/tva-estimee',(req,res)=>{
     const period=periodFor();
     if(req.body?.period!==period.from) return display(req,res,period,{status:409,errors:['La période a changé. Vérifie le trimestre.']});
@@ -92,7 +92,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
     if(req.body.period!==period.from||period.from===periodFor().from) return res.status(400).send('Ce trimestre n’est pas terminé.');
     if(req.body.reopen==='1') store.reopen(period.from);
     else if(req.body.checked==='1') {
-      if(bankPending(period)) return display(req,res,period,{status:409,showBank:true,errors:['Il reste des débits à traiter avant de clôturer le contrôle.']});
+      if(bankPending(period)) return display(req,res,period,{status:409,errors:['Il reste des débits à traiter avant de clôturer le contrôle.']});
       store.finish(period.from);
     }
     else return res.status(400).send('Confirme avoir terminé le contrôle.');

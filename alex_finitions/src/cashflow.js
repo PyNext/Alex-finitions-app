@@ -229,7 +229,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
     const next=period.from<current.from?addDays(period.to,1):null;
     const links=Object.entries(views).map(([view,label])=>({view,label,url:href(view,cashflowPeriod(today,view,pivot).from)}));
     return render(req,res.status(options.status||200),'cashflow',{
-      title:period.title,data:store.summary(period,true,true),links,
+      title:period.title,data:store.summary(period,true),links,
       previous:prev<period.from?href(period.view,prev):null,
       next:next?href(period.view,next):null,
       currentHref:period.from<current.from?href(period.view):null,
@@ -265,7 +265,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
   app.get('/solde',(req,res)=>{
     const view=validView(req.query.vue)?req.query.vue:cookieView(req);
     if(validView(req.query.vue))res.cookie('batibot_cash_view',view,{maxAge:365*86400000,path:req.basePath||'/',sameSite:'lax',httpOnly:true,secure:req.secure});
-    return show(req,res,cashflowPeriod(todayISO(),view,req.query.periode),{message:req.query.ok==='1'?'Solde mis à jour avec les mouvements de Banque':''});
+    return show(req,res,cashflowPeriod(todayISO(),view,req.query.periode));
   });
   app.post('/solde/import',(req,res)=>{
     csvUpload(req,res,err=>{
@@ -281,8 +281,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
   app.post('/solde/actualiser',(req,res)=>{
     const period=cashflowPeriod(todayISO(),req.body?.view,req.body?.period);
     if(req.body?.period!==period.from||!validView(req.body.view))return show(req,res,period,{status:400,errors:['Choisis une période valide avant de mettre à jour le solde.']});
-    store.applyBalance();
-    return redirect(req,res,href(period.view,period.from)+'&ok=1');
+    return redirect(req,res,href(period.view,period.from));
   });
   app.post('/solde/effacer',(req,res)=>{
     const period=cashflowPeriod(todayISO(),req.body?.view,req.body?.period);
@@ -294,7 +293,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
     }
     return redirect(req,res,href(period.view,period.from));
   });
-  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req)),false,true),
+  return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req))),
     history:today=>{
       const history=store.summary(cashflowHistoryPeriod(today));
       const month=history.mixed ? store.summary(cashflowPeriod(today)) : history;

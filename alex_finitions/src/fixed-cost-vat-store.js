@@ -41,6 +41,8 @@ function createFixedCostVatStore(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS fixed_cost_ignored_proposals(
     cost_id INTEGER NOT NULL REFERENCES fixed_costs(id) ON DELETE CASCADE,
     proposal TEXT NOT NULL, PRIMARY KEY(cost_id,proposal))`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS fixed_cost_ignored_bank_candidates (
+    proposal TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL)`);
   const columns = 'id, title, amount_cents, frequency, vat_basis, vat_rate_bps, vat_month, vat_invoice_date, bank_day, bank_latest_date, bank_amount_date, variable_amount, peppol_amount_date';
   const list = sql.prepare(`SELECT ${columns} FROM fixed_costs ORDER BY id`);
   const get = sql.prepare(`SELECT ${columns} FROM fixed_costs WHERE id = ?`);
@@ -70,6 +72,9 @@ function createFixedCostVatStore(sql) {
     markPeppolMonth: (company,month) => sql.prepare('INSERT OR IGNORE INTO fixed_cost_peppol_monthly VALUES (?,?)').run(company,month),
     ignoredProposals: () => new Set(sql.prepare('SELECT proposal FROM fixed_cost_ignored_proposals').all().map(row=>row.proposal)),
     ignoreProposal: (id,key) => sql.prepare('INSERT OR IGNORE INTO fixed_cost_ignored_proposals VALUES (?,?)').run(id,key),
+    ignoredBankCandidates: () => new Map(sql.prepare('SELECT proposal,title FROM fixed_cost_ignored_bank_candidates ORDER BY title COLLATE NOCASE').all().map(row=>[row.proposal,row.title])),
+    ignoreBankCandidate: (key,title) => sql.prepare('INSERT OR IGNORE INTO fixed_cost_ignored_bank_candidates VALUES (?,?)').run(key,title),
+    restoreBankCandidate: key => sql.prepare('DELETE FROM fixed_cost_ignored_bank_candidates WHERE proposal=?').run(key),
   };
 }
 
@@ -85,7 +90,7 @@ function fixedCostVatStoreForFile(location) {
   }
   // Apply the additive migration on startup after the main database creates the tables.
   withStore(() => {});
-  return Object.fromEntries(['listFixedCosts', 'getFixedCost', 'saveFixedCost', 'deleteFixedCost','checkedPeppolMonth','markPeppolMonth','ignoredProposals','ignoreProposal'].map((method) =>
+  return Object.fromEntries(['listFixedCosts', 'getFixedCost', 'saveFixedCost', 'deleteFixedCost','checkedPeppolMonth','markPeppolMonth','ignoredProposals','ignoreProposal','ignoredBankCandidates','ignoreBankCandidate','restoreBankCandidate'].map((method) =>
     [method, (...args) => withStore((store) => store[method](...args))]));
 }
 

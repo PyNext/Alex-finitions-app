@@ -125,20 +125,25 @@ function proposalKey(before,proposal) {
   return createHash('sha256').update(JSON.stringify([before,proposal.amount,proposal.frequency,proposal.schedule?.day??null,phase])).digest('hex');
 }
 function isPendingProposal(item) { return Boolean(item.schedule||item.frequency||item.amount!==null); }
-function pendingFixedReview(result,ignored) {
+const candidateKey = item => createHash('sha256').update(JSON.stringify(['bank-new',item.series])).digest('hex');
+function pendingFixedReview(result,ignored,ignoredCandidates=new Map()) {
   if(!result)return {result:null,count:0};
   const updates=result.updates.filter(item=>!isPendingProposal(item)||!ignored.has(proposalKey(snapshot(item.cost),item)));
-  return {result:{...result,updates},count:updates.filter(isPendingProposal).length+result.suggestions.filter(p=>!p.already).length};
+  const suggestions=result.suggestions.filter(item=>item.already||!ignoredCandidates.has(candidateKey(item)));
+  return {result:{...result,updates,suggestions},count:updates.filter(isPendingProposal).length+suggestions.filter(p=>!p.already).length};
 }
 function ignoreKey(proposal,cost) {
   if(!proposal||!cost||JSON.stringify(proposal.before)!==JSON.stringify(snapshot(cost))||!isPendingProposal(proposal))return null;
   return proposalKey(proposal.before,proposal);
 }
 function sealUpdate(item) {
-  const body=Buffer.from(JSON.stringify({expires:Date.now()+7200000,before:snapshot(item.cost),amount:item.amount,observedAt:item.latest,frequency:item.frequency,schedule:item.schedule})).toString('base64url');
+  return seal({before:snapshot(item.cost),amount:item.amount,observedAt:item.latest,frequency:item.frequency,schedule:item.schedule});
+}
+function seal(payload) {
+  const body=Buffer.from(JSON.stringify({...payload,expires:Date.now()+7200000})).toString('base64url');
   return body+'.'+sign(body).toString('base64url');
 }
-function openUpdate(token) {
+function open(token) {
   if(typeof token!=='string'||token.length>3000||!/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]{43}$/.test(token))return null;
   const [body,signature]=token.split('.');
   const given=Buffer.from(signature,'base64url');
@@ -147,6 +152,16 @@ function openUpdate(token) {
     const payload=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));
     return Date.now()<=payload.expires ? payload : null;
   } catch{return null;}
+}
+function openUpdate(token) {
+  const data = open(token);
+  return Array.isArray(data?.before) ? data : null;
+}
+const sealCandidate = item => seal({action:'dismiss-candidate',key:candidateKey(item),title:item.title});
+const sealRestore = key => seal({action:'restore-candidate',key});
+function openCandidate(token,action) {
+  const data=open(token);
+  return data?.action===action && /^[a-f0-9]{64}$/.test(data.key) ? data : null;
 }
 function updatesFromSelection(cost,proposal,body) {
   if(!proposal||!cost||JSON.stringify(proposal.before)!==JSON.stringify(snapshot(cost)))return null;
@@ -162,4 +177,4 @@ function updatesFromSelection(cost,proposal,body) {
   if(body.frequency==='1'&&proposal.frequency)update.frequency=proposal.frequency;
   return update;
 }
-module.exports={similarity,nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection,pendingFixedReview,ignoreKey};
+module.exports={similarity,nextBankDate,reviewExisting,sealUpdate,openUpdate,updatesFromSelection,pendingFixedReview,ignoreKey,sealCandidate,sealRestore,openCandidate};

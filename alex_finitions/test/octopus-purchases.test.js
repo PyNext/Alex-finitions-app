@@ -163,6 +163,13 @@ test('Accueil et Achats Peppol : ligne compacte, sans validation ni changement d
   assert.doesNotMatch(summary,/Écoute des notifications|Total par date|Synchronisation en lecture seule/);
   assert.match(summary,/record peppol-purchase-row/);
   assert.match(summary,/href="\/achats-peppol\/factures\/1"/);
+  assert.doesNotMatch(summary,/Avec référence|peppol-issue-icon/);
+  assert.match(await(await fetch(base+page+'&reference=1')).text(),/Exemple fournisseur/);
+  store.record(buyer,fakeFile('exception'),'totals',1,invoice,{state:'totals'});
+  const withIssue=await(await fetch(base+page)).text();
+  assert.match(withIssue,/<summary><span class="proposal-badge peppol-issue-icon" aria-hidden="true">!<\/span><span>1 document non repris<\/span><\/summary>/);
+  assert.ok(withIssue.indexOf('1 document non repris') < withIssue.indexOf('peppol-period-card'));
+  assert.match(withIssue,/Montants non confirmés/);
   const detail=await (await fetch(base+'/achats-peppol/factures/1')).text();
   assert.match(detail,/Télécharger l’original/);
   assert.doesNotMatch(detail,/Corriger les montants/);
@@ -379,7 +386,7 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
     headers:{origin:auth},body:new URLSearchParams({action,project})});
   const period=vatQuarter('2026-12-30');
   assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
-  const filtered=store.details(buyer,period,0,'achats',false,[id]);
+  const filtered=store.details(buyer,period,0,'achats',[id]);
   assert.equal(filtered.totalDocs,2);
   assert.equal(filtered.shown,1);
   assert.equal(filtered.rows[0].id,id);

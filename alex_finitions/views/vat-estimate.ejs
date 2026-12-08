@@ -44,8 +44,7 @@
   <h2>Contrôle TVA du trimestre<%= completed ? ' · terminé' : '' %></h2>
   <p class="hint">Compare les mouvements Belfius déjà importés avec le registre. Un débit peut aussi être un virement, une cotisation ou un salaire. Aucun taux de TVA n’est déduit du CSV.</p>
   <div class="fixed-cost-actions">
-    <a class="btn" href="<%= base %>/tva-estimee?periode=<%= vat.period.from %>&amp;banque=1#controle">Mettre à jour</a>
-    <a class="btn secondary" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
+    <a class="btn secondary" href="<%= base %>/banque">Importer un CSV dans Banque</a>
   </div>
   <% if (bankRows !== null) { %>
     <% const groups=[['fixed','Frais fixes possibles'],['special','TVA particulière ou débours à vérifier'],['usual','Autres achats à vérifier'],['done','Débits traités']]; %>

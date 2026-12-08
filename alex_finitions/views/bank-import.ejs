@@ -17,12 +17,12 @@
 </section>
 <section class="card stack vat-page-section" id="a-traiter">
   <h2>À traiter</h2>
-  <p class="hint">Tu peux ouvrir chaque rubrique maintenant ou revenir plus tard. Rien n’est accepté automatiquement.</p>
+  <p class="hint">Le solde se recalcule à l’import. Les propositions et les rapprochements sont prêts à consulter, mais rien n’est validé à ta place.</p>
   <ul class="vat-rows bank-work">
-    <li><div><strong>Solde</strong> <%- include('partials/proposal-badge',{count:bank.pending?1:0,description:'mise à jour'}) %><small><% if(bank.pending) { %>1 mise à jour · <%= bank.pending %> nouveau<%= bank.pending===1?'':'x' %> mouvement<%= bank.pending===1?'':'s' %><% } else { %>Aucune mise à jour en attente<% } %></small></div>
-      <a class="btn <%= bank.pending?'':'secondary' %>" href="<%= base %>/solde">Ouvrir le solde</a></li>
+    <li><div><strong>Solde</strong><small>Recalculé à chaque import</small></div>
+      <a class="btn secondary" href="<%= base %>/solde">Ouvrir le solde</a></li>
     <li><div><strong>Frais fixes</strong> <%- include('partials/proposal-badge',{count:review.fixed,description:'propositions'}) %><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
-      <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import?maj=1">Voir les propositions</a></li>
+      <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import">Voir les propositions</a></li>
     <li><div><strong>Factures clients</strong> <%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
       <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
     <li><div><strong>Justificatifs bancaires</strong><small>Factures d’achat et notes de crédit à rapprocher avec Octopus</small></div>
@@ -30,9 +30,9 @@
     <% if(vatEstimateEnabled) { %>
     <li><div><strong>TVA</strong> <%- include('partials/proposal-badge',{count:review.vat,description:'débits à contrôler'}) %><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
       <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
-        <a href="<%= base %>/tva-estimee?periode=<%= p.from %>&amp;banque=1#controle"><%= p.label %> (<%= p.count %>)</a>
+        <a href="<%= base %>/tva-estimee?periode=<%= p.from %>#controle"><%= p.label %> (<%= p.count %>)</a>
       <% } %></small><% } %></div>
-      <a class="btn <%= review.vat?'':'secondary' %>" href="<%= base %>/tva-estimee?<%= review.vatItems.length ? 'periode='+review.vatItems[0].from+'&' : '' %>banque=1#controle">Voir le contrôle TVA</a></li>
+      <a class="btn <%= review.vat?'':'secondary' %>" href="<%= base %>/tva-estimee<%= review.vatItems.length ? '?periode='+review.vatItems[0].from : '' %>#controle">Voir le contrôle TVA</a></li>
     <% } %>
   </ul>
   <div><a class="btn secondary" href="<%= base %>/menu">Plus tard</a></div>

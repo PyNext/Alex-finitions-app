@@ -27,7 +27,7 @@ const { installCashflowRoutes } = require('./cashflow');
 const { monthlyCost, readFixedCost, suggestions, vatBases, fixedCostVatCents } = require('./fixed-costs');
 const { fixedCostVatStoreForFile } = require('./fixed-cost-vat-store');
 const { suggestFixedCosts, suggestFromTransactions, fixedCostImportKey } = require('./fixed-cost-import');
-const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection, pendingFixedReview, ignoreKey } = require('./fixed-cost-review');
+const { nextBankDate, sealUpdate, openUpdate, updatesFromSelection, pendingFixedReview, ignoreKey, sealCandidate, sealRestore, openCandidate } = require('./fixed-cost-review');
 const { REDUCED_VAT_NOTICE, companyForInvoice, invoiceStatusLabel, paymentReference } = require('./invoice');
 const { describeMailError, quoteBcc, sendMessage } = require('./mail');
 const {
@@ -587,7 +587,6 @@ app.get('/', (req, res) => {
   const fixedCosts = fixedCostStore.listFixedCosts();
   const fixedMonthly = monthlyCost(fixedCosts);
   const fixedProposals=fixedProposalCounts(fixedCosts,today);
-  const bankBalance=Number(cashflow.bankOverview().pending>0);
   const receiptsPending=credits.bankCount();
   const totalCache = new Map();
   const invoiceTotal = (id) => {
@@ -619,7 +618,7 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      fixedProposals, bankBalance, receiptsPending, projectProposals:peppolProjectCount(today),
+      fixedProposals, receiptsPending, projectProposals:peppolProjectCount(today),
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,
@@ -676,7 +675,7 @@ app.get('/frais-fixes', (req, res) => {
     title: 'Frais fixes', costs: costs.map((cost) => ({ ...cost, monthly: monthlyCost([cost]), vatCents: fixedCostVatCents(cost),
       bankNext: nextBankDate(cost,todayISO()),
       vatRate: cost.vat_rate_bps > 0 ? formatFixed(cost.vat_rate_bps, 2, { trim: true }) : '' })),
-    peppolReview: fixedPeppol.data(costs,true), bankCount:bankFixedReview().count,
+    peppolReview: fixedPeppol.data(costs), bankCount:bankFixedReview().count,
     total: monthlyCost(costs), suggestions: suggestions.filter(([, label]) => !added.has(searchText(label))),
   });
 });
@@ -734,7 +733,8 @@ const importBankCsv = multer({
 function renderBankImport(req, res, result = null, errors = [], status = errors.length ? 400 : 200) {
   res.status(status);
   render(req, res, 'fixed-cost-import', {
-    title: 'Importer des extraits CSV', result, errors, sealUpdate,
+    title: 'Propositions de la banque', result, errors, sealUpdate, sealCandidate, sealRestore,
+    ignoredCandidates: req.method==='GET' ? fixedCostStore.ignoredBankCandidates() : new Map(),
     amountInput: (cents) => formatFixed(cents, 2),
   });
 }
@@ -745,16 +745,30 @@ function bankFixedReview(today=todayISO()) {
   // When the company changes bank account, use only its most recent account for recurring-cost matching.
   const source=imported.length?imported.filter(row=>row.account===imported[0].account):[];
   const result=source.length?suggestFromTransactions(source,fixedCostStore.listFixedCosts(),today):null;
-  return pendingFixedReview(result,fixedCostStore.ignoredProposals());
+  return pendingFixedReview(result,fixedCostStore.ignoredProposals(),fixedCostStore.ignoredBankCandidates());
 }
-app.get('/frais-fixes/import',(req,res)=>renderBankImport(req,res,req.query.maj==='1'?bankFixedReview().result:null));
+app.get('/frais-fixes/import',(req,res)=>renderBankImport(req,res,bankFixedReview().result));
 
 app.post('/frais-fixes/import/ignorer',(req,res)=>{
   const proposal=openUpdate(req.body?.proposal), cost=proposal?fixedCostStore.getFixedCost(proposal.before[0]):null;
   const key=ignoreKey(proposal,cost);
-  if(!key)return res.status(409).json({errors:['La proposition a changé ou a expiré. Relance la comparaison.']});
+  if(!key)return res.status(409).json({errors:['La proposition a changé ou a expiré. Rouvre les propositions.']});
   fixedCostStore.ignoreProposal(cost.id,key);
   return res.json({ok:true});
+});
+
+app.post('/frais-fixes/import/proposition',(req,res)=>{
+  const action=req.body?.restore ? 'restore-candidate' : 'dismiss-candidate';
+  const candidate=openCandidate(req.body?.restore || req.body?.candidate,action);
+  const wantsJson=req.get('accept')==='application/json';
+  if(!candidate) {
+    const errors=['La proposition a changé ou a expiré. Rouvre les propositions.'];
+    return wantsJson ? res.status(409).json({errors}) : renderBankImport(req,res,null,errors,409);
+  }
+  if(action==='restore-candidate') fixedCostStore.restoreBankCandidate(candidate.key);
+  else fixedCostStore.ignoreBankCandidate(candidate.key,candidate.title);
+  if(wantsJson) return res.json({ok:true});
+  return redirect(req,res,'/frais-fixes/import#fixed-cost-import-results');
 });
 
 app.post('/frais-fixes/import', (req, res) => {
@@ -765,7 +779,8 @@ app.post('/frais-fixes/import', (req, res) => {
     }
     if (!req.files?.length) return renderBankImport(req, res, null, ['Choisis au moins un fichier CSV.']);
     try {
-      return renderBankImport(req, res, suggestFixedCosts(req.files.map(({ buffer }) => buffer), fixedCostStore.listFixedCosts()));
+      const result=suggestFixedCosts(req.files.map(({ buffer }) => buffer),fixedCostStore.listFixedCosts());
+      return renderBankImport(req,res,pendingFixedReview(result,new Set(),fixedCostStore.ignoredBankCandidates()).result);
     } catch (err) {
       return renderBankImport(req, res, null, [err.message]);
     }
@@ -776,10 +791,10 @@ app.post('/frais-fixes/import/actualiser', (req, res) => {
   const wantsJson = req.get('accept') === 'application/json';
   const reply = (code,msg) => wantsJson ? res.status(code).json({errors:[msg]}) : renderBankImport(req,res,null,[msg],code);
   const proposal = openUpdate(req.body?.proposal);
-  if (!proposal) return reply(400,'Proposition invalide ou expirée. Réimporte le CSV.');
+  if (!proposal) return reply(400,'Proposition invalide ou expirée. Rouvre les propositions.');
   const cost = fixedCostStore.getFixedCost(proposal.before[0]);
   const changes = updatesFromSelection(cost,proposal,req.body);
-  if (!changes) return reply(409,'Ce frais a changé depuis l’analyse. Réimporte le CSV pour le comparer à nouveau.');
+  if (!changes) return reply(409,'Ce frais a changé depuis l’analyse. Rouvre les propositions.');
   if (!Object.keys(changes).length) return reply(400,'Coche au moins un changement à accepter.');
   if (!fixedCostStore.saveFixedCost({...cost,...changes},cost.id)) return reply(409,'Ce frais n’est plus disponible.');
   if (wantsJson) return res.json({ok:true});
@@ -830,7 +845,7 @@ app.get('/menu', (req, res) => {
   const today=todayISO(), bank=bankFixedReview(today), receipts=credits.bankCount();
   const proposalCounts={
     '/frais-fixes':fixedProposalCounts(fixedCostStore.listFixedCosts(),today,bank).unique,
-    '/banque':bank.count+receipts+Number(cashflow.bankOverview().pending>0),
+    '/banque':bank.count+receipts,
     '/factures':receipts, '/achats-peppol':peppolProjectCount(today),
   };
   render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company),proposalCounts });

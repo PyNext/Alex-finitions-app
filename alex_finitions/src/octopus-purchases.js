@@ -209,20 +209,20 @@ function purchaseStore(file) {
         WHERE buyer=? AND state NOT IN ('imported','outgoing','duplicate','retry')`).get(buyer).count;
       return {totals,issues};
     }),
-    details: (buyer, period, offset, category=null, withReference=false, proposalIds=null) => dbUse(db => {
+    details: (buyer, period, offset, category=null, proposalIds=null) => dbUse(db => {
       const bound=[buyer,period.from,period.today < period.to ? period.today : period.to];
       const filter=category==='ventes' ? "AND credit=0 AND direction='sale'" : category==='avoirs' ? 'AND credit=1'
         : category==='achats' ? "AND credit=0 AND direction='purchase'" : "AND direction='purchase'";
       const where='WHERE buyer=? AND day BETWEEN ? AND ? '+filter;
       const stats=db.prepare(`SELECT direction,count(*) AS count,sum(ht) AS ht,sum(tax) AS tax,sum(gross) AS gross
         FROM peppol_purchase_invoices ${where} GROUP BY direction`).all(...bound);
-      const filtered = category==='achats' && (withReference || proposalIds!==null);
-      const referenceWhere = where+(filtered ? proposalIds!==null ? " AND id IN (SELECT value FROM json_each(?))" : " AND job_refs IS NOT NULL AND job_refs<>'[]'" : '');
-      const filteredBound=filtered&&proposalIds!==null ? [...bound,JSON.stringify(proposalIds)] : bound;
-      const rows = db.prepare(`SELECT id,supplier,reference,day,gross,credit,direction,job_refs, (SELECT project_id FROM peppol_project_links WHERE invoice_id=peppol_purchase_invoices.id) AS project_id FROM peppol_purchase_invoices ${referenceWhere}
+      const filtered = category==='achats' && proposalIds!==null;
+      const listWhere = where+(filtered ? ' AND id IN (SELECT value FROM json_each(?))' : '');
+      const filteredBound=filtered ? [...bound,JSON.stringify(proposalIds)] : bound;
+      const rows = db.prepare(`SELECT id,supplier,reference,day,gross,credit,direction,job_refs, (SELECT project_id FROM peppol_project_links WHERE invoice_id=peppol_purchase_invoices.id) AS project_id FROM peppol_purchase_invoices ${listWhere}
         ORDER BY day DESC,id DESC LIMIT 50 OFFSET ?`).all(...filteredBound,offset);
       const totalDocs=stats.reduce((n,r)=>n+r.count,0);
-      const shown=filtered?db.prepare(`SELECT count(*) AS n FROM peppol_purchase_invoices ${referenceWhere}`).get(...filteredBound).n:totalDocs;
+      const shown=filtered?db.prepare(`SELECT count(*) AS n FROM peppol_purchase_invoices ${listWhere}`).get(...filteredBound).n:totalDocs;
       return { rows, stats, shown, totalDocs,
       problemFiles: db.prepare(`SELECT rowid AS id,file_day,name,state FROM peppol_purchase_files
         WHERE buyer=? AND state NOT IN ('imported','outgoing','duplicate','retry') ORDER BY file_day DESC,name LIMIT 30`).all(buyer),
@@ -354,14 +354,13 @@ function installPurchasePages(app,{render,store,config,sync,mailListening=()=>fa
     const current = vatQuarter(today);
     const page = typeof req.query.page==='string' && /^[1-9]\d{0,3}$/.test(req.query.page) ? Number(req.query.page) : 1;
     const category=['achats','ventes','avoirs'].includes(req.query.type) ? req.query.type : 'achats';
-    const withReference=category==='achats' && req.query.reference==='1';
     const { company,credentials,requested } = config();
     const proposalsOnly=category==='achats' && req.query.chantiers==='1';
     const proposals=category==='achats' ? store.projectProposals(company,period,projects()) : [];
     res.set('Cache-Control','no-store');
-    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,withReference,proposalsOnly,proposals,projectAttached:category==='achats'&&req.query.rattache==='1',
+    return render(req,res,'octopus-purchases',{title:'Documents Peppol',period,current,category,proposalsOnly,proposals,projectAttached:category==='achats'&&req.query.rattache==='1',
       previous:addDays(period.from,-1), next:addDays(period.to,1),page, active:Boolean(credentials),requested,
-      ...sync.status(), mailListening:mailListening(), fileLabel, ...store.overview(company,period), ...store.details(company,period,(page-1)*50,category,withReference,proposalsOnly ? proposals : null) });
+      ...sync.status(), mailListening:mailListening(), fileLabel, ...store.overview(company,period), ...store.details(company,period,(page-1)*50,category,proposalsOnly ? proposals : null) });
   });
 
 }

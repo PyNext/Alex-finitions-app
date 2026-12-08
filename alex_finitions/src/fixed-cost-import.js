@@ -166,6 +166,7 @@ function suggestFromTransactions(transactions,existing=[],today=todayISO(),{dupl
       const title = (stable.length > 1 ? `${name} · ${formatMoney(cents)}` : name).slice(0, 100);
       suggestions.push({
         title, category, frequency, cents, count: bucket.length,
+        series: [normalize(name), stable.length ? frequency : '', stable.length ? cents : null],
         latest: bucket.at(-1).day,
         variable: new Set(bucket.map((item) => item.cents)).size > 1,
         already: existingTitles.has(normalize(title)) || review.reserved.has(normalize(name)),

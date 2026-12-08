@@ -74,6 +74,9 @@ test('Frais fixes : badge, décision manuelle, rejet des modifications anciennes
   assert.doesNotMatch(await get('/'),/fixed-peppol-badge/);
   add(1,6900);
   assert.match(await get('/'),/fixed-peppol-badge" aria-hidden="true">1/);
+  const fixedPage=await get('/frais-fixes');
+  assert.match(fixedPage,/Propositions Octopus/);
+  assert.doesNotMatch(fixedPage,/Bilan mensuel des frais fixes|Marquer le bilan comme vérifié/);
   assert.equal(costs.getFixedCost(1).amount_cents,6500);
   const token=await getToken();
   assert.ok(token);

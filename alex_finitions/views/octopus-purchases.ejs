@@ -5,13 +5,31 @@
 <% if (typeof projectAttached !== 'undefined' && projectAttached) { %>
   <p class="notice" role="status">Dépense ajoutée au chantier.</p>
 <% } %>
-<% const filtered = typeof withReference !== 'undefined' && withReference;
-   const proposalList = typeof proposals !== 'undefined' ? proposals : [];
+<% const proposalList = typeof proposals !== 'undefined' ? proposals : [];
    const proposed = new Set(proposalList);
    const proposalMode = typeof proposalsOnly !== 'undefined' && proposalsOnly;
-   const mode = proposalMode ? 'chantiers' : filtered ? 'reference' : '';
+   const mode = proposalMode ? 'chantiers' : '';
    const qs = (day,type,pageNumber=1,only=mode) => base+'/achats-peppol?trimestre='+day+'&type='+type+(pageNumber>1?'&page='+pageNumber:'')+(only&&type==='achats'?'&'+only+'=1':'');
    const timeLabel = value => new Intl.DateTimeFormat('fr-BE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date(value)); %>
+<% if(issues) { const reasons = { 'buyer':'Destinataire non confirmé', 'currency':'Devise non prise en charge', 'totals':'Montants non confirmés', 'conflict':'Même référence, montants ou date différents', 'preview-too-large':'Fichier trop volumineux', 'preview-format':'Format non pris en charge', 'access':'Fichier non accessible' }; %>
+<details class="card peppol-purchase-issues">
+  <summary><span class="proposal-badge peppol-issue-icon" aria-hidden="true">!</span><span><%= issues %> <%= issues===1 ? 'document non repris' : 'documents non repris' %></span></summary>
+  <p>Tous trimestres confondus.<%= issues>problemFiles.length ? ' Les 30 plus récents sont affichés.' : '' %></p>
+  <div class="record-list peppol-purchase-list" role="list" aria-label="Documents non repris">
+    <% for(const f of problemFiles) { %>
+      <div role="listitem">
+        <a class="record peppol-purchase-row" href="<%= base %>/achats-peppol/documents/<%= f.id %>">
+          <div class="record-main">
+            <strong class="peppol-purchase-name"><%= fileLabel(f.name) %></strong>
+            <div class="peppol-purchase-meta"><time datetime="<%= f.file_day %>"><%= formatDate(f.file_day) %></time><span><%= reasons[f.state] || 'Non repris' %></span></div>
+          </div>
+          <span aria-hidden="true">›</span>
+        </a>
+      </div>
+    <% } %>
+  </div>
+</details>
+<% } %>
 <section class="card peppol-period-card" data-peppol-status="<%= result %>" data-last-email-signal="<%= lastSignal || '' %>" data-mail-listening="<%= mailListening ? 'yes' : 'no' %>">
   <header class="peppol-period-heading">
     <div class="peppol-period-navigation">
@@ -43,13 +61,10 @@
     </dl>
   <% } %>
 </section>
-<% if(category==='achats' && (typeof totalDocs!=='undefined' ? totalDocs : shown)>0) { %>
+<% if(category==='achats' && (proposed.size || proposalMode)) { %>
   <nav class="actions" aria-label="Filtrer les achats">
     <% if(mode) { %><a class="btn secondary" href="<%= qs(period.from,category,1,'') %>">Tous les achats</a><% } %>
-    <% if(!filtered) { %><a class="btn secondary" href="<%= qs(period.from,category,1,'reference') %>">Avec référence</a><% } %>
-    <% if(proposed.size || proposalMode) { %>
-      <a class="btn <%= proposalMode ? '' : 'secondary' %>" href="<%= qs(period.from,category,1,'chantiers') %>"<% if(proposalMode) { %> aria-current="page"<% } %>>Chantiers proposés <%- include('partials/proposal-badge',{count:proposed.size,description:'achats à rattacher'}) %></a>
-    <% } %>
+    <a class="btn <%= proposalMode ? '' : 'secondary' %>" href="<%= qs(period.from,category,1,'chantiers') %>"<% if(proposalMode) { %> aria-current="page"<% } %>>Chantiers proposés <%- include('partials/proposal-badge',{count:proposed.size,description:'achats à rattacher'}) %></a>
   </nav>
 <% } %>
 <% if(rows.length) { %>
@@ -72,31 +87,12 @@
   <% } %>
 </div>
 <% } else { %>
-<p class="empty"><%= proposalMode ? 'Aucun chantier proposé pour les achats de ce trimestre.' : filtered ? 'Aucune référence détectée dans les achats de ce trimestre.' : category==='ventes' ? 'Aucune facture de vente dans le relevé Octopus pour cette période.' : category==='avoirs' ? 'Aucune note de crédit sur cette période.' : 'Aucune facture d’achat sur cette période.' %></p>
+<p class="empty"><%= proposalMode ? 'Aucun chantier proposé pour les achats de ce trimestre.' : category==='ventes' ? 'Aucune facture de vente dans le relevé Octopus pour cette période.' : category==='avoirs' ? 'Aucune note de crédit sur cette période.' : 'Aucune facture d’achat sur cette période.' %></p>
 <% } %>
 <% if(page>1 || shown>page*50) { %>
 <div class="actions">
   <% if(page>1) { %><a class="btn secondary" href="<%= qs(period.from,category,page-1) %>">Page précédente</a><% } %>
   <% if(shown>page*50) { %><a class="btn secondary" href="<%= qs(period.from,category,page+1) %>">Page suivante</a><% } %>
 </div>
-<% } %>
-<% if(issues) { const reasons = { 'buyer':'Destinataire non confirmé', 'currency':'Devise non prise en charge', 'totals':'Montants non confirmés', 'conflict':'Même référence, montants ou date différents', 'preview-too-large':'Fichier trop volumineux', 'preview-format':'Format non pris en charge', 'access':'Fichier non accessible' }; %>
-<details class="card peppol-purchase-issues">
-  <summary><%= issues %> <%= issues===1 ? 'document non repris' : 'documents non repris' %></summary>
-  <p>Tous trimestres confondus.<%= issues>problemFiles.length ? ' Les 30 plus récents sont affichés.' : '' %></p>
-  <div class="record-list peppol-purchase-list" role="list" aria-label="Documents non repris">
-    <% for(const f of problemFiles) { %>
-      <div role="listitem">
-        <a class="record peppol-purchase-row" href="<%= base %>/achats-peppol/documents/<%= f.id %>">
-          <div class="record-main">
-            <strong class="peppol-purchase-name"><%= fileLabel(f.name) %></strong>
-            <div class="peppol-purchase-meta"><time datetime="<%= f.file_day %>"><%= formatDate(f.file_day) %></time><span><%= reasons[f.state] || 'Non repris' %></span></div>
-          </div>
-          <span aria-hidden="true">›</span>
-        </a>
-      </div>
-    <% } %>
-  </div>
-</details>
 <% } %>
 <%- include('partials/foot') %>

@@ -2,15 +2,9 @@
 <div class="page-head"><h1><%= title %></h1></div>
 <%- include('partials/alerts') %>
 <section class="card stack">
-  <p class="hint">Les propositions ci-dessous utilisent les mouvements déjà importés dans Batibot. Pas besoin de recharger le même CSV ici.</p>
-  <div class="fixed-cost-actions">
-    <a class="btn" href="<%= base %>/frais-fixes/import?maj=1">Mettre à jour</a>
-    <a class="btn secondary" href="<%= base %>/banque">Importer ou actualiser les CSV Belfius</a>
-    <a class="btn secondary" href="<%= base %>/frais-fixes">Voir les frais fixes</a>
-    <a class="btn secondary" href="<%= base %>/banque">Retour Banque</a>
-  </div>
-  <% if(!result) { %><p class="hint">Appuie sur Mettre à jour pour chercher des propositions dans les mouvements disponibles.</p><% } %>
+  <div><a class="btn" href="<%= base %>/banque">Importer CSV extraits banque</a></div>
 </section>
+<% if(!result && !errors.length) { %><p class="hint">Aucun mouvement bancaire importé pour le moment.</p><% } %>
 <% if (result) { %>
   <% const actionable = result.updates.filter(item=>item.schedule||item.amount!==null||item.frequency);
        const observed = result.updates.filter(item=>!item.schedule&&item.amount===null&&!item.frequency);
@@ -18,7 +12,7 @@
        const newSuggestions = result.suggestions.filter(item=>!item.already); %>
 
   <section class="stack" aria-labelledby="fixed-cost-update-results">
-    <h2 id="fixed-cost-update-results">Mettre à jour les frais existants <%- include('partials/proposal-badge',{count:actionable.length,description:'propositions Banque'}) %></h2>
+    <h2 id="fixed-cost-update-results">Changements proposés sur les frais existants <%- include('partials/proposal-badge',{count:actionable.length,description:'propositions Banque'}) %></h2>
     <p class="hint">Coche uniquement les changements que tu veux garder. Aucun frais n’est supprimé. La date de facture et les réglages de TVA ne sont jamais remplacés par un débit bancaire.</p>
     <% for (const update of actionable) { %>
       <form method="post" action="<%= base %>/frais-fixes/import/actualiser" class="card stack fixed-cost-candidate" data-candidate data-saved-label="Mis à jour">
@@ -60,13 +54,17 @@
     <% if (result.ambiguous.length) { %><p class="hint">Plusieurs contrats ou débits possibles, non modifiés : <%= result.ambiguous.join(', ') %>.</p><% } %>
     <% if (!result.updates.length && !result.ambiguous.length) { %><p class="hint">Aucun frais existant reconnu dans ce CSV.</p><% } %>
   </section>
-  <section class="stack" aria-labelledby="fixed-cost-import-results">
-    <h2 id="fixed-cost-import-results">Frais à vérifier <%- include('partials/proposal-badge',{count:newSuggestions.length,description:'nouveaux frais proposés'}) %></h2>
+  <section class="stack" aria-labelledby="fixed-cost-import-results" data-bank-candidates data-ignored-url="<%= base %>/frais-fixes/import#fixed-cost-ignored">
+    <h2 id="fixed-cost-import-results">Frais à vérifier <%- include('partials/proposal-badge',{count:newSuggestions.length,description:newSuggestions.length===1?'nouveau frais proposé':'nouveaux frais proposés'}) %></h2>
     <p class="hint"><%= result.count %> opérations uniques<% if (result.from) { %> · <%= formatDate(result.from) %> au <%= formatDate(result.to) %><% } %><% if (result.duplicates) { %> · <%= result.duplicates %> doublon(s) ignoré(s)<% } %><% if (result.rejectedCurrency) { %> · <%= result.rejectedCurrency %> opération(s) hors EUR ignorée(s)<% } %></p>
     <p class="hint">Une dépense récurrente n’est pas toujours un frais fixe. Vérifie le libellé, le montant et la fréquence avant de l’ajouter. Un montant variable n’est qu’une moyenne des paiements repérés.</p>
+    <div class="hint" role="status" data-bank-dismiss-status></div>
     <% for (const suggestion of newSuggestions) { %>
-    <form method="post" action="<%= base %>/frais-fixes/import/ajouter" class="card stack fixed-cost-candidate" data-candidate>
-      <h3><%= suggestion.title %></h3>
+    <form method="post" action="<%= base %>/frais-fixes/import/ajouter" class="card stack fixed-cost-candidate" data-candidate data-new-bank-candidate>
+      <div class="fixed-cost-actions fixed-cost-candidate-heading">
+        <h3><%= suggestion.title %></h3>
+        <button type="button" class="secondary" value="<%= sealCandidate(suggestion) %>" data-dismiss-bank="<%= base %>/frais-fixes/import/proposition" aria-label="Ignorer la proposition <%= suggestion.title %>">Ignorer</button>
+      </div>
       <p class="hint"><%= suggestion.category || 'Catégorie à vérifier' %> · <%= suggestion.count %> paiement(s) repéré(s) · dernier le <%= formatDate(suggestion.latest) %><% if (suggestion.variable) { %> · Montants variables<% } %></p>
       <% if (suggestion.already) { %>
         <p class="hint">Déjà présent dans tes frais fixes.</p>
@@ -101,10 +99,20 @@
       <% } %>
     </form>
     <% } %>
-    <% if (!newSuggestions.length) { %><p class="empty">Aucun nouveau frais récurrent à proposer. Essaie un export sur une période plus longue ou ajoute le frais manuellement.</p><% } %>
+    <p class="empty" data-no-bank-candidates <%= newSuggestions.length ? 'hidden' : '' %>>Aucun nouveau frais récurrent à proposer.</p>
     <% if (result.omitted) { %><p class="hint">100 suggestions affichées. Essaie une période plus courte pour voir les autres.</p><% } %>
   </section>
   <script src="<%= base %>/fixed-cost-vat.js?v=1.8.20" defer></script>
-  <script src="<%= base %>/fixed-cost-import.js?v=1.8.25" defer></script>
+  <script src="<%= base %>/fixed-cost-import.js?v=1.8.46" defer></script>
+<% } %>
+<% if (ignoredCandidates.size) { %>
+  <details class="card stack" id="fixed-cost-ignored">
+    <summary>Propositions ignorées (<%= ignoredCandidates.size %>)</summary>
+    <ul class="vat-rows">
+      <% for (const [key,label] of ignoredCandidates) { %>
+        <li><span><%= label %></span><form method="post" action="<%= base %>/frais-fixes/import/proposition"><button type="submit" class="secondary" name="restore" value="<%= sealRestore(key) %>" aria-label="Rétablir la proposition <%= label %>">Rétablir</button></form></li>
+      <% } %>
+    </ul>
+  </details>
 <% } %>
 <%- include('partials/foot') %>

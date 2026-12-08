@@ -1,3 +1,9 @@
+## 1.8.46
+- Frais fixes : masquer une nouvelle proposition bancaire, la rétablir si besoin et actualiser la pastille, sans modifier les mouvements.
+- Banque : un seul import CSV recalcule le solde et rend les propositions accessibles sans deuxième bouton de mise à jour. Les validations restent manuelles.
+- Frais fixes : retire la carte du bilan mensuel, sans retirer les propositions Octopus.
+- Documents Peppol : supprime le filtre « Avec référence » et place les documents non repris en haut, avec un point d’exclamation.
+
 ## 1.8.45
 - Achats Peppol : reconnaît les montants UBL écrits sans zéro avant le point, avec les mêmes contrôles et sans modifier Octopus.
 

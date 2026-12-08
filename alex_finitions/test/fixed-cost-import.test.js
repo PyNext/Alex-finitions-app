@@ -4,9 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const test = require('node:test');
 const { parseBelfius, suggestFixedCosts } = require('../src/fixed-cost-import');
-const {sealUpdate,openUpdate,updatesFromSelection}=require('../src/fixed-cost-review');
+const {sealUpdate,openUpdate,updatesFromSelection,sealCandidate,openCandidate,pendingFixedReview}=require('../src/fixed-cost-review');
 
 const columns = "Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Compte contrepartie;Nom contrepartie contient;Rue et numéro;Code postal et commune;Transaction;Date valeur;Montant;Devise;BIC;Code pays;Communications";
 function row(day, name, amount, opt = {}) {
@@ -49,8 +50,52 @@ test('Détection sans fournisseur connu, ignore les achats irréguliers et les c
   assert.equal(result.rejectedCurrency, 1);
   assert.equal(result.suggestions.length, 1);
   assert.deepEqual(result.suggestions[0], { title: 'Opérateur Démo', category: '', frequency: 'mois',
-    cents: 3950, count: 2, latest: '2026-02-04', variable: false, already: false });
+    cents: 3950, count: 2, latest: '2026-02-04', variable: false, already: false, series:['operateur demo','mois',3950] });
   assert.equal(suggestFixedCosts([buf(...tx)], [{ title: 'Operateur Démo' }]).suggestions[0].already, true);
+});
+
+test('Ignorer une série bancaire ne masque pas un autre montant du même fournisseur',()=>{
+  const series=buf(...tx,row('04/03/2026','OPERATEUR DEMO','-39,50'),
+    row('05/01/2026','Opérateur Démo','-70,00'),row('05/02/2026','Opérateur Démo','-70,00'));
+  const before=suggestFixedCosts([buf(...tx)],[],'2026-03-10').suggestions[0];
+  const dismissal=openCandidate(sealCandidate(before),'dismiss-candidate');
+  const ignored=new Map([[dismissal.key,dismissal.title]]);
+  const raw=suggestFixedCosts([series],[],'2026-03-10');
+  const review=pendingFixedReview(raw,new Set(),ignored);
+  assert.equal(review.count,1);
+  assert.deepEqual(review.result.suggestions.map(x=>x.cents),[7000]);
+  assert.equal(review.result.count,5);
+  assert.equal(openUpdate(sealCandidate(before)),null);
+});
+
+test('Bouton Ignorer : retire la carte et actualise la pastille sans soumettre le formulaire du frais', async()=>{
+  let submitCount=0, size=1, fail=true;
+  const callbacks={}, button={disabled:false}, badge={remove(){this.removed=true;}}, empty={hidden:true};
+  const feedback={replaceChildren(...args){this.children=args;}};
+  const dismiss={disabled:false,value:'signed-candidate',dataset:{dismissBank:'/preview/ignored'},addEventListener(name,fn){callbacks[name]=fn;}};
+  const section={dataset:{ignoredUrl:'/review#fixed-cost-ignored'},querySelectorAll(selector){return selector==='[data-new-bank-candidate]' ? Array(size).fill({}) : [];},
+    querySelector(selector){return {'[data-bank-dismiss-status]':feedback,'.proposal-badge':badge,'[data-no-bank-candidates]':empty}[selector];}};
+  const form={querySelector(selector){return {'button[type="submit"]':button,'[data-candidate-status]':{},'[data-dismiss-bank]':dismiss}[selector];},
+    remove(){size=0;},closest(){return section;},addEventListener(name){if(name==='submit')submitCount++;}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/fixed-cost-import.js'),'utf8'),{
+    document:{activeElement:dismiss,querySelectorAll:()=>[form],createElement:()=>({focus(){this.focused=true;}})},
+    location:{hash:''}, URLSearchParams, fetch:async(url,request)=>{
+      assert.equal(url,'/preview/ignored');
+      assert.equal(request.body.toString(),'candidate=signed-candidate');
+      return {ok:!fail,json:async()=>({ok:true})};
+    },
+  });
+  await callbacks.click();
+  assert.equal(size,1);
+  assert.equal(dismiss.disabled,false);
+  assert.match(feedback.textContent,/non ignorée/);
+  fail=false;
+  await callbacks.click();
+  assert.equal(submitCount,1);
+  assert.equal(size,0);
+  assert.equal(badge.removed,true);
+  assert.equal(empty.hidden,false);
+  assert.equal(feedback.children[1].href,'/review#fixed-cost-ignored');
 });
 
 test('Suggère sans inventer une fréquence et sépare deux contrats de montants distincts', () => {
@@ -166,7 +211,7 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
     return fetch(base + route, { method: 'POST', headers, body });
   };
   const list = await fetch(base + '/frais-fixes', { headers });
-  assert.match(await list.text(), /Mettre à jour/);
+  assert.match(await list.text(), /Propositions de la banque/);
   assert.equal((await upload([[Buffer.from('test'), 'photo.png']])).status, 400);
   const a = buf(...tx, row('18/02/2026', 'Assurance Démo', '-200,00'));
   const r = await upload([[a, 'demo.csv'], [a, 'doublons.csv']]);
@@ -218,7 +263,7 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   const annualId=db.listFixedCosts().find(c=>c.title==='Abonnement Vertuoza').id;
   const file=buf(row('15/09/2026','VERTUOZA SA','-1846,13'));
   let reimport=await(await upload([[file,'annual.csv']])).text();
-  assert.match(reimport,/Mettre à jour les frais existants/);
+  assert.match(reimport,/Changements proposés sur les frais existants/);
   assert.match(reimport,/Dernier le 15\/09\/2026/);
   assert.match(reimport,/15\/09\/2027/);
   let token=/name="proposal" value="([^"]+)"/.exec(reimport)[1];
