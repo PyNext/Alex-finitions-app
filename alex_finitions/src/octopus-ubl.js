@@ -140,8 +140,10 @@ function readInvoice(bytes, { purchaseMode = false, details = false } = {}) {
     if (!number || !supplierName || !date || !/^[A-Z]{3}$/.test(currency)) return null;
     const amount = key => {
       const candidates = (captures.get(key) || []).filter(value => value.currency === currency);
-      if (candidates.length !== 1 || !/^-?\d{1,15}(?:\.\d{1,4})?$/.test(candidates[0].text)) return null;
-      return candidates[0].text;
+      if (candidates.length !== 1) return null;
+      // Some UBL documents encode an amount below one euro as .84 rather than 0.84.
+      const value = candidates[0].text.replace(/^(-?)\.(?=\d)/, (_, sign) => `${sign}0.`);
+      return /^-?\d{1,15}(?:\.\d{1,4})?$/.test(value) ? value : null;
     };
     const invoice = { number, supplierName, date, currency, excludingTax: amount('excludingTax'), tax: amount('tax'), includingTax: amount('includingTax') };
     if (!purchaseMode) return invoice;

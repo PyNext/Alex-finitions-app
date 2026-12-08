@@ -63,6 +63,26 @@ test('UBL entrant : destination vérifiée, montants en centimes et aucune TVA d
   assert.equal(purchaseConfig({octopus_sync:true,octopus_sync_user:'x',octopus_sync_password:'x'},'mauvais','id').credentials,null);
 });
 
+test('UBL entrant : accepte la TVA sous un euro sans zéro initial, sans confondre TVAC et solde à payer', async t => {
+  const parsed = readInvoice(Buffer.from(xml({amount:'4',tax:'.84',gross:'4.84'}).replace(
+    '</a:LegalMonetaryTotal>', '<c:PayableAmount currencyID="EUR">0</c:PayableAmount></a:LegalMonetaryTotal>')),{purchaseMode:true});
+  assert.equal(parsed.tax,'0.84');
+  const {ht,tax,gross,direction} = classify(parsed,buyer);
+  assert.deepEqual({ht,tax,gross,direction},{ht:400,tax:84,gross:484,direction:'purchase'});
+  for (const data of [{tax:'.84',gross:'4.85'},{tax:'.',gross:'4.84'},{tax:'.841',gross:'4.84'}]) {
+    assert.equal(classify(readInvoice(Buffer.from(xml({amount:'4',...data})),{purchaseMode:true}),buyer).state,'totals');
+  }
+  const files = new Map([['test.xml',{file:fakeFile('test'),xml:xml({amount:'4',tax:'.84',gross:'4.84'})}]]);
+  const store = purchaseStore(path.join(temp(t),'db.sqlite'));
+  const sync = createPurchaseSync({store,config:configuration,fetchImpl:api(files).request,now:()=>new Date('2026-12-29T12:00:00Z')});
+  await sync.tick();
+  await sync.tick();
+  const p={...vatQuarter('2026-12-29'),today:'2026-12-29'};
+  const overview=store.overview(buyer,p);
+  assert.deepEqual({...overview.totals},{count:1,ht:400,tax:84,gross:484});
+  assert.equal(overview.issues,0);
+});
+
 test('synchronisation incrémentale : dédoublonne, sépare les trimestres, persiste les achats et ne change pas de dossier',async t=>{
   const dir=temp(t), file=path.join(dir,'db.sqlite');
   const files=new Map();

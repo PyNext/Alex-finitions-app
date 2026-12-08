@@ -1,3 +1,6 @@
+## 1.8.45
+- Achats Peppol : reconnaît les montants UBL écrits sans zéro avant le point, avec les mêmes contrôles et sans modifier Octopus.
+
 ## 1.8.44
 - Banque : avertit si une facture proche du même fournisseur présente un montant différent, sans rapprochement automatique.
 
