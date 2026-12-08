@@ -2,8 +2,8 @@
 <header class="page-head">
   <div><h1><%= p.name %></h1><p class="chantier-address"><%= p.address %></p></div>
   <div class="actions">
-    <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>">Fiche client</a>
-    <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>">Devis <%= p.quote_number %></a><% } %>
+    <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>?depuis_chantier=<%= p.id %>">Fiche client</a>
+    <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>?depuis_chantier=<%= p.id %>">Devis <%= p.quote_number %></a><% } %>
   </div>
 </header>
 <%- include('partials/alerts') %>
@@ -54,6 +54,23 @@
 </section>
 <section class="card" id="depenses">
   <div class="page-head"><h2>Dépenses</h2><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>/depenses/nouvelle">Ajouter une dépense</a></div>
+  <% if (duplicateAlerts.length) { %>
+  <details class="chantier-duplicate-alert">
+    <summary><%- include('partials/proposal-badge',{count:duplicateAlerts.length,description:'doublon(s)'}) %>
+      <strong><%= duplicateAlerts.length===1 ? 'Dépense en double à vérifier' : 'Dépenses en double à vérifier' %></strong></summary>
+    <p>Les deux sources sont conservées. La dépense n’est comptée qu’une fois.</p>
+    <ul class="stack">
+    <% for (const { local, octopus } of duplicateAlerts) { %>
+      <li><strong><%= octopus.supplier %> · <%= octopus.reference %></strong>
+        <div class="actions">
+          <a href="<%= base %><%= local.manual ? '/chantiers/'+p.id+'/depenses/'+local.id : '/tva-estimee/achats/'+local.id %>">Dépense enregistrée</a>
+          <a href="<%= base %>/achats-peppol/factures/<%= octopus.id %>">Facture Octopus</a>
+        </div>
+      </li>
+    <% } %>
+    </ul>
+  </details>
+  <% } %>
   <% if (!expenses.length && !supplierPurchases.length) { %><p class="empty">Aucune dépense enregistrée.</p><% } %>
   <div class="stack">
     <% for (const e of expenses) { const vat = purchaseVat(e.net_cents); %>
@@ -85,21 +102,7 @@
     <% } %>
   </div>
 </section>
-<% if (managed) { %>
-<section class="card">
-  <h2>Pointage Home Assistant</h2>
-  <% if (managed.closed) { %>
-    <p>Pointage arrêté. Les heures et dépenses sont conservées.</p>
-    <% if (managed.sync_state !== 'closed') { %><p class="hint">Retrait de la zone à vérifier dans Home Assistant.</p><% } %>
-  <% } else if (managed.sync_state === 'active') { %>
-    <p>Automatique, dès le devis. Zone : <code><%= p.zone %></code></p>
-  <% } else if (managed.lat === null || managed.lon === null) { %>
-    <p>Pointage en pause : confirme l’emplacement sur le devis.</p>
-  <% } else { %>
-    <p>Pointage non confirmé. La zone doit être synchronisée avec Home Assistant.</p>
-  <% } %>
-</section>
-<% } else { %>
+<% if (!p.managed_state) { %>
 <details class="card chantier-webhook">
   <summary>Configurer le pointage Home Assistant</summary>
   <p>Envoie un POST JSON avec <code>zone</code>, <code>event</code> (enter / leave) et <code>at</code> (facultatif). Ajoute le chemin ci-dessous à l’adresse HTTPS directe de Batibot.</p>

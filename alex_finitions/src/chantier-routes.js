@@ -8,6 +8,7 @@ const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
 
+const { projectInvoiceKey, uniqueProjectPurchases } = require('./project-invoice-key');
 const store = db.chantiers;
 const text = (value) => typeof value === 'string' ? value.trim() : '';
 const numId = (value) => /^\d{1,15}$/.test(value) ? Number(value) : 0;
@@ -42,7 +43,7 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, projectPurchases = () => [], projectProposalCount=()=>0 }) {
+function registerChantierPages(app, { render, redirect, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: 'Chantiers', projects: store().list(), fiche: null, proposalCount:projectProposalCount(),
   }));
@@ -103,7 +104,8 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
   app.get('/chantiers/:id/synthese', project, (req, res) => {
     res.set('Cache-Control', 'no-store');
     const id = req.chantier.id;
-    const values = totals(store().days(id), [...store().expenses(id), ...projectPurchases(id)]);
+    const expenses=store().expenses(id);
+    const values = totals(store().days(id), [...expenses, ...uniqueProjectPurchases(expenses,projectPurchases(id))]);
     return res.json({
       hours: hourFormat.format(values.hours) + ' h', labor: formatMoney(values.labor),
       materials: formatMoney(values.materials), margin: formatMoney(values.margin), billable: formatMoney(values.billable),
@@ -113,10 +115,10 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
     const p = req.chantier;
     const days = store().days(p.id);
     const expenses = store().expenses(p.id);
-    const supplierPurchases = projectPurchases(p.id);
+    const supplierPurchases = uniqueProjectPurchases(expenses,projectPurchases(p.id));
     return render(req, res, 'chantier-detail', {
-      title: p.name, p, days, expenses, supplierPurchases, summary: totals(days, [...expenses,...supplierPurchases]),
-      today: dayKey(), token: p.managed_state ? '' : store().token(p.id), managed: store().managed(p.id), purchaseVat, clock, hourFormat,
+      title: p.name, p, days, expenses, supplierPurchases, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases]),
+      today: dayKey(), token: p.managed_state ? '' : store().token(p.id), purchaseVat, clock, hourFormat,
       crewMessage: req.query.equipe==='defaut' ? 'Effectif par défaut enregistré pour les prochaines journées.'
         : req.query.equipe==='jour' ? 'Effectif de la journée enregistré.'
         : req.query.equipe==='retenter' ? 'L’effectif a changé. Vérifie le nombre affiché et réessaie.' : '',
@@ -282,12 +284,17 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
       return expenseForm(req, res, fields, e, errors);
     }
     const stock = fields.kind === 'stock';
-    db.withTransaction(() => {
+    const key=stock?'':projectInvoiceKey(fields.supplier,fields.invoice);
+    const previous=e?.kind==='facture'?projectInvoiceKey(e.supplier,e.invoice_number):'';
+    const inserted=db.withTransaction(() => {
+      if(key && key!==previous && projectInvoiceAlreadyAssigned(key)) return false;
       const saved = store().saveExpense(p.id, e?.id, {
         ...fields, quantity, net, supplier: stock ? STOCK : fields.supplier, invoice: stock ? '' : fields.invoice,
       });
       if (remove.size || photos.length) store().updateExpensePhotos(p.id, e?.id || saved, remove, photos);
+      return true;
     }, true);
+    if(!inserted) return expenseForm(req,res,fields,e,['Cette facture est déjà enregistrée dans les dépenses d’un chantier. Aucun doublon ajouté.']);
     return redirect(req, res, root(p) + '?ok=1#depenses');
   }
   app.post('/chantiers/:id/depenses', project, receiptUpload, saveExpense);

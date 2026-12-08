@@ -78,6 +78,22 @@ test('chantier : fiche et adresse obligatoires, association à un devis du même
   assert.equal((await page('/chantiers/nouveau?devis=' + quote)).headers.get('location'), created.headers.get('location'));
   assert.match(await (await page('/clients/' + client + '/chantiers')).text(), /2025-901/);
   assert.match(await (await page('/devis/' + quote)).text(), /Voir le chantier/);
+  const projectPath=created.headers.get('location').slice(basePath.length);
+  const chantierId=projectPath.split('/').at(-1);
+  const suffix='?depuis_chantier='+chantierId;
+  const landing=await(await page(projectPath)).text();
+  assert.ok(landing.includes('/clients/'+client+suffix));
+  assert.ok(landing.includes('/devis/'+quote+suffix));
+  for(const path of ['/clients/'+client,'/devis/'+quote]) {
+    const markup=await(await page(path+suffix)).text();
+    assert.ok(markup.includes('aria-label="Retour" href="'+basePath+projectPath+'"'));
+    assert.ok(markup.includes('name="depuis_chantier" value="'+chantierId+'"'));
+  }
+  assert.match(await(await page('/clients/'+other+suffix)).text(),/aria-label="Retour" href="[^\"]*\/clients"/);
+  const savedClient=await page('/clients/'+client,{name:'Client du devis',default_vat_rate:'21',depuis_chantier:chantierId});
+  assert.match(savedClient.headers.get('location'),/\?ok=1&depuis_chantier=\d+$/);
+  const savedQuote=await page('/devis/'+quote,{date:day,validity_days:'30',client_id:String(client),default_vat_rate:'21',depuis_chantier:chantierId});
+  assert.match(savedQuote.headers.get('location'),/\?ok=1&depuis_chantier=\d+$/);
   assert.equal((await page('/clients/' + client + '/supprimer', {})).status, 409);
   assert.equal((await page('/devis/' + quote + '/supprimer', {})).status, 409);
   assert.equal((await page('/chantiers', project(client, { zone: 'zone démo' }))).status, 400);
@@ -190,7 +206,15 @@ test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucun
   const detail = await page('/chantiers/' + id);
   assert.match(await detail.text(), /Total à facturer HTVA/);
   const form = await page('/chantiers/' + id + '/heures?date=' + day);
-  assert.match(await form.text(), /15:00:00/);
+  const formMarkup=await form.text();
+  assert.match(formMarkup, /15:00:00/);
+  assert.match(formMarkup, /class="chantier-day-pair chantier-day-times">\s*<label>Arrivée[^\n]*\n\s*<label>Départ/);
+  assert.match(formMarkup, /class="chantier-day-pair">\s*<label>Pause \(min\)[^\n]*\n\s*<label>Personnes/);
+  assert.match(formMarkup, /<details class="chantier-day-note">\s*<summary>Note \(facultative\)/);
+  assert.match(formMarkup, /aria-label="Retour" href="[^"]*\/chantiers\/\d+#heures"/);
+  const css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
+  assert.match(css,/\.chantier-day-pair \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css,/\.chantier-day-pair input\s*\{[^}]*max-width: 100%[^}]*height: 44px/);
   const firstRevision = S.day(id, day).revision;
   await event(id, token, 'Synthèse', 'leave', time('16:00'));
   const edits = { day, revision: firstRevision, arrival: '08:00', departure: '16:00', pause: '45', people: '3', note: 'Pause vérifiée' };
@@ -202,6 +226,7 @@ test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucun
   assert.equal(S.day(id, day).pause, 45);
   assert.equal(S.day(id, day).people, 3);
   assert.equal(S.day(id, day).note, 'Pause vérifiée');
+  assert.match(await(await page('/chantiers/'+id+'/heures?date='+day)).text(),/<details class="chantier-day-note" open>[\s\S]*?>Pause vérifiée<\/textarea>/);
   assert.equal((await page('/chantiers/' + id + '/heures', { ...edits, day: '2099-01-01' })).status, 400);
   assert.equal((await page('/chantiers/' + id + '/depenses/nouvelle')).status, 200);
   const expense = { day, description: 'Vis', quantity: '2', kind: 'stock', net: '100,00', source: 'Test catalogue' };
@@ -221,6 +246,48 @@ test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucun
   assert.equal((await page('/chantiers/' + other + '/depenses/' + e.id + '/supprimer', {})).status, 404);
   assert.equal((await page('/chantiers/' + id + '/depenses/' + e.id + '/supprimer', {})).status, 302);
   assert.equal(S.expenses(id).length, 0);
+});
+
+test('Chantier démo : la même facture saisie et liée depuis Octopus ne compte qu’une fois', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const sql = new DatabaseSync(path.join(temp,'app.db'));
+  try {
+    const client = fictitiousClient('Chantier démo démo');
+    const id = db.chantiers().create(project(client, { zone: 'Chantier démo doublon test', quote: null }));
+    const uri = '/chantiers/' + id;
+    const manual = { day, description:'Ancien relevé Sheets', quantity:'1', kind:'facture', supplier:'Exemple 3 SRL', invoice:'20/987656', net:'110,00' };
+    const remote=sql.prepare(`INSERT INTO peppol_purchase_invoices
+      (buyer,identity,reference,supplier,day,ht,tax,gross,credit,job_refs)
+      VALUES (?,?,?,?,?,11000,2310,13310,0,'["Chantier démo"]')`);
+    const add=(identity,reference,supplier)=>Number(remote.run('BE0800478939',identity,reference,supplier,day).lastInsertRowid);
+    const duplicate=add('demo-vector-duplicate','20/987656','SRL EXEMPLE 3');
+    const distinct=add('demo-vector-distinct','20/987657','EXEMPLE 3 SRL');
+    // Build the historical state directly: the old app allowed both records.
+    assert.equal((await page(uri+'/depenses',manual)).status,302);
+    const beforeLink=await (await page(uri)).text();
+    assert.match(beforeLink,/Dépense en double à vérifier/);
+    assert.ok(beforeLink.includes('/achats-peppol/factures/'+duplicate+'">Facture Octopus'));
+    sql.prepare('INSERT INTO peppol_project_links VALUES (?,?)').run(duplicate,id);
+    sql.prepare('INSERT INTO peppol_project_links VALUES (?,?)').run(distinct,id);
+    const html=await (await page(uri)).text();
+    assert.match(html,/Ancien relevé Sheets/);
+    assert.match(html,/Dépense en double à vérifier/);
+    assert.match(html,/Dépense enregistrée<\/a>/);
+    assert.equal((html.match(new RegExp('/achats-peppol/factures/'+duplicate+'(?=["#])','g'))||[]).length,1);
+    assert.match(html,new RegExp('/achats-peppol/factures/'+distinct+'(?=["#])'));
+    assert.match((await (await page(uri+'/synthese')).json()).materials,/220,00/);
+    // New duplicates are rejected in either order; same amount alone doesn't match.
+    const manualAgain=await page(uri+'/depenses',{...manual,supplier:'SRL EXEMPLE 3',invoice:'20 / 987656'});
+    assert.equal(manualAgain.status,400);
+    assert.match(await manualAgain.text(),/Aucun doublon ajouté/);
+    const afterPeppol=await page(uri+'/depenses',{...manual,invoice:'20/987657'});
+    assert.equal(afterPeppol.status,400);
+    assert.equal((await page(uri+'/depenses',{...manual,invoice:'20/987658'})).status,302);
+    assert.equal((await page(uri+'/depenses',{...manual,invoice:'20/987657',supplier:'Autre fournisseur'})).status,302);
+    assert.equal(db.chantiers().expenses(id).length,3);
+    const other=db.chantiers().create(project(client,{zone:'Autre site sans doublon',quote:null}));
+    assert.doesNotMatch(await (await page('/chantiers/'+other)).text(),/Dépense en double à vérifier/);
+  } finally { sql.close(); }
 });
 
 test('migration additive et réexécutable avec un client et un devis historiques', () => {

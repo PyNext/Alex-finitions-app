@@ -8,6 +8,7 @@
   <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
 <% } else { %>
 <form id="quote-form"<% if (!invoice) { %> data-workspace="quote"<% } %> method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
+  <% if (!invoice && typeof chantierRetour !== 'undefined' && chantierRetour) { %><input type="hidden" name="depuis_chantier" value="<%= chantierRetour %>"><% } %>
   <button type="submit" name="action" value="save" hidden>Enregistrer</button>
   <div class="page-head">
     <div>

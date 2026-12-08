@@ -33,7 +33,9 @@
 <section class="card stack" id="chantier-peppol">
   <h2>Chantier <%- include('partials/proposal-badge', {count:!assigned&&matches.length?1:0,description:'achat à rattacher'}) %></h2>
   <% if(notice) { %><p class="error" role="alert"><%= notice %></p><% } %>
-  <% if(assigned) { %>
+  <% if(existingProject && candidates.some(p=>p.id===existingProject)) { %>
+    <a class="record" href="<%= base %>/chantiers/<%= existingProject %>#depenses">Déjà enregistrée dans les dépenses du chantier</a>
+  <% } else if(assigned) { %>
     <a class="record" href="<%= base %>/chantiers/<%= assigned.id %>#depenses"><%= assigned.name %> · Voir les dépenses</a>
     <form method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
       <input type="hidden" name="project" value="<%= assigned.id %>">

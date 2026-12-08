@@ -2,7 +2,7 @@
 
 const { DatabaseSync } = require('node:sqlite');
 const { listOctopus, previewOctopus } = require('./octopus-direct');
-const { fixedCostImportKey: normalize } = require('./fixed-cost-import');
+const { invoiceKey, projectInvoiceSources } = require('./project-invoice-key');
 const {references,suggestFromReferences} = require('./purchase-chantier-match');
 const { safeDate } = require('./octopus-ubl');
 const { vatQuarter } = require('./dashboard');
@@ -99,24 +99,29 @@ function purchaseStore(file) {
   const rememberRefs=(db,buyer,id,invoice)=>Array.isArray(invoice.jobRefs) && db.prepare(
     'UPDATE peppol_purchase_invoices SET job_refs=? WHERE buyer=? AND id=? AND identity=? AND job_refs IS NULL'
   ).run(JSON.stringify(invoice.jobRefs||[]),buyer,id,invoiceIdentity(invoice));
-  function duplicateExpense(db, invoice) {
-    const ref=invoice.reference.trim().toUpperCase();
-    const supplier=normalize(invoice.supplier);
-    if(!supplier) return false;
-    return [
-      ...db.prepare("SELECT supplier FROM chantier_expenses WHERE kind='facture' AND upper(trim(invoice_number))=?").all(ref),
-      ...db.prepare('SELECT supplier FROM vat_purchase_register WHERE project_id IS NOT NULL AND upper(trim(reference))=?').all(ref),
-    ].some(row=>normalize(row.supplier)===supplier);
+  function existingExpenses(db) {
+    const {manual,vat}=projectInvoiceSources(db);
+    return new Map([...vat,...manual].map(row=>[invoiceKey(row),row.project_id]).filter(([key])=>key));
   }
   return {
     rememberRefs: (buyer,id,invoice)=>dbUse(db=>rememberRefs(db,buyer,id,invoice)),
-    projectProposals: (buyer,period,projects)=> projects?.length ? dbUse(db=>db.prepare(`SELECT a.id,a.supplier,a.reference,a.job_refs
+    // The calling chantier write holds BEGIN IMMEDIATE; this read sees the
+    // latest committed data while competing writers cannot add another row.
+    projectInvoiceAlreadyAssigned: (buyer,key)=>dbUse(db=>{
+      if(existingExpenses(db).has(key)) return true;
+      return projectInvoiceSources(db).peppol(buyer).some(row=>invoiceKey(row)===key);
+    }),
+    existingProject: invoice=>dbUse(db=>existingExpenses(db).get(invoiceKey(invoice)) || null),
+    projectProposals: (buyer,period,projects)=> projects?.length ? dbUse(db=>{
+      const existing=existingExpenses(db);
+      return db.prepare(`SELECT a.id,a.supplier,a.reference,a.job_refs
       FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ? AND a.direction='purchase' AND a.credit=0
       AND a.job_refs IS NOT NULL AND a.job_refs <> '[]'
       AND NOT EXISTS (SELECT 1 FROM peppol_project_links WHERE invoice_id=a.id)
       AND NOT EXISTS (SELECT 1 FROM peppol_project_ignored WHERE invoice_id=a.id)`)
       .all(buyer,period.from,period.today<period.to?period.today:period.to)
-      .filter(row=>suggestFromReferences(references(row.job_refs),projects).length && !duplicateExpense(db,row)).map(row=>row.id)) : [],
+      .filter(row=>!existing.has(invoiceKey(row)) && suggestFromReferences(references(row.job_refs),projects).length).map(row=>row.id);
+    }) : [],
     ignoreProject: (buyer,id,ignore)=>dbUse(db=>ignore
       ? db.prepare(`INSERT OR IGNORE INTO peppol_project_ignored SELECT id FROM peppol_purchase_invoices WHERE buyer=? AND id=?
         AND direction='purchase' AND credit=0 AND NOT EXISTS (SELECT 1 FROM peppol_project_links WHERE invoice_id=?)`).run(buyer,id,id).changes
@@ -128,9 +133,9 @@ function purchaseStore(file) {
       try {
         const invoice=db.prepare("SELECT * FROM peppol_purchase_invoices WHERE buyer=? AND id=? AND direction='purchase' AND credit=0").get(buyer,id);
         if(!invoice || !db.prepare('SELECT 1 FROM chantiers WHERE id=?').get(project)) return 'invalid';
+        if(existingExpenses(db).has(invoiceKey(invoice))) return 'duplicate';
         const assigned=db.prepare('SELECT project_id FROM peppol_project_links WHERE invoice_id=?').get(id);
         if(assigned) return assigned.project_id===project ? 'ok' : 'assigned';
-        if(duplicateExpense(db,invoice)) return 'duplicate';
         db.prepare('INSERT INTO peppol_project_links VALUES (?,?)').run(id,project);
         db.prepare('DELETE FROM peppol_project_ignored WHERE invoice_id=?').run(id);
         db.exec('COMMIT'); committed=true;
@@ -139,9 +144,32 @@ function purchaseStore(file) {
     }),
     detachProject: (buyer,id,project)=>dbUse(db=>db.prepare(`DELETE FROM peppol_project_links WHERE invoice_id=? AND project_id=?
       AND EXISTS (SELECT 1 FROM peppol_purchase_invoices WHERE buyer=? AND id=?)`).run(id,project,buyer,id).changes),
-    projectPurchases: (buyer,project)=>dbUse(db=>db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.gross,a.tax AS vat,a.ht AS net_cents,1 AS peppol
-      FROM peppol_purchase_invoices a JOIN peppol_project_links l ON l.invoice_id=a.id WHERE a.buyer=? AND l.project_id=?
-      ORDER BY a.day DESC,a.id DESC`).all(buyer,project).filter(invoice=>!duplicateExpense(db,invoice))),
+    projectPurchases: (buyer,project)=>dbUse(db=>{
+      const rows=db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.gross,a.tax AS vat,a.ht AS net_cents,1 AS peppol
+        FROM peppol_purchase_invoices a JOIN peppol_project_links l ON l.invoice_id=a.id WHERE a.buyer=? AND l.project_id=?
+        ORDER BY a.day DESC,a.id DESC`).all(buyer,project);
+      if(!rows.length) return rows;
+      const existing=existingExpenses(db);
+      return rows.filter(row=>!existing.has(invoiceKey(row)));
+    }),
+    projectDuplicates: (buyer,project)=>buyer ? dbUse(db=>{
+      const {manual,vat}=projectInvoiceSources(db);
+      const local=new Map();
+      for(const row of [...vat.map(row=>({...row,manual:false})),...manual.map(row=>({...row,manual:true}))]) {
+        if(row.project_id!==project) continue;
+        const key=invoiceKey(row);
+        if(key) local.set(key,row);
+      }
+      if(!local.size) return [];
+      const matches=new Map();
+      for(const row of db.prepare(`SELECT id,supplier,reference FROM peppol_purchase_invoices
+        WHERE buyer=? AND direction='purchase' AND credit=0 ORDER BY day DESC,id DESC`).iterate(buyer)) {
+        const key=invoiceKey(row);
+        if(local.has(key) && !matches.has(key)) matches.set(key,{octopus:row,local:local.get(key)});
+        if(matches.size===local.size) break;
+      }
+      return [...matches.values()];
+    }) : [],
     refsPending: (buyer,from,limit)=>dbUse(db=>db.prepare(`SELECT f.file_day AS fileDate,f.name AS fileName,a.id AS invoiceId
       FROM peppol_purchase_invoices a JOIN peppol_purchase_sources s ON s.buyer=a.buyer AND s.invoice_id=a.id
       JOIN peppol_purchase_files f ON f.buyer=s.buyer AND f.file_day=s.file_day AND f.name=s.name AND f.state='imported'

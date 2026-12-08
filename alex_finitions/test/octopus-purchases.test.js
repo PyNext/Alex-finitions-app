@@ -398,8 +398,8 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   const db=new (require('node:sqlite').DatabaseSync)(file);
   db.exec(`CREATE TABLE chantiers(id INTEGER PRIMARY KEY);
     INSERT INTO chantiers VALUES (1),(2);
-    CREATE TABLE chantier_expenses(supplier,invoice_number,kind);
-    CREATE TABLE vat_purchase_register(supplier,reference,project_id);`);
+    CREATE TABLE chantier_expenses(id INTEGER PRIMARY KEY,chantier_id,supplier,invoice_number,kind);
+    CREATE TABLE vat_purchase_register(id INTEGER PRIMARY KEY,supplier,reference,project_id,chantier_expense_id);`);
   t.after(()=>db.close());
   function add(name,credit=false,client=buyer) {
     const invoice=readInvoice(Buffer.from(xml({number:name,credit,client}).replace(/(<c:ID>[^<]+<\/c:ID>)/,'$1<c:BuyerReference>Waterloo</c:BuyerReference>')),{purchaseMode:true});
@@ -409,7 +409,7 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
     return store.details(owner,vatQuarter('2026-12-30'),0,credit?'avoirs':'achats').rows.find(row=>row.reference===name).id;
   }
   const id=add('W-01'), credit=add('W-02',true), other=add('W-03',false,'BE0234567891'), duplicate=add('W-04');
-  db.exec("INSERT INTO chantier_expenses VALUES ('exemple Fournisseur','W-04','facture')");
+  db.exec("INSERT INTO chantier_expenses VALUES (1,1,'SRL exemple Fournisseur','W - 04','facture')");
   const projects=[1,2].map(n=>({id:n,name:'Chantier '+n,address:n+' rue du Test, Waterloo',client_name:'Client '+n,quote_number:'2026-00'+n}));
   const express=require('express'),app=express();
   app.use(express.urlencoded({extended:false}));
@@ -440,6 +440,9 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   assert.equal((await send(id,'attach','3')).status,400);
   assert.equal((await send(credit,'attach','1')).status,404);
   assert.equal((await send(other,'attach','1')).status,404);
+  const already=await (await fetch(base+duplicate)).json();
+  assert.equal(already.existingProject,1);
+  assert.deepEqual(already.matches,[]);
   assert.equal((await send(duplicate,'attach','1')).status,409);
   assert.equal((await send(id,'ignore','')).status,302);
   assert.deepEqual(store.projectProposals(buyer,period,projects),[]);

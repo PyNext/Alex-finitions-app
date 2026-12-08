@@ -1078,6 +1078,18 @@ body.login main {
 .chantier-webhook summary { font-weight: 700; cursor: pointer; }
 .chantier-overnight { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .chantier-overnight input[type="checkbox"] { width: auto; }
+.chantier-day-title p { margin: 3px 0 0; color: var(--muted); }
+.chantier-day-form { max-width: 525px; gap: 8px; padding: 12px; }
+.chantier-day-form .hint { margin: 0; }
+.chantier-day-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.chantier-day-pair > label { min-width: 0; }
+.chantier-day-pair input { width: 100%; max-width: 100%; min-width: 0; height: 44px; padding: 7px 8px; }
+.chantier-day-pair input[type="time"] { appearance: none; -webkit-appearance: none; text-align: left; }
+.chantier-day-pair input[type="time"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
+.chantier-day-note summary { display: list-item; cursor: pointer; min-height: 36px; padding: 7px 0; box-sizing: border-box; }
+.chantier-day-note textarea { display: block; min-height: 50px; padding: 7px 8px; }
+.chantier-day-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 699px) { .has-nav .chantier-day-back { display: none; } }
 .chantier-webhook label { margin-top: 10px; }
 
 .quote-jobsite-default { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
@@ -1435,3 +1447,13 @@ a.mobile-money-coverage > .proposal-badge, a.mobile-money-unpaid > .proposal-bad
 a.mobile-money-coverage > .coverage-value + .proposal-badge,
 a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { margin-left: 0; }
 .peppol-purchase-meta > .proposal-badge { min-width: 20px; }
+
+.chantier-duplicate-alert {
+  margin: .5rem 0 1rem;
+  padding: .65rem .8rem;
+  border: 1px solid currentColor;
+  border-radius: .75rem;
+}
+.chantier-duplicate-alert summary { cursor: pointer; }
+.chantier-duplicate-alert p { margin: .6rem 0; }
+.chantier-duplicate-alert .actions { gap: .75rem; }

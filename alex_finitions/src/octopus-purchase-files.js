@@ -64,9 +64,10 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     if(document && invoice.job_refs===null) store.rememberRefs(company,invoice.id,document);
     const refs=document?.jobRefs||references(invoice.job_refs);
     const candidates=invoice.direction==='purchase'&&!invoice.credit ? projects() : [];
-    const matches=invoice.project_ignored ? [] : suggestFromReferences(refs,candidates);
+    const existingProject=candidates.length ? store.existingProject(invoice) : null;
+    const matches=invoice.project_ignored || existingProject ? [] : suggestFromReferences(refs,candidates);
     const assigned=candidates.find(p=>p.id===invoice.project_id);
-    return renderFile(req,res,{invoice,document,refs,matches,assigned,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
+    return renderFile(req,res,{invoice,document,refs,matches,assigned,existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
       back:vatQuarter(invoice.day).from,category:invoice.credit?'avoirs':invoice.direction==='sale'?'ventes':'achats',
       pdfHref:document?.pdf ? PAGE+'/factures/'+invoice.id+'/pdf' : '',pdfJsPath,originalAvailable:Boolean(invoice.file_id)},status);
   }

@@ -1,20 +1,23 @@
 <%- include('partials/head') %>
-<div class="page-head"><div><h1>Heures du <%= formatDate(key) %></h1><p><%= p.name %></p></div><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>#heures">Retour</a></div>
+<div class="page-head chantier-day-title"><div><h1>Heures du <%= formatDate(key) %></h1><p><%= p.name %></p></div><a class="btn secondary chantier-day-back" href="<%= base %>/chantiers/<%= p.id %>#heures">Retour</a></div>
 <%- include('partials/alerts') %>
-<form class="card stack" method="post" action="<%= base %>/chantiers/<%= p.id %>/heures">
+<form class="card stack chantier-day-form" method="post" action="<%= base %>/chantiers/<%= p.id %>/heures">
   <input type="hidden" name="day" value="<%= key %>">
   <input type="hidden" name="revision" value="<%= revision %>">
-  <div class="grid-2">
+  <div class="chantier-day-pair chantier-day-times">
     <label>Arrivée<input type="time" step="1" name="arrival" value="<%= values.arrival %>"></label>
     <label>Départ<input type="time" step="1" name="departure" value="<%= values.departure %>"></label>
   </div>
-  <label class="chantier-overnight"><input type="checkbox" name="overnight" value="1"<%= values.overnight ? ' checked' : '' %>> Le départ est le lendemain</label>
-  <div class="grid-2">
-    <label>Pause (minutes)<input inputmode="decimal" name="pause" value="<%= values.pause %>"></label>
-    <label>Nombre de personnes<input type="number" min="1" max="99" name="people" placeholder="<%= values.basePeople %> par défaut" value="<%= values.people %>"></label>
+  <label class="chantier-overnight"><input type="checkbox" name="overnight" value="1"<%= values.overnight ? ' checked' : '' %>> Départ le lendemain</label>
+  <div class="chantier-day-pair">
+    <label>Pause (min)<input inputmode="decimal" name="pause" value="<%= values.pause %>"></label>
+    <label>Personnes<input type="number" min="1" max="99" name="people" placeholder="<%= values.basePeople %> par défaut" value="<%= values.people %>"></label>
   </div>
-  <label>Note<textarea name="note" rows="3" maxlength="1000"><%= values.note %></textarea></label>
-  <p class="hint">Corriger une valeur automatique la fixe pour cette journée. Les champs non modifiés continuent à suivre le pointage. La pause n’est pas déduite.</p>
-  <button type="submit">Enregistrer</button>
+  <details class="chantier-day-note"<%= values.note ? ' open' : '' %>>
+    <summary>Note (facultative)</summary>
+    <textarea name="note" rows="2" maxlength="1000" aria-label="Note de la journée"><%= values.note %></textarea>
+  </details>
+  <p class="hint">Seules les valeurs modifiées remplacent le pointage. La pause n’est pas déduite.</p>
+  <div class="chantier-day-actions"><button type="submit">Enregistrer</button></div>
 </form>
 <%- include('partials/foot') %>

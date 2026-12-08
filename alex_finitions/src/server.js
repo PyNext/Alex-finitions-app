@@ -334,7 +334,7 @@ function mobileBack(view, data) {
     case 'clients-list':
     case 'articles-list':
     case 'invoices-list': return '/menu';
-    case 'quote-form': return data.invoice ? '/factures' : '/devis';
+    case 'quote-form': return data.invoice ? '/factures' : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis';
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return '/factures';
@@ -432,7 +432,7 @@ installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redir
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
-registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()) });
+registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {
@@ -923,6 +923,15 @@ function safeLocalPath(value) {
   return text;
 }
 
+function chantierSource(req) {
+  const raw=req.query.depuis_chantier ?? req.body?.depuis_chantier;
+  return typeof raw==='string' && /^[1-9]\d{0,14}$/.test(raw) ? Number(raw) : 0;
+}
+function clientChantierSource(req,clientId) {
+  const id=chantierSource(req);
+  return id && db.chantiers().get(id)?.client_id===clientId ? id : 0;
+}
+
 function clientById(value) {
   const id = Number(value);
   if (!Number.isInteger(id) || id <= 0) return null;
@@ -996,9 +1005,11 @@ app.get('/clients/:id/emplacement-devis', (req, res) => {
 app.get('/clients/:id', (req, res) => {
   const client = db.getClient(Number(req.params.id));
   if (!client) return res.status(404).type('text/plain').send('Client introuvable.');
+  const chantierRetour=clientChantierSource(req,client.id);
   render(req, res, 'client-form', {
     title: client.name,
     fiche: client,
+    chantierRetour, retour:chantierRetour?'/chantiers/'+chantierRetour:'',
     saved: req.query.ok === '1',
   });
 });
@@ -1007,12 +1018,14 @@ app.post('/clients/:id', (req, res) => {
   const id = Number(req.params.id);
   const existing = db.getClient(id);
   if (!existing) return res.status(404).type('text/plain').send('Client introuvable.');
+  const chantierRetour=clientChantierSource(req,id);
   const { errors, client } = readClient(req.body, existing);
   if (errors.length) {
-    return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors });
+    return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors,
+      chantierRetour, retour:chantierRetour?'/chantiers/'+chantierRetour:'' });
   }
   db.updateClient(id, client);
-  redirect(req, res, `/clients/${id}?ok=1`);
+  redirect(req, res, `/clients/${id}?ok=1`+(chantierRetour?'&depuis_chantier='+chantierRetour:''));
 });
 
 app.post('/clients/:id/supprimer', (req, res) => {
@@ -1377,6 +1390,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
     invoice: null, pdfJsPath,
     chantier: statusCode === 200 ? linked : null,
+    chantierRetour: linked?.id===chantierSource(req) ? linked.id : 0,
     autoZones,
     zoneNeedsPoint: req.query.zone === 'adresse',
     zoneOverlap: req.query.zone === 'double',
@@ -1482,7 +1496,7 @@ function handleQuotePost(req, res, existing) {
   let hash = '';
   if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
   else if (/^(up|down|delete):/.test(action)) hash = '#lignes';
-  return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${hash}`);
+  return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${chantier?.id===chantierSource(req)?'&depuis_chantier='+chantier.id:''}${hash}`);
 }
 
 app.get('/devis', (req, res) => {

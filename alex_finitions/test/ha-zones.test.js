@@ -99,7 +99,8 @@ test('devis brouillon : la fiche localisée démarre le pointage avant acceptati
   assert.match(p.zone, /^batibot_\d+_[a-f0-9]{16}$/);
   assert.ok(!p.zone.includes('Fictif'));
   const detail = await request('/chantiers/' + p.id).then(r => r.text());
-  assert.match(detail, /Pointage non confirmé/);
+  assert.match(detail, /<h2>Heures<\/h2>/);
+  assert.doesNotMatch(detail, /Pointage Home Assistant|Pointage non confirmé/);
   assert.doesNotMatch(detail, /Bearer /);
   const second = await request('/devis', quoteForm(client, 'brouillon', address));
   assert.equal(db.chantiers().forQuote(idFrom(second)), undefined);
@@ -122,6 +123,9 @@ test('devis brouillon : la fiche localisée démarre le pointage avant acceptati
   emit('enter', '08:00');
   emit('leave', '12:00');
   assert.equal(db.chantiers().days(p.id)[0].seconds, 4 * 3600);
+  const activeDetail=await request('/chantiers/' + p.id).then(r => r.text());
+  assert.match(activeDetail,/08:00 → 12:00/);
+  assert.doesNotMatch(activeDetail, /Pointage Home Assistant|Automatique, dès le devis/);
   await request('/devis/' + quote, quoteForm(client, 'brouillon', 'Nouvelle adresse'));
   assert.equal(db.chantiers().managed(p.id).lat, null);
   await sync.kick();

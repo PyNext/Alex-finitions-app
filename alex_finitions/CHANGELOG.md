@@ -1,3 +1,9 @@
+## 1.8.49
+- Chantiers : retire la carte technique de pointage automatique en bas de la fiche, sans changer l’enregistrement des heures.
+- Chantiers : reconnaît une facture déjà saisie à la main malgré la position de « SRL », évite une nouvelle proposition Peppol et ne compte qu’une fois les anciens doublons entre sources. Une alerte sur le chantier permet de consulter les deux sources.
+- Chantiers : formulaire quotidien compact, heures et effectif regroupés, note facultative repliable.
+- Navigation mobile : la flèche suit le parcours dans Batibot et revient au chantier après ouverture d’un devis ou d’une fiche client.
+
 ## 1.8.48
 - Chantiers : effectif par défaut des nouvelles journées et boutons +/− sur chaque pointage, sans modifier les heures.
 

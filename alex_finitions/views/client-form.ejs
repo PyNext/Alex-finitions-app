@@ -8,7 +8,8 @@
 </div>
 <%- include('partials/alerts') %>
 <form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack">
-  <% if (retour) { %><input type="hidden" name="retour" value="<%= retour %>"><% } %>
+  <% if (retour && !fiche.id) { %><input type="hidden" name="retour" value="<%= retour %>"><% } %>
+  <% if (typeof chantierRetour !== 'undefined' && chantierRetour) { %><input type="hidden" name="depuis_chantier" value="<%= chantierRetour %>"><% } %>
   <label>Nom / société
     <input name="name" required value="<%= fiche.name %>" autocomplete="organization">
   </label>
