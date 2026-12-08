@@ -1367,22 +1367,33 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .cash-range-picker { min-width: 0; position: relative; border: 0; padding: 0; margin: 0; }
 .cash-range-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cash-range-options { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
-.cash-range-options label { display: grid; min-height: 36px; place-items: center; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; font-size: .75rem; color: var(--ink); }
+.cash-range-options label { display: grid; min-height: 44px; place-items: center; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; font-size: .75rem; color: var(--ink); }
 .cash-range-panel { display: none; }
 :is([data-cash-select="1"]:checked ~ [data-cash-panel="1"], [data-cash-select="3"]:checked ~ [data-cash-panel="3"], [data-cash-select="6"]:checked ~ [data-cash-panel="6"], [data-cash-select="year"]:checked ~ [data-cash-panel="year"]) { display: block; }
 :is([data-cash-select="1"]:checked ~ .cash-range-options [data-cash-label="1"], [data-cash-select="3"]:checked ~ .cash-range-options [data-cash-label="3"], [data-cash-select="6"]:checked ~ .cash-range-options [data-cash-label="6"], [data-cash-select="year"]:checked ~ .cash-range-options [data-cash-label="year"]) { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 :is([data-cash-select="1"]:focus-visible ~ .cash-range-options [data-cash-label="1"], [data-cash-select="3"]:focus-visible ~ .cash-range-options [data-cash-label="3"], [data-cash-select="6"]:focus-visible ~ .cash-range-options [data-cash-label="6"], [data-cash-select="year"]:focus-visible ~ .cash-range-options [data-cash-label="year"]) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cash-bars { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: 6px; }
+.cash-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .cash-bar-month { min-width: 0; }
 .cash-bar-month::first-letter { text-transform: uppercase; }
 .cash-bar-entry { background: #81a17a; }
 .cash-bar-exit { background: #d08667; }
 .cash-history summary { display: list-item; padding: 5px 0; font-size: .78rem; cursor: pointer; }
-.cash-history .cash-history-detail { display: block; min-width: 0; border-top: 1px solid var(--line); padding: 6px 2px; }
-.cash-history-detail strong { display: block; font-size: .78rem; }
+.cash-history .cash-history-detail { display: block; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.13); padding: 9px 10px 8px; }
+.cash-history-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px; margin-bottom: 4px; }
+.cash-history-row-head strong { font-size: .82rem; }
+.cash-history-row-net { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cash-history-detail dl { margin: 0; font-size: .75rem; }
-.cash-history-detail dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; border: 0; padding: 2px 0; }
-.cash-history-detail dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.cash-history-detail dl div { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 13ch; align-items: center; gap: 3px 9px; border: 0; padding: 2px 0; }
+.cash-history-detail dd { grid-column: 3; grid-row: 1; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.cash-history-detail .cash-month-rail { grid-column: 2; grid-row: 1; height: 6px; }
+.cash-history-detail .cash-amount-entry { color: #b8d7aa; }
+.cash-history-detail .cash-amount-exit { color: #f2a483; }
+.cash-history-detail .cash-bar-entry { background: #b8d7aa; }
+.cash-history-detail .cash-bar-exit { background: #f2a483; }
+@media (max-width: 340px) {
+  .cash-history-detail dl div { column-gap: 5px; }
+  .cash-history-row-head strong { font-size: .76rem; }
+}
 .cash-history-note { margin: 5px 0; }
 
 .cash-history .cash-month-values { display: grid; gap: 7px; margin: 8px 0 6px; font-size: .75rem; }

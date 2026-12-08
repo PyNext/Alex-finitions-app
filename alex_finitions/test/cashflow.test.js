@@ -115,7 +115,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
   const chartBefore=homeBefore.split('id="cash-history-mobile"')[1].split('</section>')[0];
   const rowBefore=chartBefore.split('data-month="'+p.from.slice(0,7)+'"')[1].split('data-month=')[0];
-  assert.match(rowBefore,/Entrées<\/dt><dd>150,00\s+€[\s\S]*Sorties<\/dt><dd>32,00\s+€[\s\S]*Variation<\/dt><dd>\+118,00\s+€/);
+  assert.match(rowBefore,/Variation : <\/span>\+118,00\s+€[\s\S]*Entrées<\/dt>\s*<dd class="cash-amount-entry">150,00\s+€[\s\S]*Sorties<\/dt>\s*<dd class="cash-amount-exit">32,00\s+€/);
   assert.match(homeBefore,/id="cash-history-desktop"/);
   page=await(await get('/solde?vue=trimestre')).text();
   assert.match(page,/\+118,00\s+€/);
@@ -147,7 +147,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.equal(shared.status,200);
   const chartAfter= (await (await get('/')).text()).split('id="cash-history-mobile"')[1].split('</section>')[0];
   const monthAfter=chartAfter.split('data-month="'+prior.slice(0,7)+'"')[1].split('data-month=')[0];
-  assert.match(monthAfter,/Sorties<\/dt><dd>55,00\s+€[\s\S]*Variation<\/dt><dd>-55,00\s+€/);
+  assert.match(monthAfter,/Variation : <\/span>-55,00\s+€[\s\S]*Sorties<\/dt>\s*<dd class="cash-amount-exit">55,00\s+€/);
   const recap=await shared.text();
   assert.match(recap,/1 mouvement\(s\) ajouté/);
   assert.doesNotMatch(recap,/mise à jour en attente|nouveau mouvement/);

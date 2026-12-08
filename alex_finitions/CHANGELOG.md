@@ -1,3 +1,6 @@
+## 1.8.50
+- Accueil : remplace les petites cases de trésorerie par une liste sur toute la largeur, avec les montants à côté des barres et les mois les plus récents en premier.
+
 ## 1.8.49
 - Chantiers : retire la carte technique de pointage automatique en bas de la fiche, sans changer l’enregistrement des heures.
 - Chantiers : reconnaît une facture déjà saisie à la main malgré la position de « SRL », évite une nouvelle proposition Peppol et ne compte qu’une fois les anciens doublons entre sources. Une alerte sur le chantier permet de consulter les deux sources.

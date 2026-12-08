@@ -38,14 +38,25 @@
             <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
           <% } else { const max = Math.max(1,...range.months.flatMap(month=>[month.entries,month.exits])); %>
             <div class="cash-bars" role="list" aria-label="Trésorerie par mois">
-              <% for(const month of range.months) { %>
+              <% for(const month of [...range.months].reverse()) { %>
                 <div class="cash-history-detail" role="listitem" data-month="<%= month.month %>">
-                  <strong class="cash-bar-month"><%= formatMonth.format(new Date(month.month+'-01T00:00:00Z')) %></strong>
+                  <div class="cash-history-row-head">
+                    <strong class="cash-bar-month"><%= formatMonth.format(new Date(month.month+'-01T00:00:00Z')) %></strong>
+                    <% if(month.count) { %>
+                      <strong class="cash-history-row-net <%= month.net < 0 ? 'cash-amount-exit' : month.net > 0 ? 'cash-amount-entry' : '' %>">
+                        <span class="cash-range-sr">Variation : </span><%= signed(month.net) %>
+                      </strong>
+                    <% } %>
+                  </div>
                   <% if(month.count) { %>
                     <dl>
-                      <div><dt>Entrées</dt><dd><%= formatMoney(month.entries) %></dd><span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-entry" style="--cash-width: <%= 100*month.entries/max %>%"></span></span></div>
-                      <div><dt>Sorties</dt><dd><%= formatMoney(month.exits) %></dd><span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-exit" style="--cash-width: <%= 100*month.exits/max %>%"></span></span></div>
-                      <div><dt>Variation</dt><dd><%= signed(month.net) %></dd></div>
+                      <% for(const [label,cents,kind] of [['Entrées',month.entries,'entry'],['Sorties',month.exits,'exit']]) { %>
+                        <div>
+                          <dt><%= label %></dt>
+                          <dd class="cash-amount-<%= kind %>"><%= formatMoney(cents) %></dd>
+                          <span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-<%= kind %>" style="--cash-width: <%= 100*cents/max %>%"></span></span>
+                        </div>
+                      <% } %>
                     </dl>
                   <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
                 </div>

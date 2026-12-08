@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const ejs=require('ejs');
 const {formatMoney}=require('../src/format');
+const css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
 const template=fs.readFileSync(path.join(__dirname,'../views/partials/cashflow-chart.ejs'),'utf8');
 const months=[
   {month:'2026-11',label:'novembre',count:1,entries:100000,exits:0,net:100000},
@@ -32,7 +33,16 @@ test('la carte mensuelle est suivie de quatre périodes avec les montants près 
   assert.deepEqual([...details.matchAll(/data-cash-panel="([^"]+)"/g)].map(m=>m[1]),['1','3','6','year']);
   assert.match(details,/class="cash-bars"/);
   assert.match(details,/Depuis janvier 2026/);
-  assert.match(details,/<dd>[^<]+<\/dd><span class="cash-month-rail"/);
+  assert.match(details,/<dd class="cash-amount-entry">[^<]+<\/dd>\s*<span class="cash-month-rail"/);
+  assert.match(details,/cash-history-row-net cash-amount-exit/);
+  assert.match(details,/cash-history-row-net cash-amount-entry/);
+  const six=details.split('data-cash-panel="6"')[1].split('data-cash-panel="year"')[0];
+  assert.deepEqual([...six.matchAll(/data-month="([^"]+)"/g)].map(m=>m[1]),['2026-12','2026-11']);
+  assert.match(six,/--cash-width: 25%/);
+  assert.match(six,/--cash-width: 50%/);
+  assert.match(six,/--cash-width: 100%/);
+  assert.match(css,/\.cash-bars[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css,/\.cash-history-detail \.cash-month-rail[^}]*grid-column: 2/);
   assert.ok(details.includes('novembre 2026'));
   assert.ok(details.includes(formatMoney(100000)));
 });
@@ -43,4 +53,12 @@ test('la carte mensuelle sûre reste visible même si le détail couvre plusieur
   assert.match(rendered,/Plusieurs comptes sur la période/);
   assert.match(rendered,/class="cash-bars"/);
   assert.doesNotMatch(rendered,/novembre/);
+});
+
+test('un mois sans données demeure distinct d’un mois à zéro',()=>{
+  const chart=chartModel();
+  chart.ranges[3].months=[{month:'2026-01',count:0,entries:0,exits:0,net:0},...months];
+  const html=render(chart).split('data-month="2026-01"')[1];
+  assert.match(html,/Aucun mouvement importé/);
+  assert.doesNotMatch(html,/cash-history-row-net/);
 });
