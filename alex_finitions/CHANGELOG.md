@@ -1,3 +1,6 @@
+## 1.8.52
+- Octopus : test en lecture seule du journal des ventes et d’une écriture existante, séparé du relevé Peppol.
+
 ## 1.8.51
 - Accueil : affiche directement les périodes de trésorerie et la liste à barres, sans répéter le résumé mensuel.
 - Accueil : affiche une carte de rapprochement sous les devis seulement s’il reste des entrées à traiter. La pastille En retard compte les factures réellement en retard.

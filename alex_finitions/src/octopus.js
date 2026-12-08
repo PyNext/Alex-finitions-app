@@ -2,11 +2,13 @@
 
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { probeOctopus, previewOctopus } = require('./octopus-direct');
+const { probeSalesJournal } = require('./octopus-sales-probe');
 
 const PAGE = '/connexion-octopus';
 const START = PAGE + '/autoriser';
 const DIRECT = PAGE + '/tester';
 const PREVIEW = PAGE + '/apercu';
+const SALES = PAGE + '/tester-ventes';
 const CALLBACK = PAGE + '/retour';
 const AUTHORIZE = 'https://service.inaras.be/octopus-oauth/authorize';
 const TOKEN = 'https://service.inaras.be/octopus-oauth/token';
@@ -38,7 +40,7 @@ function getCookie(req, name) {
   return tokenPattern.test(value) ? value : '';
 }
 
-function registerOctopus(app, { config, render, requireDirect = false, fetchImpl = globalThis.fetch, now = Date.now }) {
+function registerOctopus(app, { config, render, requireDirect = false, salesConfig=()=>null, fetchImpl = globalThis.fetch, now = Date.now }) {
   const pending = new Map();
   const results = new Map();
   const forms = new Map();
@@ -99,6 +101,7 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
     return render(req, res, 'octopus', {
       title: 'Connexion Octopus',
       configured: Boolean(config),
+      salesConfigured: canOpen && Boolean(salesConfig()),
       canConnect: canOpen,
       octopusFormToken: canOpen ? formToken(req, res) : '',
       previewFiles: availablePreview?.candidates || [],
@@ -163,6 +166,24 @@ function registerOctopus(app, { config, render, requireDirect = false, fetchImpl
       return result(res, outcome);
     } catch { return result(res, { status: 'direct-unavailable' }); }
     finally { directBusy = false; }
+  });
+  app.post(SALES, prepare, async (req,res)=>{
+    if(!canConnect(req)) return show(req,res.status(409));
+    if(!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    if(!consumeForm(req,res)) return show(req,res.status(403),{status:'invalid-form'});
+    const saved=salesConfig();
+    if(!saved) return result(res,{status:'sales-no-dossier'});
+    const parseIntField=(name,pattern)=>typeof req.body?.[name]==='string'&&pattern.test(req.body[name])?Number(req.body[name]):0;
+    const year=parseIntField('sales_year',/^\d{4}$/);
+    const journal=parseIntField('sales_journal',/^[1-9]\d{0,8}$/);
+    const sequence=parseIntField('sales_sequence',/^[1-9]\d{0,9}$/);
+    const at=now();
+    while(recentDirectAttempts.length && recentDirectAttempts[0]<=at-60000) recentDirectAttempts.shift();
+    if(directBusy||recentDirectAttempts.length>=5) return result(res,{status:'direct-limited'});
+    recentDirectAttempts.push(at);
+    directBusy=true;
+    try{return result(res,await probeSalesJournal({fetchImpl,...saved,year,journal,sequence}));}
+    finally{directBusy=false;}
   });
   function clearPreview(req, res) {
     const key = getCookie(req, PREVIEW_COOKIE);

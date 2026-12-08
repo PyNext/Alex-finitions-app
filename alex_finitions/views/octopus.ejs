@@ -1,7 +1,23 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Connexion Octopus</h1></div>
 <section class="card stack">
-  <% if (octopusResult?.status === 'preview-ready') { const invoice = octopusResult.invoice; %>
+  <% if(octopusResult?.status?.startsWith('sales-')) { const o=octopusResult; %>
+    <h2>Test du journal des ventes</h2>
+    <% if(o.status==='sales-ready') { %>
+      <p role="status">Accès confirmé : Octopus a renvoyé l’écriture V<%= o.journal %>/<%= o.sequence %> du <%= formatDate(o.day) %><% if(o.amount!==null&&o.currency==='EUR') { %>, montant <%= formatMoney(o.amount) %><% } %>.</p>
+      <p>Le test lit l’écriture. Il ne vérifie pas le PDF et n’importe rien.</p>
+    <% } else if(o.status==='sales-booking-not-found') { %>
+      <p role="status">Le journal V<%= o.journal %> est accessible, mais Octopus n’a pas trouvé l’écriture <%= o.sequence %>.</p>
+    <% } else { %>
+      <p role="status"><%= o.journal?'Journal V'+o.journal+' accessible. ':'' %><%= ({
+        'sales-no-dossier':'La connexion Octopus doit avoir déjà identifié le dossier utilisé par Batibot.',
+        'sales-input':'Vérifie l’exercice, le numéro du journal et le numéro de l’écriture.',
+        'sales-year':'Impossible d’identifier un exercice unique pour cette année.',
+        'sales-denied':'Octopus a refusé la lecture à l’étape : '+o.step+'.',
+        'sales-error':o.step?'Octopus n’a pas confirmé la lecture à l’étape : '+o.step+(o.http?' (HTTP '+o.http+')':'')+'.':'Le test n’a pas abouti.',
+      })[o.status] %></p>
+    <% } %>
+  <% } else if (octopusResult?.status === 'preview-ready') { const invoice = octopusResult.invoice; %>
     <h2>Aperçu de la facture</h2>
     <dl>
       <dt>Fournisseur</dt><dd><%= invoice.supplierName %></dd>
@@ -52,6 +68,17 @@
   <% } %>
   <p>Ce test vérifie l’accès à l’API Octopus sans importer, comptabiliser ni envoyer de facture.</p>
   <% if (canConnect) { %>
+    <% if(salesConfigured) { %>
+      <h3>Tester le journal des ventes</h3>
+      <p>Renseigne le numéro d’une écriture existante. Batibot utilise sa connexion Octopus déjà configurée, sans importer ni modifier de données.</p>
+      <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester-ventes">
+        <input type="hidden" name="octopus_form" value="<%= octopusFormToken %>">
+        <label>Exercice<input name="sales_year" type="number" min="2000" max="2100" required></label>
+        <label>Numéro du journal V<input name="sales_journal" type="number" min="1" max="999999999" required></label>
+        <label>Numéro de l’écriture<input name="sales_sequence" type="number" min="1" max="2147483647" required></label>
+        <div class="actions"><button type="submit">Tester le journal des ventes</button></div>
+      </form>
+    <% } %>
     <% if (previewFiles.length) { %>
       <h3>Lire une facture sans l’importer</h3>
       <p>Choisis le même fichier que dans ta boîte Peppol. La liste est disponible pendant cinq minutes, pour un seul aperçu.</p>

@@ -419,9 +419,13 @@ app.use((req, res, next) => {
 const driveFolderEnabled = installDriveImportFolder(app, {options:addonOptions,authorized:isAuthed});
 
 const octopusConfig = octopusConfiguration(process.env, addonOptions);
-registerOctopus(app, { config: octopusConfig, requireDirect: ingressMode, render });
 const peppolPurchases = purchaseStore(path.join(dataDir,'app.db'));
 const peppolConfig = () => purchaseConfig(addonOptions,db.getSettings().vat_number,octopusConfig?.clientId);
+registerOctopus(app,{config:octopusConfig,requireDirect:ingressMode,render,salesConfig:()=>{
+  const {company,credentials}=peppolConfig();
+  const dossier=company&&peppolPurchases.sync(company)?.dossier;
+  return dossier&&credentials?{...credentials,expectedDossier:dossier}:null;
+}});
 const fixedPeppol = createFixedPeppolReview({costs:fixedCostStore,purchases:peppolPurchases,config:peppolConfig});
 const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
 const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});
