@@ -968,11 +968,9 @@ body.login main {
     text-decoration: none; font-size: .73rem; font-weight: 650;
   }
   .mobile-home-shortcuts svg { width: 16px; height: 16px; color: var(--accent); }
-  .mobile-home-shortcuts b {
-    position: absolute; top: -5px; right: -3px; padding: 1px 5px; border-radius: 100px;
-    color: var(--accent-ink); background: var(--accent); font-size: .67rem;
-  }
   .mobile-home-section { margin: 0 0 9px; }
+  .mobile-home-tasks { display: grid; gap: 7px; }
+  .mobile-home-reconcile > .proposal-badge { margin-left: auto; min-width: 27px; height: 27px; font-size: .75rem; }
   .mobile-home-section h2 { margin: 0 0 4px; font-size: .98rem; }
   .mobile-home-task {
     display: flex; align-items: center; min-height: 53px; gap: 8px; padding: 7px 9px;
@@ -1359,11 +1357,7 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 @media (min-width: 700px) { .desktop-cash-history { display: block; } }
 .desktop-cash-history .cash-history { padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
 .cash-history h3 { margin: 0 0 6px; font-size: .9rem; }
-.cash-history h3 small, .cash-history-note { color: var(--muted); font-size: .75rem; }
-.cash-history-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: .8rem; }
-.cash-history-total strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-.cash-history-net-positive { color: var(--accent); }
-.cash-history-net-negative { color: var(--ink); }
+.cash-history-note { color: var(--muted); font-size: .75rem; }
 .cash-range-picker { min-width: 0; position: relative; border: 0; padding: 0; margin: 0; }
 .cash-range-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cash-range-options { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
@@ -1377,7 +1371,6 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .cash-bar-month::first-letter { text-transform: uppercase; }
 .cash-bar-entry { background: #81a17a; }
 .cash-bar-exit { background: #d08667; }
-.cash-history summary { display: list-item; padding: 5px 0; font-size: .78rem; cursor: pointer; }
 .cash-history .cash-history-detail { display: block; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.13); padding: 9px 10px 8px; }
 .cash-history-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px; margin-bottom: 4px; }
 .cash-history-row-head strong { font-size: .82rem; }
@@ -1396,9 +1389,6 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 }
 .cash-history-note { margin: 5px 0; }
 
-.cash-history .cash-month-values { display: grid; gap: 7px; margin: 8px 0 6px; font-size: .75rem; }
-.cash-history .cash-month-values > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; border: 0; padding: 0; }
-.cash-month-values strong { margin: 0; font-variant-numeric: tabular-nums; }
 .cash-month-rail { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 6px; overflow: hidden; }
 .cash-month-rail span { display: block; width: var(--cash-width); height: 100%; border-radius: inherit; }
 

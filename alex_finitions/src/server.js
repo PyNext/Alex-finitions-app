@@ -589,7 +589,6 @@ app.get('/', (req, res) => {
   const fixedCosts = fixedCostStore.listFixedCosts();
   const fixedMonthly = monthlyCost(fixedCosts);
   const fixedProposals=fixedProposalCounts(fixedCosts,today);
-  const receiptsPending=credits.bankCount();
   const totalCache = new Map();
   const invoiceTotal = (id) => {
     if (!totalCache.has(id)) totalCache.set(id, summarize(db.getInvoiceLines(id)));
@@ -620,7 +619,7 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      fixedProposals, receiptsPending, projectProposals:peppolProjectCount(today),
+      fixedProposals, receiptsPending:credits.bankCount(), projectProposals:peppolProjectCount(today),
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,

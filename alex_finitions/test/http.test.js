@@ -813,10 +813,10 @@ test('accueil mobile : le graphique sans CSV distingue l’absence de données',
   const page = await request('GET', '/');
   assert.equal(page.status, 200);
   const chart = page.text.match(/<div class="cash-history" aria-labelledby="cash-history-mobile">[\s\S]*?<\/section>/)[0];
-  assert.match(chart, /Aucun mouvement importé ce mois/);
+  assert.match(chart, /Aucun mouvement importé/);
   assert.doesNotMatch(chart, /--cash-height|--cash-width|Selon les mouvements importés/);
-  assert.match(chart, /Trésorerie du mois/);
-  assert.match(chart, /<details>\s*<summary>Graphique des entrées et sorties/);
+  assert.match(chart, />Trésorerie<\/h3>\s*<fieldset/);
+  assert.doesNotMatch(chart, /Graphique des entrées et sorties|Variation du mois|<details>/);
   assert.equal([...chart.matchAll(/data-cash-select="/g)].length, 4);
   assert.equal([...chart.split('data-cash-panel="6"')[1].split('data-cash-panel="year"')[0].matchAll(/data-month="/g)].length, 6);
 });
@@ -855,9 +855,9 @@ test('accueil mobile : raccourcis, facture payée sans CSV et onglet Factures vi
   assert.ok(!chart(page).includes(amount));
   assert.ok(db.markInvoicePaid(id, recent));
   page = await get('/');
-  assert.match(chart(page), /Graphique des entrées et sorties/);
+  assert.match(chart(page), /Période de trésorerie/);
   assert.ok(!chart(page).includes(amount));
-  assert.match(chart(page), /Aucun mouvement importé ce mois/);
+  assert.match(chart(page), /Aucun mouvement importé/);
   const invoices = nav(await get('/factures'));
   assert.match(invoices, /\/factures" class="on"\s+aria-current="page"/);
   assert.doesNotMatch(invoices, /\/menu" class="on"/);

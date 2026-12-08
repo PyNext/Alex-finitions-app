@@ -14,21 +14,19 @@ const months=[
 ];
 const render=(chart)=>ejs.render(template,{chart,chartId:'demo-chart',formatMoney,base:'/demo'});
 function chartModel(mixed=false) {
-  return {current:months[1],ranges:[['1','1 mois'],['3','3 mois'],['6','6 mois'],['year','1 an']]
+  return {ranges:[['1','1 mois'],['3','3 mois'],['6','6 mois'],['year','1 an']]
     .map(([key,label])=>({key,label,mixed:key!=='1'&&mixed,period:{today:'2026-12-10'},months:key==='1'?months.slice(-1):months}))};
 }
 
-test('la carte mensuelle est suivie de quatre périodes avec les montants près des barres',()=>{
-  const text=render(chartModel());
-  assert.doesNotMatch(text,/Selon les mouvements importés/);
-  const [visible,details]=text.split('<details>');
-  assert.ok(details.startsWith('\n    <summary>Graphique des entrées et sorties'));
-  assert.ok(!visible.includes('novembre'));
-  assert.match(visible,/Trésorerie du mois.*décembre/);
-  assert.match(visible,/cash-history-net-negative/);
-  assert.ok(visible.includes(formatMoney(-25000)));
-  assert.match(visible,/--cash-width: 50%/);
-  assert.match(visible,/--cash-width: 100%/);
+test('les quatre périodes s’affichent directement, sans résumé ni menu à ouvrir',()=>{
+  const details=render(chartModel());
+  assert.doesNotMatch(details,/Selon les mouvements importés|Variation du mois|Graphique des entrées|<details>/);
+  assert.match(details,/<h3 id="demo-chart">Trésorerie<\/h3>\s*<fieldset/);
+  const once=details.split('data-cash-panel="1"')[1].split('data-cash-panel="3"')[0];
+  assert.ok(!once.includes('novembre'));
+  assert.ok(once.includes(formatMoney(-25000)));
+  assert.match(once,/--cash-width: 50%/);
+  assert.match(once,/--cash-width: 100%/);
   assert.match(details,/data-cash-select="1" checked/);
   assert.deepEqual([...details.matchAll(/data-cash-panel="([^"]+)"/g)].map(m=>m[1]),['1','3','6','year']);
   assert.match(details,/class="cash-bars"/);
@@ -47,7 +45,7 @@ test('la carte mensuelle est suivie de quatre périodes avec les montants près 
   assert.ok(details.includes(formatMoney(100000)));
 });
 
-test('la carte mensuelle sûre reste visible même si le détail couvre plusieurs comptes',()=>{
+test('la période sûre reste visible même si d’autres périodes couvrent plusieurs comptes',()=>{
   const rendered=render(chartModel(true));
   assert.match(rendered,/--cash-width: 50%/);
   assert.match(rendered,/Plusieurs comptes sur la période/);

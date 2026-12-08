@@ -298,8 +298,7 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
   return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req))),
     history:today=>{
       const ranges=chartRanges.map(([key,label])=>({key,label,...store.summary(cashflowHistoryPeriod(today,key))}));
-      const month=ranges[0];
-      return {ranges,current:month.mixed?null:month.months[0]};
+      return {ranges};
     },bankRows:store.bankRows,bankOverview:store.bankOverview};
 }
 module.exports={cashflowHistoryPeriod,cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

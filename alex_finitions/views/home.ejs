@@ -19,16 +19,23 @@
       <a href="<%= base %><%= url %>" <% if (label === 'En retard') { %>aria-label="Factures en retard : <%= finance.late %>"<% } %>>
         <%- include('partials/mobile-icon', { icon }) %>
         <span><%= label %></span>
-        <% if (label === 'En retard' && finance.late) { %><b aria-hidden="true"><%= finance.late %></b><% } %>
+        <% if (label === 'En retard') { %><%- include('partials/proposal-badge',{count:finance.late,overlay:true}) %><% } %>
       </a>
     <% } %>
   </nav>
-  <section class="mobile-home-section" aria-label="À faire">
+  <section class="mobile-home-section mobile-home-tasks" aria-label="À faire">
     <a class="mobile-home-task" href="<%= base %>/devis?statut=a_envoyer">
       <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'devis' }) %></span>
       <span><strong>Devis à envoyer</strong><small><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></small></span>
       <b><%= home.toSend %></b>
     </a>
+    <% if(finance.receiptsPending > 0) { %>
+    <a class="mobile-home-task mobile-home-reconcile" href="<%= base %>/banque/encaissements">
+      <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
+      <span><strong>Paiements à rapprocher</strong><small>Entrées bancaires à traiter</small></span>
+      <%- include('partials/proposal-badge',{count:finance.receiptsPending,description:finance.receiptsPending===1?'entrée à traiter':'entrées à traiter'}) %>
+    </a>
+    <% } %>
   </section>
   <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
     <h2 id="mobile-money-title">Argent</h2>
@@ -43,12 +50,6 @@
     <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">
       <span>À encaisser</span><strong><%= formatMoney(finance.unpaidTotal) %></strong><span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
-    <% if(finance.receiptsPending) { %>
-    <a class="mobile-money-unpaid" href="<%= base %>/banque/encaissements">
-      <span>Paiements à rapprocher</span><%- include('partials/proposal-badge', {count:finance.receiptsPending,description:'entrées à traiter'}) %>
-      <span class="mobile-home-chevron" aria-hidden="true">›</span>
-    </a>
-    <% } %>
     <%- include('partials/cashflow-chart', { chart: finance.cashflowHistory, chartId: 'cash-history-mobile' }) %>
   </section>
   <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et facturation">
@@ -102,7 +103,6 @@
 </div>
 <div class="desktop-only vat-home-desktop"><% if(finance.fixedProposals.unique) { %><a class="btn secondary" href="<%= base %>/frais-fixes" aria-label="Frais fixes : <%= finance.fixedProposals.unique %> à vérifier">Frais fixes <span class="proposal-badge"><%= finance.fixedProposals.unique %></span></a><% } %><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/achats-peppol">Achats Peppol · <%= finance.peppol.totals.count %> repris <%- include('partials/proposal-badge',{count:finance.projectProposals,description:'propositions de chantier'}) %></a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
 <a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
-<% if(finance.receiptsPending) { %><a class="btn secondary" href="<%= base %>/banque/encaissements">Paiements à rapprocher <%- include('partials/proposal-badge',{count:finance.receiptsPending,description:'entrées à traiter'}) %></a><% } %>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
 <div class="today-cards">
@@ -111,6 +111,13 @@
     <p class="today-value"><%= home.toSend %></p>
     <p class="today-sub"><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></p>
   </a>
+  <% if(finance.receiptsPending > 0) { %>
+  <a class="today-card" href="<%= base %>/banque/encaissements">
+    <p class="kicker">Paiements à rapprocher</p>
+    <p class="today-value"><%= finance.receiptsPending %></p>
+    <p class="today-sub">Entrées bancaires à traiter</p>
+  </a>
+  <% } %>
   <a class="today-card" href="<%= base %>/devis?statut=envoye">
     <p class="kicker">Devis envoyés</p>
     <p class="today-money"><%= formatMoney(home.sentTvac) %></p>

@@ -1,3 +1,7 @@
+## 1.8.51
+- Accueil : affiche directement les périodes de trésorerie et la liste à barres, sans répéter le résumé mensuel.
+- Accueil : affiche une carte de rapprochement sous les devis seulement s’il reste des entrées à traiter. La pastille En retard compte les factures réellement en retard.
+
 ## 1.8.50
 - Accueil : remplace les petites cases de trésorerie par une liste sur toute la largeur, avec les montants à côté des barres et les mois les plus récents en premier.
 

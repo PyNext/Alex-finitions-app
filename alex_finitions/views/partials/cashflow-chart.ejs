@@ -1,70 +1,48 @@
-<% const current = chart.current;
-   const signed = cents => (cents > 0 ? '+' : '') + formatMoney(cents);
+<% const signed = cents => (cents > 0 ? '+' : '') + formatMoney(cents);
    const formatMonth = new Intl.DateTimeFormat('fr-BE',{month:'long',year:'numeric',timeZone:'UTC'}); %>
 <div class="cash-history" aria-labelledby="<%= chartId %>">
-  <h3 id="<%= chartId %>">Trésorerie du mois<% if(current) { %> <small>· <%= current.label %></small><% } %></h3>
-  <% if (!current) { %>
-    <p class="cash-history-note">Plusieurs comptes ce mois-ci. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
-  <% } else if (!current.count) { %>
-    <p class="cash-history-note">Aucun mouvement importé ce mois</p>
-  <% } else { const scale = Math.max(current.entries,current.exits,1); %>
-    <div class="cash-history-total">
-      <span>Variation du mois</span>
-      <strong class="cash-history-net-<%= current.net < 0 ? 'negative' : 'positive' %>"><%= signed(current.net) %></strong>
+  <h3 id="<%= chartId %>">Trésorerie</h3>
+  <fieldset class="cash-range-picker">
+    <legend class="cash-range-sr">Période de trésorerie</legend>
+    <% for(const range of chart.ranges) { %>
+      <input class="cash-range-sr" id="<%= chartId %>-<%= range.key %>" name="<%= chartId %>-range" type="radio" data-cash-select="<%= range.key %>"<% if(range.key==='1') { %> checked<% } %>>
+    <% } %>
+    <div class="cash-range-options">
+      <% for(const range of chart.ranges) { %><label data-cash-label="<%= range.key %>" for="<%= chartId %>-<%= range.key %>"><%= range.label %></label><% } %>
     </div>
-    <div class="cash-month-values">
-      <% for (const [label, cents, kind] of [['Entrées', current.entries, 'entry'], ['Sorties', current.exits, 'exit']]) { %>
-        <div>
-          <span><%= label %></span><strong><%= formatMoney(cents) %></strong>
-          <span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-<%= kind %>" style="--cash-width: <%= 100 * cents / scale %>%"></span></span>
-        </div>
-      <% } %>
-    </div>
-  <% } %>
-  <details>
-    <summary>Graphique des entrées et sorties</summary>
-    <fieldset class="cash-range-picker">
-      <legend class="cash-range-sr">Période du graphique</legend>
-      <% for(const range of chart.ranges) { %>
-        <input class="cash-range-sr" id="<%= chartId %>-<%= range.key %>" name="<%= chartId %>-range" type="radio" data-cash-select="<%= range.key %>"<% if(range.key==='1') { %> checked<% } %>>
-      <% } %>
-      <div class="cash-range-options">
-        <% for(const range of chart.ranges) { %><label data-cash-label="<%= range.key %>" for="<%= chartId %>-<%= range.key %>"><%= range.label %></label><% } %>
-      </div>
-      <% for(const range of chart.ranges) { %>
-        <div class="cash-range-panel" data-cash-panel="<%= range.key %>">
-          <% if(range.key==='year') { %><p class="cash-history-note">Depuis janvier <%= range.period.today.slice(0,4) %></p><% } %>
-          <% if(range.mixed) { %>
-            <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
-          <% } else { const max = Math.max(1,...range.months.flatMap(month=>[month.entries,month.exits])); %>
-            <div class="cash-bars" role="list" aria-label="Trésorerie par mois">
-              <% for(const month of [...range.months].reverse()) { %>
-                <div class="cash-history-detail" role="listitem" data-month="<%= month.month %>">
-                  <div class="cash-history-row-head">
-                    <strong class="cash-bar-month"><%= formatMonth.format(new Date(month.month+'-01T00:00:00Z')) %></strong>
-                    <% if(month.count) { %>
-                      <strong class="cash-history-row-net <%= month.net < 0 ? 'cash-amount-exit' : month.net > 0 ? 'cash-amount-entry' : '' %>">
-                        <span class="cash-range-sr">Variation : </span><%= signed(month.net) %>
-                      </strong>
-                    <% } %>
-                  </div>
+    <% for(const range of chart.ranges) { %>
+      <div class="cash-range-panel" data-cash-panel="<%= range.key %>">
+        <% if(range.key==='year') { %><p class="cash-history-note">Depuis janvier <%= range.period.today.slice(0,4) %></p><% } %>
+        <% if(range.mixed) { %>
+          <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
+        <% } else { const max = Math.max(1,...range.months.flatMap(month=>[month.entries,month.exits])); %>
+          <div class="cash-bars" role="list" aria-label="Trésorerie par mois">
+            <% for(const month of [...range.months].reverse()) { %>
+              <div class="cash-history-detail" role="listitem" data-month="<%= month.month %>">
+                <div class="cash-history-row-head">
+                  <strong class="cash-bar-month"><%= formatMonth.format(new Date(month.month+'-01T00:00:00Z')) %></strong>
                   <% if(month.count) { %>
-                    <dl>
-                      <% for(const [label,cents,kind] of [['Entrées',month.entries,'entry'],['Sorties',month.exits,'exit']]) { %>
-                        <div>
-                          <dt><%= label %></dt>
-                          <dd class="cash-amount-<%= kind %>"><%= formatMoney(cents) %></dd>
-                          <span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-<%= kind %>" style="--cash-width: <%= 100*cents/max %>%"></span></span>
-                        </div>
-                      <% } %>
-                    </dl>
-                  <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
+                    <strong class="cash-history-row-net <%= month.net < 0 ? 'cash-amount-exit' : month.net > 0 ? 'cash-amount-entry' : '' %>">
+                      <span class="cash-range-sr">Variation : </span><%= signed(month.net) %>
+                    </strong>
+                  <% } %>
                 </div>
-              <% } %>
-            </div>
-          <% } %>
-        </div>
-      <% } %>
-    </fieldset>
-  </details>
+                <% if(month.count) { %>
+                  <dl>
+                    <% for(const [label,cents,kind] of [['Entrées',month.entries,'entry'],['Sorties',month.exits,'exit']]) { %>
+                      <div>
+                        <dt><%= label %></dt>
+                        <dd class="cash-amount-<%= kind %>"><%= formatMoney(cents) %></dd>
+                        <span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-<%= kind %>" style="--cash-width: <%= 100*cents/max %>%"></span></span>
+                      </div>
+                    <% } %>
+                  </dl>
+                <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
+              </div>
+            <% } %>
+          </div>
+        <% } %>
+      </div>
+    <% } %>
+  </fieldset>
 </div>

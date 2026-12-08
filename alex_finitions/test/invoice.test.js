@@ -494,7 +494,7 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   assert.equal((await post(route,form({action:'validate',date:day,due_date:addDays(today,15)}))).status,302);
   const id=Number(route.split('/').at(-1)), invoice=db.getInvoice(id);
   const other=await draft(quote());
-  assert.equal((await post(other,form({action:'validate',date:day,due_date:addDays(today,15)}))).status,302);
+  assert.equal((await post(other,form({action:'validate',date:day,due_date:day}))).status,302);
   const column="Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Nom contrepartie;Transaction;Montant;Devise;Communications";
   const csv=[column,
     ['BE00000000000000',day,1,1,'Client Premier','Virement','40,00','EUR','Facture '+invoice.number].join(';'),
@@ -505,7 +505,20 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
     const body=new FormData();body.append('statements',new Blob([csv],{type:'text/csv'}),'test.csv');
     return fetch(base+'/banque/import',{method:'POST',body,redirect:'manual'});
   }
+  assert.doesNotMatch(await (await get('/')).text(), /mobile-home-reconcile/);
   let r=await importCsv();assert.equal(r.status,200);assert.match(await r.text(),/3 entrées à traiter/);
+  const home=await (await get('/')).text();
+  assert.match(home,/Devis à envoyer[\s\S]*class="mobile-home-task mobile-home-reconcile" href="\/banque\/encaissements"[\s\S]*aria-label="3 entrées à traiter"/);
+  assert.doesNotMatch(home.split('id="mobile-money-title"')[1].split('</section>')[0],/Paiements à rapprocher/);
+  const lateLink=home.match(/<a [^>]+aria-label="Factures en retard : (\d+)"[^>]*>[\s\S]*?<\/a>/);
+  assert.ok(lateLink);
+  // Invoice tests can leave other late invoices; compare with the filtered list,
+  // not the three pending bank lines created in this test.
+  const overdue=await (await get('/factures?statut=retard')).text();
+  assert.match(lateLink[0],new RegExp('proposal-badge-overlay[^>]*>'+lateLink[1]+'<'));
+  assert.ok(Number(lateLink[1])>=1);
+  assert.match(overdue,/Paiements à rapprocher/);
+  assert.match(overdue,/aria-label="3 entrées à traiter"/);
   const readChart=async()=> (await (await get('/')).text()).split('id="cash-history-mobile"')[1].split('</section>')[0];
   const beforeChart=await readChart();
   assert.ok(beforeChart.includes(formatMoney(day.slice(0,7)===today.slice(0,7)?16000:12000)));
@@ -554,6 +567,10 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   assert.equal(bankStore.summary(all).entries,16000);
   assert.equal(await readChart(),beforeChart);
   assert.equal((await post('/solde/effacer',{period:period.from,view:'trimestre',confirm:'1'})).status,409);
+  assert.match(await (await get('/')).text(),/mobile-home-reconcile[\s\S]*aria-label="1 entrée à traiter"/);
+  const ownTransfer=new FormData(); ownTransfer.append('category','virement');
+  assert.equal((await fetch(base+items[2]+'/classer',{method:'POST',body:ownTransfer,redirect:'manual'})).status,302);
+  assert.doesNotMatch(await (await get('/')).text(),/mobile-home-reconcile|Paiements à rapprocher/);
 });
 
 test('une note de crédit du trimestre rend visible la limite de la TVA estimée',async()=>{
