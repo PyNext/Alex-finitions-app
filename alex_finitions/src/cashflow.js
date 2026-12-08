@@ -57,7 +57,7 @@ function reviewCashflowFiles(buffers,period) {
     if(row.currency!=='EUR'||row.cents===0){ignored++;continue;}
     if(!Number.isSafeInteger(row.cents)||Math.abs(row.cents)>euroLimit)throw new Error('Un montant du CSV dépasse la limite acceptée.');
     rows.push({day:row.day,cents:row.cents,signature:hash(row.key),reference:row.sequence ? hash('reference:'+row.sequence) : null,
-      invoiceReference:row.invoiceReference,countryHint:row.countryHint,
+      invoiceReference:row.invoiceReference,salesReference:row.salesReference,countryHint:row.countryHint,
       payee:bankLabel(row.payee),label:bankLabel(row.label),memo:row.payee?'':bankLabel(row.memo).replace(/\d+/g,' ').replace(/\s+/g,' ').trim()});
   }
   if(!rows.length)throw new Error('Aucun mouvement en euros dans la période retenue. Vérifie les dates de l’export.');
@@ -90,7 +90,7 @@ function cashflowStore(file) {
   `));
   withDb(sql=>{
     const names=new Set(sql.prepare('PRAGMA table_info(cashflow_movements)').all().map(row=>row.name));
-    for(const name of ['payee','label','memo','invoice_ref_hash','country_hint'])if(!names.has(name))sql.exec(`ALTER TABLE cashflow_movements ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+    for(const name of ['payee','label','memo','invoice_ref_hash','sales_ref_hash','country_hint'])if(!names.has(name))sql.exec(`ALTER TABLE cashflow_movements ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
     // Rows from 1.8.24 were already displayed; keep those as revision zero.
     if(!names.has('created_revision'))sql.exec('ALTER TABLE cashflow_movements ADD COLUMN created_revision INTEGER NOT NULL DEFAULT 0');
     sql.exec('CREATE INDEX IF NOT EXISTS cashflow_by_revision ON cashflow_movements(created_revision)');
@@ -115,13 +115,15 @@ function cashflowStore(file) {
           const byRef=sql.prepare('SELECT id,day,cents FROM cashflow_movements WHERE period=? AND reference_hash=?');
           const bySig=sql.prepare('SELECT id,reference_hash FROM cashflow_movements WHERE period=? AND signature=? ORDER BY id');
           const backfill=sql.prepare("UPDATE cashflow_movements SET invoice_ref_hash=? WHERE id=? AND invoice_ref_hash=''");
+          const backfillSales=sql.prepare("UPDATE cashflow_movements SET sales_ref_hash=? WHERE id=? AND sales_ref_hash=''");
           const backfillCountry=sql.prepare("UPDATE cashflow_movements SET country_hint=? WHERE id=? AND country_hint=''");
           const saveHints=(row,id)=>{
             if(row.invoiceReference) backfill.run(row.invoiceReference,id);
+            if(row.salesReference) backfillSales.run(row.salesReference,id);
             if(row.countryHint) backfillCountry.run(row.countryHint,id);
           };
           const markRef=sql.prepare('UPDATE cashflow_movements SET reference_hash=? WHERE id=?');
-          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo,created_revision,invoice_ref_hash,country_hint) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+          const insert=sql.prepare('INSERT INTO cashflow_movements(period,day,cents,signature,reference_hash,payee,label,memo,created_revision,invoice_ref_hash,sales_ref_hash,country_hint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
           // Import numbered operations first. An overlapping export without numbers can then
           // match the same operation by fingerprint without hiding distinct numbered debits.
           let added=0,dupes=0;
@@ -139,7 +141,7 @@ function cashflowStore(file) {
             const unnumbered=same.find(it=>!it.reference_hash);
             if(row.reference&&unnumbered){markRef.run(row.reference,unnumbered.id);saveHints(row,unnumbered.id);dupes++;continue;}
             if(sizes.get(quarter)>=MAX_ROWS)throw new Error('Ce trimestre dépasse 20 000 mouvements. Aucun mouvement de cet import n’a été ajouté.');
-            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo,revision,row.invoiceReference||'',row.countryHint||'');
+            insert.run(quarter,row.day,row.cents,row.signature,row.reference,row.payee,row.label,row.memo,revision,row.invoiceReference||'',row.salesReference||'',row.countryHint||'');
             sizes.set(quarter,sizes.get(quarter)+1);
             added++;
           }

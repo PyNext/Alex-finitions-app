@@ -48,10 +48,11 @@ function installBankOctopus(app,{file,credits,store,config,render,redirect,now=t
   );`));
   function entries(buyer,{from,to},id) {
     return dbUse(db=>db.prepare(`SELECT m.id,m.day,m.cents,m.payee,m.label,m.memo,e.category,e.mime,r.invoice_id,
-      r.bank_id IS NOT NULL AND r.invoice_id IS NULL AS ignored,p.invoice_id IS NOT NULL AS client_payment
+      r.bank_id IS NOT NULL AND r.invoice_id IS NULL AS ignored,(p.invoice_id IS NOT NULL OR os.bank_id IS NOT NULL) AS client_payment
       FROM cashflow_movements m
       LEFT JOIN bank_receipt_explanations e ON e.bank_id=m.id
       LEFT JOIN invoice_receipts p ON p.bank_id=m.id
+      LEFT JOIN bank_octopus_sale_matches os ON os.bank_id=m.id
       LEFT JOIN bank_octopus_reviews r ON r.bank_id=m.id AND r.buyer=?
       WHERE m.day BETWEEN ? AND ? AND (?=0 OR m.id=?) AND m.cents<>0
       ORDER BY m.day DESC,m.id DESC`).all(buyer,from,to,id||0,id||0));
@@ -126,7 +127,8 @@ function installBankOctopus(app,{file,credits,store,config,render,redirect,now=t
       db.exec('BEGIN IMMEDIATE');
       try {
         const conflict=db.prepare(`SELECT 1 FROM invoice_receipts WHERE bank_id=?
-          UNION ALL SELECT 1 FROM bank_receipt_explanations WHERE bank_id=? AND category<>'remboursement'`).get(id,id);
+          UNION ALL SELECT 1 FROM bank_receipt_explanations WHERE bank_id=? AND category<>'remboursement'
+          UNION ALL SELECT 1 FROM bank_octopus_sale_matches WHERE bank_id=?`).get(id,id,id);
         const stillValid=ignore||db.prepare(`SELECT 1 FROM peppol_purchase_invoices
           WHERE id=? AND buyer=? AND gross=? AND credit=? AND direction='purchase' AND day BETWEEN ? AND ?`)
           .get(invoiceId,buyer,-row.cents,Number(row.cents>0),addDays(row.day,-90),addDays(row.day,7));

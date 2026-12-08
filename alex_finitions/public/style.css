@@ -1458,3 +1458,10 @@ a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { ma
 .chantier-duplicate-alert summary { cursor: pointer; }
 .chantier-duplicate-alert p { margin: .6rem 0; }
 .chantier-duplicate-alert .actions { gap: .75rem; }
+
+.bank-receipt-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bank-octopus-sales-link { min-height: 36px; font-size: .79rem; }
+
+.bank-sales-choice { display: flex; align-items: flex-start; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
+.bank-sales-choice input { width: auto; margin: 3px 0 0; }
+.bank-sales-choice small { color: var(--muted); }

@@ -340,6 +340,7 @@ function mobileBack(view, data) {
     case 'invoice-details': return '/factures';
     case 'credit-note-form':
     case 'bank-receipts':
+    case 'bank-sales-bulk':
     case 'bank-receipt': return data.backUrl;
     case 'chantiers-list': return data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
@@ -421,11 +422,12 @@ const driveFolderEnabled = installDriveImportFolder(app, {options:addonOptions,a
 const octopusConfig = octopusConfiguration(process.env, addonOptions);
 const peppolPurchases = purchaseStore(path.join(dataDir,'app.db'));
 const peppolConfig = () => purchaseConfig(addonOptions,db.getSettings().vat_number,octopusConfig?.clientId);
-registerOctopus(app,{config:octopusConfig,requireDirect:ingressMode,render,salesConfig:()=>{
+const salesConfig=()=>{
   const {company,credentials}=peppolConfig();
   const dossier=company&&peppolPurchases.sync(company)?.dossier;
   return dossier&&credentials?{...credentials,expectedDossier:dossier}:null;
-}});
+};
+registerOctopus(app,{config:octopusConfig,requireDirect:ingressMode,render,salesConfig});
 const fixedPeppol = createFixedPeppolReview({costs:fixedCostStore,purchases:peppolPurchases,config:peppolConfig});
 const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
 const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});
@@ -671,7 +673,7 @@ const cashflow = installCashflowRoutes(app,{
 });
 
 const bankOctopus=installBankOctopus(app,{file:path.join(dataDir,'app.db'),credits,store:peppolPurchases,config:peppolConfig,render,redirect});
-installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus});
+installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus,salesConfig});
 
 app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();

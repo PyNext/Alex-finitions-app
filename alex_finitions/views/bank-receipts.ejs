@@ -5,13 +5,19 @@
     <a class="btn <%= done?'secondary':'' %>" href="<%= base %>/banque/encaissements">À traiter <%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %></a>
     <a class="btn <%= done?'':'secondary' %>" href="<%= base %>/banque/encaissements?etat=traite">Traités</a>
   </nav>
+  <% if(salesLinked) { %><p class="notice" role="status"><%= salesLinked %> rapprochement<%= salesLinked===1?'':'s' %> Octopus enregistré<%= salesLinked===1?'':'s' %>.</p><% } %>
+  <% if(!done && salesAvailable && receiptCount) { %><div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements/ventes-octopus">Rechercher les correspondances Octopus</a></div><% } %>
   <p class="hint">Les entrées viennent de Banque. Rien n’est lié automatiquement à une facture.</p>
   <% if(!rows.length) { %><p>Aucune entrée à afficher.</p><% } %>
   <ul class="vat-rows">
   <% for(const row of rows) { %>
     <li><div><strong><%= row.payee || row.label || 'Virement reçu' %></strong><small><%= formatDate(row.day) %> · <%= formatSignedMoney(row.cents) %></small>
-      <small><% if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small></div>
-      <a class="btn secondary" href="<%= base %>/banque/encaissements/<%= row.id %>">Ouvrir</a></li>
+      <small><% if(row.sale_journal) { %>Vente Octopus · <%= row.sale_journal %>/<%= row.sale_sequence %><% } else if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small></div>
+      <div class="bank-receipt-row-actions">
+        <a class="btn secondary" href="<%= base %>/banque/encaissements/<%= row.id %>">Ouvrir</a>
+        <% if(!done) { %><%- include('partials/octopus-sales-link') %><% } %>
+      </div>
+    </li>
   <% } %>
   </ul>
   <% if(page>1||hasNext){ %><nav class="actions" aria-label="Pagination">

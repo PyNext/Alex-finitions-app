@@ -1,3 +1,7 @@
+## 1.8.53
+- Banque : recherche en lecture seule des ventes historiques Octopus, puis confirmation groupée des références uniques avec montant exact. Les liens ne modifient ni Octopus ni la trésorerie.
+- Banque : les paiements à traiter ouvrent la liste des ventes Octopus dans un nouvel onglet, sans transmission de données bancaires ni rapprochement automatique.
+
 ## 1.8.52
 - Octopus : test en lecture seule du journal des ventes et d’une écriture existante, séparé du relevé Peppol.
 

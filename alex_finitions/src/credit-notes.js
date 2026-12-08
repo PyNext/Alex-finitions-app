@@ -2,7 +2,7 @@
 
 const { DatabaseSync } = require('node:sqlite');
 const { summarize, percentOf, isValidISODate, todayISO } = require('./format');
-const { invoiceBankHash } = require('./bank-references');
+const { invoiceBankHash, invoiceNumberKeys } = require('./bank-references');
 const { readPurchaseVat } = require('./dashboard');
 
 function creditStore(file) {
@@ -31,6 +31,12 @@ function creditStore(file) {
         CREATE TABLE IF NOT EXISTS bank_receipt_explanations (
           bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
           category TEXT NOT NULL,note TEXT NOT NULL,mime TEXT,document BLOB
+        );
+        CREATE TABLE IF NOT EXISTS bank_octopus_sale_matches (
+          bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
+          sale_key TEXT NOT NULL UNIQUE,
+          journal TEXT NOT NULL, sequence INTEGER NOT NULL,
+          sale_day TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>0)
         );
       `);
       return fn(sql);
@@ -70,10 +76,15 @@ function creditStore(file) {
   };
   const joined=`FROM cashflow_movements m
     LEFT JOIN invoice_receipts r ON r.bank_id=m.id
-    LEFT JOIN bank_receipt_explanations e ON e.bank_id=m.id`;
+    LEFT JOIN bank_receipt_explanations e ON e.bank_id=m.id
+    LEFT JOIN bank_octopus_sale_matches os ON os.bank_id=m.id`;
   const eligible='m.cents>0 AND m.day<=?';
-  const unexplained="e.bank_id IS NULL AND (r.id IS NULL OR r.cents<m.cents)";
-  const columns="m.id,m.day,m.cents,m.payee,m.label,m.invoice_ref_hash,r.invoice_id,r.cents AS allocated,e.category,e.note,e.mime";
+  const unexplained="os.bank_id IS NULL AND e.bank_id IS NULL AND (r.id IS NULL OR r.cents<m.cents)";
+  const columns="m.id,m.day,m.cents,m.payee,m.label,m.invoice_ref_hash,r.invoice_id,r.cents AS allocated,e.category,e.note,e.mime,os.journal AS sale_journal,os.sequence AS sale_sequence,os.sale_day";
+  function octopusPurchaseGuard(sql) {
+    return sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='bank_octopus_reviews'").get()
+      ? ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND br.invoice_id IS NOT NULL)' : '';
+  }
   function enter(sql,invoice,s,day,cents,bank=null) {
     const htva=s.net>0?Math.max(0,Math.round(cents*(s.base6+s.base21)/s.net)):0;
     sql.prepare('INSERT INTO invoice_receipts(invoice_id,bank_id,date,cents,htva) VALUES(?,?,?,?,?)').run(invoice.id,bank,day,cents,htva);
@@ -142,6 +153,38 @@ function creditStore(file) {
       return withDb(sql=>sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND '+(done?'NOT ('+unexplained+')':unexplained)+' ORDER BY m.day DESC,m.id DESC LIMIT 51 OFFSET ?').all(todayISO(),offset));
     },
     bankDetail(id) { return withDb(sql=>sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND m.id=?').get(todayISO(),id)); },
+    historicalRows() {
+      return withDb(sql=>sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined} WHERE ${eligible}
+        AND ${unexplained} AND r.bank_id IS NULL AND m.sales_ref_hash<>'' ${octopusPurchaseGuard(sql)} ORDER BY m.day DESC,m.id DESC LIMIT 2001`).all(todayISO()));
+    },
+    historicalKeys() {
+      return withDb(sql=>new Set(sql.prepare('SELECT sale_key FROM bank_octopus_sale_matches').all().map(row=>row.sale_key)));
+    },
+    matchHistoricalSales(proposals) {
+      if(!proposals.length || proposals.length>50) return false;
+      return transaction(sql=>{
+        const used=new Set(), ids=new Set();
+        const localRows=sql.prepare('SELECT number FROM invoices WHERE number IS NOT NULL').all();
+        const localNumbers=new Set(localRows.flatMap(row=>invoiceNumberKeys(row.number)));
+        const localHashes=new Set(localRows.map(row=>invoiceBankHash(row.number)).filter(Boolean));
+        const get=sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined}
+          WHERE ${eligible} AND m.id=? AND os.bank_id IS NULL AND e.bank_id IS NULL AND r.bank_id IS NULL ${octopusPurchaseGuard(sql)}`);
+        const exists=sql.prepare('SELECT 1 FROM bank_octopus_sale_matches WHERE sale_key=?');
+        for(const {bank,sale,key} of proposals) {
+          const row=get.get(todayISO(),bank.id);
+          if(!row||row.signature!==bank.signature||row.sales_ref_hash!==sale.hash||row.cents!==sale.cents||row.day!==bank.day
+            ||row.day<sale.day||used.has(key)||ids.has(row.id)||exists.get(key)||sale.numberKeys.some(n=>localNumbers.has(n))
+            ||localHashes.has(row.invoice_ref_hash))return false;
+          used.add(key);ids.add(row.id);
+        }
+        const insert=sql.prepare('INSERT INTO bank_octopus_sale_matches VALUES (?,?,?,?,?,?)');
+        for(const {bank,sale,key} of proposals) insert.run(bank.id,key,sale.journal,sale.sequence,sale.day,sale.cents);
+        return true;
+      });
+    },
+    unlinkHistoricalSale(id) {
+      return transaction(sql=>Boolean(sql.prepare('DELETE FROM bank_octopus_sale_matches WHERE bank_id=?').run(id).changes));
+    },
     suggestions(row,invoices) {
       return withDb(sql=>invoices.filter(i=>i.status==='validee'&&i.number&&i.date<=row.day)
         .map(i=>({...i,match:Boolean(row.invoice_ref_hash&&invoiceBankHash(i.number)===row.invoice_ref_hash),
@@ -153,6 +196,7 @@ function creditStore(file) {
         const row=sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND m.id=?').get(todayISO(),id);
         if(!row) return {missing:true};
         if(row.invoice_id) return row.invoice_id===invoiceId ? {} : {error:'Cette entrée est déjà liée à une facture.'};
+        if(row.sale_journal) return {error:'Ce virement est déjà lié à une ancienne vente Octopus.'};
         if(row.category) return {error:'Cette entrée a déjà été classée.'};
         const original=originals(sql,invoiceId);
         if(!original||original[0].status!=='validee') return {error:'Choisis une facture avec un solde à encaisser.'};
@@ -188,6 +232,7 @@ function creditStore(file) {
       return transaction(sql=>{
         const row=sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND m.id=?').get(todayISO(),id);
         if(!row) return {missing:true};
+        if(row.sale_journal) return {error:'Ce virement est déjà lié à une ancienne vente Octopus.'};
         if(!Object.hasOwn(categories,category)||typeof note!=='string'||note.length>400) return {error:'Choisis une catégorie et limite la note à 400 caractères.'};
         if(row.allocated>=row.cents) return {error:'La totalité de ce virement est déjà liée à une facture.'};
         const current=sql.prepare('SELECT mime FROM bank_receipt_explanations WHERE bank_id=?').get(id);

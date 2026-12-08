@@ -4,6 +4,15 @@
 <section class="card stack">
   <h2><%= row.payee || row.label || 'Virement reçu' %></h2>
   <p><%= formatDate(row.day) %> · <strong><%= formatSignedMoney(row.cents) %></strong></p>
+  <% if(row.sale_journal) { %>
+    <p>Lié à l’ancienne vente Octopus <strong><%= row.sale_journal %>/<%= row.sale_sequence %></strong> du <%= formatDate(row.sale_day) %>.</p>
+    <details><summary>Corriger le rapprochement Octopus</summary>
+      <form class="stack" method="post" action="<%= base %>/banque/encaissements/<%= row.id %>/annuler-vente-octopus">
+        <label><input type="checkbox" name="confirm" value="oui" required> Remettre le paiement à traiter</label>
+        <button type="submit" class="secondary">Retirer le lien</button>
+      </form>
+    </details>
+  <% } %>
   <% if(row.invoice_id){ %>
     <div><%= formatMoney(row.allocated) %> lié à <a href="<%= base %>/factures/<%= row.invoice_id %>">la facture</a>.</div>
     <% if(!row.category){ %><details><summary>Corriger le rapprochement</summary>
@@ -14,7 +23,9 @@
       </form>
     </details><% } %>
   <% } %>
-  <% if((row.allocated||0)<row.cents){ %><div>Reste à expliquer : <strong><%= formatMoney(row.cents-(row.allocated||0)) %></strong></div><% } %>
+  <% if(!row.sale_journal && (row.allocated||0)<row.cents){ %><div>Reste à expliquer : <strong><%= formatMoney(row.cents-(row.allocated||0)) %></strong></div>
+    <% if(!row.category) { %><div class="actions"><%- include('partials/octopus-sales-link') %></div><% } %>
+  <% } %>
 </section>
 <% if(options.length){ %>
 <section class="card stack vat-page-section">
@@ -40,7 +51,7 @@
   <% } %>
 </section>
 <% } %>
-<% if((row.allocated||0)<row.cents){ %>
+<% if(!row.sale_journal && (row.allocated||0)<row.cents){ %>
 <section class="card stack vat-page-section">
   <h2><%= row.category?'Explication enregistrée':'Classer sans créer de facture' %></h2>
   <form class="stack" method="post" enctype="multipart/form-data" action="<%= base %>/banque/encaissements/<%= row.id %>/classer">
@@ -60,7 +71,7 @@
   </form>
 </section>
 <% } %>
-<% if(!row.invoice_id && (!row.category || row.category==='remboursement')) { %>
+<% if(!row.sale_journal && !row.invoice_id && (!row.category || row.category==='remboursement')) { %>
 <section class="card stack">
   <h2>Justificatif Octopus</h2>
   <% if(octopusLink){ %>

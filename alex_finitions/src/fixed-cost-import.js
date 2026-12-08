@@ -1,7 +1,7 @@
 'use strict';
 
 const { cleanText, divRound, formatMoney, isValidISODate, parseDecimal, todayISO } = require('./format');
-const { bankInvoiceReference } = require('./bank-references');
+const { bankInvoiceReference, bankSalesReference } = require('./bank-references');
 const { reviewExisting } = require('./fixed-cost-review');
 const normalize = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -94,7 +94,7 @@ function parseBelfius(buffer) {
     const payee = cleanText(row[name]).slice(0, 75);
     const explicitCountry=String(row[country]||'').trim().toUpperCase();
     const countryHint=/^[A-Z]{2}$/.test(explicitCountry)?explicitCountry:(/^([A-Z]{2})\d{2}/.exec(String(row[peer]||'').replace(/\s/g,'').toUpperCase())?.[1]||'');
-    return [{ account: iban, day, cents, sequence,countryHint, invoiceReference:cents>0 ? bankInvoiceReference(row[message]) : '', key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
+    return [{ account: iban, day, cents, sequence,countryHint, invoiceReference:cents>0 ? bankInvoiceReference(row[message]) : '', salesReference:cents>0 ? bankSalesReference(row[message]) : '', key: JSON.stringify([fingerprint, position]), payee, label: normalize(row[label]).slice(0, 180), memo: normalize(row[message]).slice(0, 200), currency: currencyCode }];
   });
 }
 

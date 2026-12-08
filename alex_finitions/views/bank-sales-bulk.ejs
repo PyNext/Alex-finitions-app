@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Rapprocher des ventes Octopus</h1></div>
+<%- include('partials/alerts') %>
+<section class="card stack">
+  <% if(!available) { %>
+    <p>Batibot doit d’abord reconnaître ton dossier dans la connexion Octopus.</p>
+  <% } else { %>
+    <p>Batibot compare les anciennes factures aux entrées importées. Il ne propose ensemble que les références uniques avec un montant identique. Les autres restent dans « À traiter ».</p>
+    <% if(!scan?.items?.length) { %>
+    <form class="stack" method="post" action="<%= base %>/banque/encaissements/ventes-octopus">
+      <label>Exercice Octopus<input type="number" name="year" required min="2000" max="2100" value="<%= typeof input==='undefined'?'':input.year %>"></label>
+      <label>Numéro du journal V<input type="number" name="journal" required min="1" max="9999" value="<%= typeof input==='undefined'?1:input.journal %>"></label>
+      <label>Date de démarrage dans Batibot<input type="date" name="before" required value="<%= typeof input==='undefined'?'':input.before %>"></label>
+      <p class="hint">Seules les ventes antérieures à cette date sont recherchées.</p>
+      <button type="submit">Rechercher les correspondances</button>
+    </form>
+    <% } %>
+    <% if(scan && !scan.items.length) { %>
+      <p role="status"><%= scan.needsCsv ? 'Aucune entrée à traiter avec une référence exploitable. Si ton CSV a été importé avec une ancienne version, réimporte le même fichier pour ajouter les références sans doubler les mouvements.' : 'Aucune correspondance unique avec le même montant. Aucun paiement n’a été rapproché.' %></p>
+    <% } else if(scan?.items.length) { %>
+    <form class="stack" method="post" action="<%= base %>/banque/encaissements/ventes-octopus/confirmer">
+      <input type="hidden" name="batch" value="<%= scan.token %>">
+      <p><%= scan.items.length %> correspondance<%= scan.items.length===1?'':'s' %> proposée<%= scan.items.length===1?'':'s' %>. Décoche celles que tu ne veux pas confirmer.</p>
+      <% if(scan.limited) { %><p class="hint">Premiers 50 résultats. Relance la recherche pour le reste après confirmation.</p><% } %>
+      <% for(const item of scan.items) { %>
+      <label class="bank-sales-choice">
+        <input type="checkbox" name="selected" value="<%= item.bank.id %>" checked>
+        <span><strong><%= item.bank.payee || 'Virement reçu' %> · <%= formatMoney(item.bank.cents) %></strong><br>
+          <small>Banque : <%= formatDate(item.bank.day) %> · Octopus : <%= item.sale.journal %>/<%= item.sale.sequence %> du <%= formatDate(item.sale.day) %></small></span>
+      </label>
+      <% } %>
+      <p class="hint">La validation crée uniquement des liens dans Batibot, sans modifier Octopus ni le solde bancaire.</p>
+      <button type="submit">Confirmer les rapprochements sélectionnés</button>
+    </form>
+    <% } %>
+  <% } %>
+  <a class="btn secondary" href="<%= base %>/banque/encaissements">Retour aux paiements</a>
+</section>
+<%- include('partials/foot') %>

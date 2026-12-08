@@ -526,10 +526,14 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   assert.match(bank,/\+40,00\s+€/);
   assert.match(bank,/\+100,00\s+€/);
   assert.match(bank,/Référence trouvée : facture/);
+  const octopusSalesLink=/href="https:\/\/portal\.octopus\.be\/portal\/clients\/invoices" target="_blank" rel="noopener noreferrer"/g;
+  assert.equal([...bank.matchAll(octopusSalesLink)].length,3);
   const items=[...new Set(Array.from(bank.matchAll(/href="(\/banque\/encaissements\/\d+)"/g),m=>m[1]))].reverse();
   assert.equal(items.length,3);
   assert.equal(db.getInvoice(id).status,'validee');
-  assert.match(await(await get(items[0])).text(),/Paiement partiel/);
+  const pendingPayment=await(await get(items[0])).text();
+  assert.match(pendingPayment,/Paiement partiel/);
+  assert.equal([...pendingPayment.matchAll(octopusSalesLink)].length,1);
   const total=summarize(db.getInvoiceLines(id)).tvac;
   const first={invoice_id:String(id),expected_due:String(total)};
   assert.equal((await post(items[0]+'/lier',first)).status,302);
@@ -556,7 +560,10 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const document=await get(items[1]+'/justificatif');
   assert.equal(document.status,200);assert.match(document.headers.get('content-disposition'),/^attachment/);
   assert.match(await document.text(),/^%PDF/);
-  assert.match(await(await get('/banque/encaissements?etat=traite')).text(),/Trop-perçu/);
+  const handled=await(await get('/banque/encaissements?etat=traite')).text();
+  assert.match(handled,/Trop-perçu/);
+  assert.equal([...handled.matchAll(octopusSalesLink)].length,0);
+  assert.equal([...(await(await get(items[1])).text()).matchAll(octopusSalesLink)].length,0);
   assert.match(await(await get('/banque/encaissements')).text(),/Autre Entrée/);
   assert.equal(db.listInvoices().filter(i=>i.status==='payee'&&i.id===id).length,1);
   assert.match(await(await importCsv()).text(),/3 doublon\(s\) ignoré/);
