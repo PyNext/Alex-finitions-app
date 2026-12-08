@@ -1064,6 +1064,16 @@ body.login main {
 .chantier-date { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
 .chantier-line { border-top: 1px solid #dfe1d7; padding-top: 10px; overflow-wrap: anywhere; }
 .chantier-line > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.chantier-crew-default { margin: 0 0 12px; }
+.chantier-crew-default > summary { cursor: pointer; list-style: none; }
+.chantier-crew-default > summary::-webkit-details-marker { display: none; }
+.chantier-crew-default .chantier-date { margin-top: 8px; }
+.chantier-crew-default input { max-width: 7rem; }
+.chantier-line[id^="jour-"] { scroll-margin-top: 85px; }
+.chantier-line .chantier-day-heading { align-items: center; justify-content: space-between; }
+.chantier-crew-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.chantier-crew-stepper button { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 1.1rem; }
+.chantier-crew-value { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 3px; border: 1px solid var(--line); border-radius: 6px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .chantier-line p { margin: 4px 0 0; }
 .chantier-webhook summary { font-weight: 700; cursor: pointer; }
 .chantier-overnight { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }

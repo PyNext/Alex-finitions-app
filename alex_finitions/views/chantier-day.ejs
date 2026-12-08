@@ -11,7 +11,7 @@
   <label class="chantier-overnight"><input type="checkbox" name="overnight" value="1"<%= values.overnight ? ' checked' : '' %>> Le départ est le lendemain</label>
   <div class="grid-2">
     <label>Pause (minutes)<input inputmode="decimal" name="pause" value="<%= values.pause %>"></label>
-    <label>Nombre de personnes<input type="number" min="1" max="99" name="people" placeholder="2 par défaut" value="<%= values.people %>"></label>
+    <label>Nombre de personnes<input type="number" min="1" max="99" name="people" placeholder="<%= values.basePeople %> par défaut" value="<%= values.people %>"></label>
   </div>
   <label>Note<textarea name="note" rows="3" maxlength="1000"><%= values.note %></textarea></label>
   <p class="hint">Corriger une valeur automatique la fixe pour cette journée. Les champs non modifiés continuent à suivre le pointage. La pause n’est pas déduite.</p>

@@ -138,6 +138,48 @@ test('pause : bornes inclusives et sortie consommée une seule fois ; passage à
   assert.equal(readLocalTime('2025-10-26', '02:30', toMs('2025-10-26T01:30:00Z')), toMs('2025-10-26T01:30:00Z'));
 });
 
+test('effectif du chantier : défaut des nouvelles journées et ajustement sans retoucher les heures',async()=>{
+  const client=fictitiousClient('Équipe test'), S=db.chantiers();
+  const id=S.create(project(client,{zone:'Équipe test',quote:null}));
+  const other=S.create(project(client,{zone:'Autre équipe test',quote:null}));
+  const uri='/chantiers/'+id, token=S.token(id);
+  for(const [kind,at] of [['enter','2025-11-17T08:00:00+01:00'],['leave','2025-11-17T16:00:00+01:00']])
+    assert.equal((await event(id,token,'Équipe test',kind,at)).status,200);
+  assert.equal(S.day(id,'2025-11-17').people,2);
+  assert.equal((await page(uri+'/effectif',{people:'0'})).status,400);
+  assert.equal((await page(uri+'/effectif',{people:'3'})).status,302);
+  assert.equal(S.get(other).default_people,2);
+  assert.equal(S.day(id,'2025-11-17').people,2);
+  assert.match(await(await page(uri+'/heures?date='+day)).text(),/placeholder="3 par défaut"/);
+  for(const [kind,at] of [['enter',time('08:00')],['leave',time('16:00')]])
+    assert.equal((await event(id,token,'Équipe test',kind,at)).status,200);
+  const before=S.day(id,day);
+  assert.equal(before.people,3);
+  const view=await(await page(uri)).text();
+  assert.match(view,/Par défaut : 3 pers\./);
+  assert.match(view,/aria-label="Retirer une personne"/);
+  assert.match(view,/aria-label="Ajouter une personne"/);
+  const step={day,delta:'-1',expected:'3'};
+  const adjusted=await page(uri+'/heures/effectif',step);
+  assert.equal(adjusted.status,302);
+  assert.match(adjusted.headers.get('location'),/equipe=jour#jour-2025-11-18$/);
+  assert.match((await page(uri+'/heures/effectif',step)).headers.get('location'),/equipe=retenter/);
+  assert.equal((await page(uri+'/heures/effectif',{...step,day:'2025-11-16'})).status,404);
+  assert.equal((await page(uri+'/heures/effectif',{...step,delta:'4'})).status,400);
+  const after=S.day(id,day);
+  assert.deepEqual([after.arrival,after.departure,after.pause],[before.arrival,before.departure,before.pause]);
+  assert.equal(after.people,2);
+  assert.equal(totals(S.days(id),[]).hours,32);
+  assert.match((await(await page(uri+'/synthese')).json()).labor,/1\s440,00/);
+  assert.equal((await page(uri+'/effectif',{people:'1'})).status,302);
+  assert.equal(S.day(id,day).people,2);
+  assert.equal(S.day(id,day).basePeople,3);
+  assert.equal(S.day(id,'2025-11-19').people,1);
+  S.saveDay(id,'2025-11-19',{arrival:toMs('2025-11-19T08:00:00+01:00')});
+  assert.equal((await page(uri+'/effectif',{people:'4'})).status,302);
+  assert.equal(S.day(id,'2025-11-19').people,1);
+});
+
 test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucune facture', async () => {
   const client = fictitiousClient('Synthèse fictive');
   const id = db.chantiers().create(project(client, { zone: 'Synthèse', quote: null }));

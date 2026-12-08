@@ -108,6 +108,16 @@ function createChantierStore(sql, transaction) {
       edits TEXT NOT NULL DEFAULT '{}',
       PRIMARY KEY (chantier_id, day)
     );
+    CREATE TABLE IF NOT EXISTS chantier_crew_defaults (
+      chantier_id INTEGER PRIMARY KEY REFERENCES chantiers(id) ON DELETE CASCADE,
+      people INTEGER NOT NULL CHECK (people BETWEEN 1 AND 99)
+    );
+    CREATE TABLE IF NOT EXISTS chantier_day_crew (
+      chantier_id INTEGER NOT NULL, day TEXT NOT NULL,
+      people INTEGER NOT NULL CHECK (people BETWEEN 1 AND 99),
+      PRIMARY KEY (chantier_id, day),
+      FOREIGN KEY (chantier_id, day) REFERENCES chantier_days(chantier_id, day) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS chantier_events (
       chantier_id INTEGER NOT NULL,
       day TEXT NOT NULL,
@@ -141,9 +151,11 @@ function createChantierStore(sql, transaction) {
   `);
 
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
-      c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state
+      c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state,
+      COALESCE(crew.people, ${DEFAULT_PEOPLE}) AS default_people
     FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id
-    LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id`;
+    LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id
+    LEFT JOIN chantier_crew_defaults crew ON crew.chantier_id=p.id`;
   const managedSQL = `SELECT p.id, p.zone, p.address, p.quote_id, m.lat, m.lon, m.remote_id, m.attempted, m.sync_state,
       CASE WHEN q.status = 'refuse' OR EXISTS (
         SELECT 1 FROM invoices i WHERE i.quote_id = p.quote_id AND i.status IN ('validee','payee')
@@ -160,8 +172,9 @@ function createChantierStore(sql, transaction) {
     if ('arrival' in later || 'departure' in later) return null;
     return leave;
   }
-  function calculateDay(key, lookup) {
-    const current = lookup(key) || { day: key, edits: {}, events: [] };
+  const defaultPeople = id => sql.prepare('SELECT people FROM chantier_crew_defaults WHERE chantier_id=?').get(id)?.people ?? DEFAULT_PEOPLE;
+  function calculateDay(key, lookup, fallback=DEFAULT_PEOPLE) {
+    const current = lookup(key) || { day: key, edits: {}, events: [], basePeople: fallback };
     const previous = lookup(adjacentDay(key, -1));
     const next = lookup(adjacentDay(key, 1));
     const incoming = overnightExit(previous, current);
@@ -173,8 +186,10 @@ function createChantierStore(sql, transaction) {
   function readRows(id, from, to) {
     const range = from ? ' AND day BETWEEN ? AND ?' : '';
     const args = from ? [id, from, to] : [id];
-    const byDay = new Map(sql.prepare('SELECT day, edits FROM chantier_days WHERE chantier_id = ?' + range
-      + ' ORDER BY day DESC').all(...args).map(row => [row.day, { ...row, edits: JSON.parse(row.edits), events: [] }]));
+    const dayRange=from ? ' AND d.day BETWEEN ? AND ?' : '';
+    const byDay = new Map(sql.prepare(`SELECT d.day,d.edits,COALESCE(crew.people,${DEFAULT_PEOPLE}) AS basePeople
+      FROM chantier_days d LEFT JOIN chantier_day_crew crew ON crew.chantier_id=d.chantier_id AND crew.day=d.day
+      WHERE d.chantier_id=?` + dayRange + ' ORDER BY d.day DESC').all(...args).map(row => [row.day, { ...row, edits: JSON.parse(row.edits), events: [] }]));
     for (const e of sql.prepare('SELECT day, at_ms, event FROM chantier_events WHERE chantier_id = ?' + range
       + ' ORDER BY day, at_ms, event').all(...args)) {
       byDay.get(e.day)?.events.push(e);
@@ -187,21 +202,25 @@ function createChantierStore(sql, transaction) {
     const effective = { ...auto, ...edits };
     const durationMs = effective.arrival != null && effective.departure != null
       ? Math.max(0, effective.departure - effective.arrival) : 0;
-    const people = effective.people ?? DEFAULT_PEOPLE;
+    const people = effective.people ?? row.basePeople;
     const last = events.at(-1);
-    return { day: row.day, auto, edits, ...effective, people, durationMs, seconds: durationMs / 1000,
+    return { day: row.day, auto, edits, ...effective, people, basePeople:row.basePeople, durationMs, seconds: durationMs / 1000,
       departureDay: effective.departure == null ? row.day : dayKey(effective.departure),
       visible: events.length > 0 || Object.keys(edits).length > 0,
-      revision: createHash('sha256').update(JSON.stringify([row.edits, auto, events.length, last])).digest('hex') };
+      revision: createHash('sha256').update(JSON.stringify([row.edits, auto, events.length, last, row.basePeople])).digest('hex') };
   }
   function day(id, key) {
     const rows = readRows(id, adjacentDay(key, -1), adjacentDay(key, 1));
-    return calculateDay(key, k => rows.get(k));
+    return calculateDay(key, k => rows.get(k),rows.has(key)?DEFAULT_PEOPLE:defaultPeople(id));
+  }
+  function ensureDay(id,key) {
+    const inserted=sql.prepare('INSERT OR IGNORE INTO chantier_days (chantier_id,day) VALUES (?,?)').run(id,key);
+    if(inserted.changes) sql.prepare('INSERT INTO chantier_day_crew VALUES (?,?,?)').run(id,key,defaultPeople(id));
   }
   function writeEvent(id, kind, at) {
     const key = dayKey(at);
     return transaction(() => {
-      sql.prepare('INSERT OR IGNORE INTO chantier_days (chantier_id, day) VALUES (?, ?)').run(id, key);
+      ensureDay(id,key);
       const { changes } = sql.prepare('INSERT OR IGNORE INTO chantier_events VALUES (?, ?, ?, ?)').run(id, key, at, kind);
       return { status: 200, day: key, duplicate: changes === 0 };
     }, true);
@@ -257,13 +276,31 @@ function createChantierStore(sql, transaction) {
       return true;
     },
     day,
+    setDefaultPeople(id,count) {
+      if(!Number.isInteger(count)||count<1||count>99)return false;
+      return sql.prepare(`INSERT INTO chantier_crew_defaults VALUES (?,?)
+        ON CONFLICT(chantier_id) DO UPDATE SET people=excluded.people`).run(id,count).changes===1;
+    },
+    adjustDayPeople(id,key,delta,expected) {
+      return transaction(()=>{
+        const current=day(id,key), next=current.people+delta;
+        if(!current.visible)return 'missing';
+        if(current.people!==expected)return 'stale';
+        if(![-1,1].includes(delta)||next<1||next>99)return 'limit';
+        sql.prepare(`UPDATE chantier_days SET edits=json_set(edits,'$.people',?) WHERE chantier_id=? AND day=?`)
+          .run(next,id,key);
+        return 'saved';
+      },true);
+    },
     days(id) {
       const rows = readRows(id);
       return [...rows.keys()].map(key => calculateDay(key, k => rows.get(k))).filter(d => d.visible);
     },
     saveDay(id, key, edits) {
-      sql.prepare(`INSERT INTO chantier_days VALUES (?, ?, ?)
-        ON CONFLICT(chantier_id, day) DO UPDATE SET edits = excluded.edits`).run(id, key, JSON.stringify(edits));
+      return transaction(()=>{
+        ensureDay(id,key);
+        return sql.prepare('UPDATE chantier_days SET edits=? WHERE chantier_id=? AND day=?').run(JSON.stringify(edits),id,key);
+      },true);
     },
     expense,
     bookedPurchaseTotal(from, through) {

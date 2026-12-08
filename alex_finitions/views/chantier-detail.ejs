@@ -23,15 +23,30 @@
     <label>Jour à saisir ou corriger<input type="date" name="date" max="<%= today %>" required value="<%= today %>"></label>
     <button type="submit" class="secondary">Ouvrir la journée</button>
   </form>
+  <details class="chantier-crew-default">
+    <summary class="btn secondary">Par défaut : <%= p.default_people %> pers.</summary>
+    <form class="chantier-date" method="post" action="<%= base %>/chantiers/<%= p.id %>/effectif">
+      <label>Effectif par défaut<input type="number" name="people" min="1" max="99" step="1" value="<%= p.default_people %>" required></label>
+      <button type="submit">Enregistrer</button>
+    </form>
+    <p class="hint">Pour les nouvelles journées uniquement.</p>
+  </details>
+  <% if(crewMessage) { %><p class="notice" role="status"><%= crewMessage %></p><% } %>
   <% if (!days.length) { %><p class="empty">Aucune heure enregistrée.</p><% } %>
   <div class="stack">
     <% for (const d of days) { const minutes = Math.round(d.seconds / 60); %>
-    <article class="chantier-line">
-      <div>
+    <article class="chantier-line" id="jour-<%= d.day %>">
+      <div class="chantier-day-heading">
         <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><%= formatDate(d.day) %></strong></a>
-        <span class="hint"><%= d.provenance || 'Saisie manuelle' %></span>
+        <form class="chantier-crew-stepper" method="post" action="<%= base %>/chantiers/<%= p.id %>/heures/effectif" aria-label="Effectif du <%= formatDate(d.day) %>">
+          <input type="hidden" name="day" value="<%= d.day %>"><input type="hidden" name="expected" value="<%= d.people %>">
+          <button type="submit" class="secondary" name="delta" value="-1" aria-label="Retirer une personne"<%= d.people<=1?' disabled':'' %>>−</button>
+          <span class="chantier-crew-value" aria-label="<%= d.people %> <%= d.people===1?'personne':'personnes' %>"><%= d.people %></span>
+          <button type="submit" class="secondary" name="delta" value="1" aria-label="Ajouter une personne"<%= d.people>=99?' disabled':'' %>>+</button>
+        </form>
       </div>
-      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong> · <%= d.people %> pers.</p>
+      <p class="hint"><%= d.provenance || 'Saisie manuelle' %></p>
+      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong></p>
       <p class="hint">Pause : <%= hourFormat.format(d.pause) %> min<% if (d.note) { %> · <%= d.note %><% } %></p>
     </article>
     <% } %>

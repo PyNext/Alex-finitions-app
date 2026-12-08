@@ -1,3 +1,6 @@
+## 1.8.48
+- Chantiers : effectif par défaut des nouvelles journées et boutons +/− sur chaque pointage, sans modifier les heures.
+
 ## 1.8.47
 - Frais fixes : place les idées en haut et limite les propositions de la banque aux changements à traiter.
 - Accueil : montants sur le graphique de trésorerie et vues 1, 3, 6 mois ou année en cours.

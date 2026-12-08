@@ -117,6 +117,9 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
     return render(req, res, 'chantier-detail', {
       title: p.name, p, days, expenses, supplierPurchases, summary: totals(days, [...expenses,...supplierPurchases]),
       today: dayKey(), token: p.managed_state ? '' : store().token(p.id), managed: store().managed(p.id), purchaseVat, clock, hourFormat,
+      crewMessage: req.query.equipe==='defaut' ? 'Effectif par défaut enregistré pour les prochaines journées.'
+        : req.query.equipe==='jour' ? 'Effectif de la journée enregistré.'
+        : req.query.equipe==='retenter' ? 'L’effectif a changé. Vérifie le nombre affiché et réessaie.' : '',
       rate: RATE_CENTS, margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
     });
   });
@@ -125,7 +128,23 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
   });
   const dayValues = (d) => ({
     arrival: timeLabel(d.arrival), departure: timeLabel(d.departure), overnight: d.departureDay !== d.day, pause: pauseInput(d.pause),
-    people: d.edits.people ?? '', note: d.note,
+    people: d.edits.people ?? '', basePeople:d.basePeople, note: d.note,
+  });
+  app.post('/chantiers/:id/effectif', project, (req,res) => {
+    if(req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
+    const p=req.chantier, raw=text(req.body?.people);
+    if(!/^\d{1,2}$/.test(raw)||!store().setDefaultPeople(p.id,Number(raw)))
+      return res.status(400).type('text').send('Indique un effectif de 1 à 99 personnes.');
+    return redirect(req,res,root(p)+'?equipe=defaut#heures');
+  });
+  app.post('/chantiers/:id/heures/effectif', project, (req,res) => {
+    if(req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
+    const p=req.chantier, key=text(req.body?.day), delta=text(req.body?.delta), expected=text(req.body?.expected);
+    if(!validDay(key)||!['-1','1'].includes(delta)||!/^\d{1,2}$/.test(expected)||Number(expected)<1)
+      return res.status(400).type('text').send('Effectif ou date invalide.');
+    const outcome=store().adjustDayPeople(p.id,key,Number(delta),Number(expected));
+    if(outcome==='missing')return missing(res,'Journée');
+    return redirect(req,res,root(p)+'?equipe='+(outcome==='saved'?'jour':'retenter')+'#jour-'+key);
   });
   app.get('/chantiers/:id/heures', project, (req, res) => {
     const key = text(req.query.date) || dayKey();
@@ -143,6 +162,7 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
         ['La journée a changé depuis son ouverture. Les valeurs à jour sont affichées ; vérifie-les avant de corriger.'], 409);
     }
     const values = Object.fromEntries(['arrival', 'departure', 'pause', 'people', 'note'].map(k => [k, text(req.body[k])]));
+    values.basePeople = d.basePeople;
     values.overnight = req.body.overnight === '1';
     const arrival = readLocalTime(key, values.arrival, d.arrival);
     const exitDay = values.overnight ? adjacentDay(key, 1) : key;
@@ -158,7 +178,7 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
     if (Number.isNaN(departure)) errors.push('L’heure de départ n’est pas valide pour cette date.');
     if (arrival != null && departure != null && departure < arrival) errors.push('Le départ ne peut pas précéder l’arrivée.');
     if (pause === null) errors.push('La pause doit être comprise entre 0 et 1 500 minutes.');
-    if (people !== null && (people < 1 || people > 99)) errors.push('Indique 1 à 99 personnes, ou laisse vide pour 2.');
+    if (people !== null && (people < 1 || people > 99)) errors.push('Indique 1 à 99 personnes, ou laisse vide pour '+d.basePeople+'.');
     if (values.note.length > 1000) errors.push('La note est limitée à 1 000 caractères.');
     if (errors.length) return formDay(req, res, key, values, d.revision, errors);
     const edits = { ...d.edits };
