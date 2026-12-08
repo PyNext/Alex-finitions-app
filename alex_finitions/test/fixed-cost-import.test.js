@@ -73,8 +73,9 @@ test('Bouton Ignorer : retire la carte et actualise la pastille sans soumettre l
   const callbacks={}, button={disabled:false}, badge={remove(){this.removed=true;}}, empty={hidden:true};
   const feedback={replaceChildren(...args){this.children=args;}};
   const dismiss={disabled:false,value:'signed-candidate',dataset:{dismissBank:'/preview/ignored'},addEventListener(name,fn){callbacks[name]=fn;}};
-  const section={dataset:{ignoredUrl:'/review#fixed-cost-ignored'},querySelectorAll(selector){return selector==='[data-new-bank-candidate]' ? Array(size).fill({}) : [];},
-    querySelector(selector){return {'[data-bank-dismiss-status]':feedback,'.proposal-badge':badge,'[data-no-bank-candidates]':empty}[selector];}};
+  const heading={hidden:false};
+  const section={dataset:{ignoredUrl:'/review#fixed-cost-ignored'},querySelectorAll(selector){return selector==='[data-pending-bank-candidate]' ? Array(size).fill({}) : [];},
+    querySelector(selector){return {'[data-bank-dismiss-status]':feedback,'.proposal-badge':badge,'[data-no-bank-candidates]':empty,'[data-bank-candidate-heading]':heading}[selector];}};
   const form={querySelector(selector){return {'button[type="submit"]':button,'[data-candidate-status]':{},'[data-dismiss-bank]':dismiss}[selector];},
     remove(){size=0;},closest(){return section;},addEventListener(name){if(name==='submit')submitCount++;}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/fixed-cost-import.js'),'utf8'),{
@@ -95,6 +96,7 @@ test('Bouton Ignorer : retire la carte et actualise la pastille sans soumettre l
   assert.equal(size,0);
   assert.equal(badge.removed,true);
   assert.equal(empty.hidden,false);
+  assert.equal(heading.hidden,true);
   assert.equal(feedback.children[1].href,'/review#fixed-cost-ignored');
 });
 
@@ -217,8 +219,8 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   const r = await upload([[a, 'demo.csv'], [a, 'doublons.csv']]);
   assert.equal(r.status, 200);
   const page = await r.text();
-  assert.match(page, /3 opérations uniques/);
-  assert.match(page, /3 doublon/);
+  assert.doesNotMatch(page, /opérations uniques|doublon\(s\)|Frais reconnus sans changement|Une dépense récurrente/);
+  assert.match(page, /aria-label="2 propositions"/);
   assert.match(page, /Opérateur Démo/);
   assert.match(page, /Assurance Démo/);
   assert.match(page, /<option value="" selected>À préciser/);
@@ -255,7 +257,9 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   assert.match(listAfter, /39,50.*HTVA/);
   assert.match(listAfter, /21 % · TVA 8,30/);
   assert.match(listAfter, /Sans TVA/);
-  assert.match(await (await upload([[a, 'demo.csv']])).text(), /Déjà présent/);
+  assert.ok(listAfter.indexOf('Idées de frais à ajouter') >= 0 && listAfter.indexOf('Idées de frais à ajouter') < listAfter.indexOf('fixed-cost-total'));
+  const already=await (await upload([[a, 'demo.csv']])).text();
+  assert.doesNotMatch(already,/Ajouter ce frais|Déjà présent|Frais reconnus sans changement/);
   const annual = await fetch(base+'/frais-fixes',{method:'POST',headers,redirect:'manual',body:new URLSearchParams({
     title:'Abonnement Vertuoza',frequency:'an',amount:'1846,13',vat_basis:'tvac',vat_rate:'21',vat_invoice_date:'2026-09-10',
   })});
@@ -263,7 +267,7 @@ test('Integration Ingress : analyse sans sauvegarde, puis confirmation et détec
   const annualId=db.listFixedCosts().find(c=>c.title==='Abonnement Vertuoza').id;
   const file=buf(row('15/09/2026','VERTUOZA SA','-1846,13'));
   let reimport=await(await upload([[file,'annual.csv']])).text();
-  assert.match(reimport,/Changements proposés sur les frais existants/);
+  assert.match(reimport,/aria-label="1 proposition"/);
   assert.match(reimport,/Dernier le 15\/09\/2026/);
   assert.match(reimport,/15\/09\/2027/);
   let token=/name="proposal" value="([^"]+)"/.exec(reimport)[1];

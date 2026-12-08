@@ -197,7 +197,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
     const active=await(await get(feesRoute)).text();
     const first=active.match(/value="([^"]+)"[^>]+aria-label="Ignorer la proposition Déchèterie Test"/)?.[1];
     assert.ok(first);
-    assert.match(active,/aria-label="2 nouveaux frais proposés"/);
+    assert.match(active,/aria-label="2 propositions"/);
     const ledger=cashflowStore(path.join(dir,'app.db'));
     const before=ledger.bankRows(previous,when), existing=db.listFixedCosts();
     const route='/frais-fixes/import/proposition';
@@ -287,6 +287,12 @@ test('historique bancaire : six mois sur deux années, bornes, dédoublonnage et
   const store=cashflowStore(path.join(dir,'cash.sqlite'));
   const d='2027-01-08', history=cashflowHistoryPeriod(d), span={from:'2026-07-01',today:'2027-01-09'};
   assert.deepEqual(history,{from:'2026-08-01',today:d});
+  assert.deepEqual(cashflowHistoryPeriod(d,'1'),{from:'2027-01-01',today:d});
+  assert.deepEqual(cashflowHistoryPeriod(d,'3'),{from:'2026-11-01',today:d});
+  assert.deepEqual(cashflowHistoryPeriod(d,'year'),{from:'2027-01-01',today:d});
+  const newYear=cashflowHistoryPeriod('2027-01-20','year'), decYear=cashflowHistoryPeriod('2027-12-20','year');
+  assert.deepEqual(store.summary(newYear).months.map(m=>m.month),['2027-01']);
+  assert.deepEqual(store.summary(decYear).months.map(m=>m.month),Array.from({length:12},(_,i)=>'2027-'+String(i+1).padStart(2,'0')));
   const income=row('08/01/2027','15000,00'), expense=row('08/01/2027','-10000,00');
   const batch=reviewCashflowFiles([csv(row('31/07/2026','500,00'),row('01/08/2026','100,00'),
     row('30/12/2026','-35,00'),income,expense,row('09/01/2027','900,00'))],span);

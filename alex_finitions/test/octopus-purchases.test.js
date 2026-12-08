@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { readInvoice } = require('../src/octopus-ubl');
 const { vatQuarter } = require('../src/dashboard');
+const { formatMoney, formatSignedMoney } = require('../src/format');
 const { classify,purchaseStore,purchaseConfig,createPurchaseSync } = require('../src/octopus-purchases');
 
 const buyer='BE0800478939', seller='BE0123456789';
@@ -81,6 +82,40 @@ test('UBL entrant : accepte la TVA sous un euro sans zéro initial, sans confond
   const overview=store.overview(buyer,p);
   assert.deepEqual({...overview.totals},{count:1,ht:400,tax:84,gross:484});
   assert.equal(overview.issues,0);
+});
+
+test('Un document déjà écarté est repris seulement si son original confirme les trois montants, sans doublon',async t=>{
+  const file=path.join(temp(t),'db'),store=purchaseStore(file);
+  const good=xml({number:'BANQUE-1',day:'2026-10-12',amount:'4',tax:'.84',gross:'4.84'});
+  const wrong=xml({number:'BANQUE-2',day:'2026-10-12',amount:'4',tax:'.84',gross:'4.85'});
+  const files=new Map();
+  for(const [name,source] of [['ancient',good],['second-copy',good],['not-confirmed',wrong]]) {
+    const descriptor=fakeFile(name,'2026-10-12');
+    files.set(descriptor.fileName,{file:descriptor,xml:source});
+    store.record(buyer,descriptor,'totals',1,null,null);
+  }
+  const sql=new (require('node:sqlite').DatabaseSync)(file);
+  sql.exec('DELETE FROM peppol_purchase_totals_recheck'); // These files were left by the old reader.
+  sql.close();
+  store.bind(buyer,53);
+  store.finish(buyer,'2026-12-29');
+  const fake=api(files),now=()=>new Date('2026-12-30T12:00Z');
+  let temporary=0;
+  const request=(target,options)=>{
+    if(new URL(target).pathname.endsWith('/peppolfiles')) {
+      if((options.method||'GET')==='GET') return Promise.resolve(Response.json([]));
+      if(JSON.parse(options.body).fileName==='ancient.xml' && temporary++===0) return Promise.resolve(new Response(null,{status:503}));
+    }
+    return fake.request(target,options);
+  };
+  const period=vatQuarter('2026-12-30');
+  for(let i=0;i<2;i++) await createPurchaseSync({store:purchaseStore(file),config:configuration,fetchImpl:request,now}).tick();
+  assert.deepEqual({...store.overview(buyer,period).totals},{count:1,ht:400,tax:84,gross:484});
+  assert.equal(store.overview(buyer,period).issues,1);
+  assert.equal(store.details(buyer,period,0).problemFiles[0].name,'not-confirmed.xml');
+  const calls=fake.calls.filter(c=>c.method==='POST'&&c.path.endsWith('/peppolfiles')).length;
+  await createPurchaseSync({store:purchaseStore(file),config:configuration,fetchImpl:request,now}).tick();
+  assert.equal(fake.calls.filter(c=>c.method==='POST'&&c.path.endsWith('/peppolfiles')).length,calls);
 });
 
 test('synchronisation incrémentale : dédoublonne, sépare les trimestres, persiste les achats et ne change pas de dossier',async t=>{
@@ -293,6 +328,14 @@ test('relevé Peppol : achats, ventes et notes de crédit séparés sans gonfler
   assert.equal(store.overview(buyer,period).totals.count,2);
   assert.equal(store.overview(buyer,period).totals.gross,0);
   assert.equal(store.fixedDocuments(buyer,period.from,period.today).length,1);
+  for(const [category,amounts] of [['achats',['-']],['ventes',['+']],['avoirs',['-','+']]]) {
+    const markup=await require('ejs').renderFile(path.join(__dirname,'../views/octopus-purchases.ejs'),{
+      base:'',title:'Documents Peppol',showNav:false,bodyClass:'',logoVersion:'1',formatMoney,formatSignedMoney,formatDate:String,
+      period,current:period,previous:'2026-07-01',category,active:true,result:'ok',lastChecked:null,lastSignal:null,mailListening:false,page:1,issues:0,
+      ...store.details(buyer,period,0,category),
+    });
+    assert.deepEqual([...markup.matchAll(/class="peppol-purchase-amount" aria-label="([+-])121,00/g)].map(m=>m[1]),amounts);
+  }
 });
 
 test('aperçu Peppol : PDF joint ou détail UBL, jamais de lien externe',async t=>{
@@ -376,7 +419,7 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   app.set('views',path.join(__dirname,'../views'));
   require('../src/octopus-purchases').installPurchasePages(app,{store,config:()=>({company:buyer}),projects:()=>projects,
     now:()=>'2026-12-30',sync:{status:()=>({result:'ok',lastSignal:null,lastChecked:null})},
-    render:(_req,res,view,model)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatMoney:String,formatDate:String,...model})});
+    render:(_req,res,view,model)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatMoney:String,formatSignedMoney,formatDate:String,...model})});
   const live=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>live.once('listening',resolve));
   t.after(()=>new Promise(resolve=>live.close(resolve)));

@@ -1,8 +1,6 @@
 <% const current = chart.current;
    const signed = cents => (cents > 0 ? '+' : '') + formatMoney(cents);
-   const max = Math.max(1, ...chart.months.flatMap(month => [month.entries, month.exits]));
-   const date = new Intl.DateTimeFormat('fr-BE',{month:'short',timeZone:'UTC'});
-   const monthShort = month => date.format(new Date(month.month+'-01T00:00:00Z')); %>
+   const formatMonth = new Intl.DateTimeFormat('fr-BE',{month:'long',year:'numeric',timeZone:'UTC'}); %>
 <div class="cash-history" aria-labelledby="<%= chartId %>">
   <h3 id="<%= chartId %>">Trésorerie du mois<% if(current) { %> <small>· <%= current.label %></small><% } %></h3>
   <% if (!current) { %>
@@ -24,36 +22,38 @@
     </div>
   <% } %>
   <details>
-    <summary>Détail des 6 derniers mois</summary>
-    <% if (chart.mixed) { %>
-      <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
-    <% } else { %>
-      <% if (chart.months.some(month => month.count)) { %>
-        <div class="cash-bars" aria-hidden="true">
-          <% for (const month of chart.months) { %>
-            <div class="cash-bar-month">
-              <div class="cash-bar-rail">
-                <span class="cash-bar-entry" style="--cash-height: <%= 100 * month.entries / max %>%"></span>
-                <span class="cash-bar-exit" style="--cash-height: <%= 100 * month.exits / max %>%"></span>
-              </div>
-              <%= monthShort(month) %>
+    <summary>Graphique des entrées et sorties</summary>
+    <fieldset class="cash-range-picker">
+      <legend class="cash-range-sr">Période du graphique</legend>
+      <% for(const range of chart.ranges) { %>
+        <input class="cash-range-sr" id="<%= chartId %>-<%= range.key %>" name="<%= chartId %>-range" type="radio" data-cash-select="<%= range.key %>"<% if(range.key==='1') { %> checked<% } %>>
+      <% } %>
+      <div class="cash-range-options">
+        <% for(const range of chart.ranges) { %><label data-cash-label="<%= range.key %>" for="<%= chartId %>-<%= range.key %>"><%= range.label %></label><% } %>
+      </div>
+      <% for(const range of chart.ranges) { %>
+        <div class="cash-range-panel" data-cash-panel="<%= range.key %>">
+          <% if(range.key==='year') { %><p class="cash-history-note">Depuis janvier <%= range.period.today.slice(0,4) %></p><% } %>
+          <% if(range.mixed) { %>
+            <p class="cash-history-note">Plusieurs comptes sur la période : les mouvements ne sont pas additionnés. Consulte <a href="<%= base %>/banque">Banque</a>.</p>
+          <% } else { const max = Math.max(1,...range.months.flatMap(month=>[month.entries,month.exits])); %>
+            <div class="cash-bars" role="list" aria-label="Trésorerie par mois">
+              <% for(const month of range.months) { %>
+                <div class="cash-history-detail" role="listitem" data-month="<%= month.month %>">
+                  <strong class="cash-bar-month"><%= formatMonth.format(new Date(month.month+'-01T00:00:00Z')) %></strong>
+                  <% if(month.count) { %>
+                    <dl>
+                      <div><dt>Entrées</dt><dd><%= formatMoney(month.entries) %></dd><span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-entry" style="--cash-width: <%= 100*month.entries/max %>%"></span></span></div>
+                      <div><dt>Sorties</dt><dd><%= formatMoney(month.exits) %></dd><span class="cash-month-rail" aria-hidden="true"><span class="cash-bar-exit" style="--cash-width: <%= 100*month.exits/max %>%"></span></span></div>
+                      <div><dt>Variation</dt><dd><%= signed(month.net) %></dd></div>
+                    </dl>
+                  <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
+                </div>
+              <% } %>
             </div>
           <% } %>
         </div>
-        <div class="cash-legend" aria-hidden="true"><span><i class="cash-bar-entry"></i>Entrées</span><span><i class="cash-bar-exit"></i>Sorties</span></div>
       <% } %>
-      <% for (const month of [...chart.months].reverse()) { %>
-        <div class="cash-history-detail" data-month="<%= month.month %>">
-          <strong><%= month.label %> <%= month.month.slice(0,4) %></strong>
-          <% if (month.count) { %>
-            <dl>
-              <div><dt>Entrées</dt><dd><%= formatMoney(month.entries) %></dd></div>
-              <div><dt>Sorties</dt><dd><%= formatMoney(month.exits) %></dd></div>
-              <div><dt>Variation</dt><dd><%= signed(month.net) %></dd></div>
-            </dl>
-          <% } else { %><p class="cash-history-note">Aucun mouvement importé</p><% } %>
-        </div>
-      <% } %>
-    <% } %>
+    </fieldset>
   </details>
 </div>

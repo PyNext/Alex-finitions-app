@@ -510,6 +510,8 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const beforeChart=await readChart();
   assert.ok(beforeChart.includes(formatMoney(day.slice(0,7)===today.slice(0,7)?16000:12000)));
   const bank=await(await get('/banque/encaissements')).text();
+  assert.match(bank,/\+40,00\s+€/);
+  assert.match(bank,/\+100,00\s+€/);
   assert.match(bank,/Référence trouvée : facture/);
   const items=[...new Set(Array.from(bank.matchAll(/href="(\/banque\/encaissements\/\d+)"/g),m=>m[1]))].reverse();
   assert.equal(items.length,3);

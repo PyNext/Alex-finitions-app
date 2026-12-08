@@ -95,6 +95,10 @@ function formatMoney(cents) {
   return `${formatFixed(cents, 2, { group: true })}${NBSP}€`;
 }
 
+function formatSignedMoney(cents) {
+  return (cents > 0 ? '+' : '') + formatMoney(cents);
+}
+
 function formatQtyInput(milli) {
   return formatFixed(milli, 3, { trim: true });
 }
@@ -264,6 +268,7 @@ module.exports = {
   parseDecimal,
   formatFixed,
   formatMoney,
+  formatSignedMoney,
   formatQtyInput,
   formatQtyPdf,
   formatMargin,

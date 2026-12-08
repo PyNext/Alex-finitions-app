@@ -1,13 +1,14 @@
 (function () {
   'use strict';
   function refreshBankCount(area) {
-    const count=area.querySelectorAll('[data-new-bank-candidate]').length;
+    const count=area.querySelectorAll('[data-pending-bank-candidate]').length;
     const badge=area.querySelector('.proposal-badge');
     if(count && badge) {
       badge.textContent=count>99?'99+':String(count);
-      badge.setAttribute('aria-label',count===1?'1 nouveau frais proposé':`${count} nouveaux frais proposés`);
+      badge.setAttribute('aria-label',count===1?'1 proposition':`${count} propositions`);
     } else badge?.remove();
     area.querySelector('[data-no-bank-candidates]').hidden=Boolean(count);
+    area.querySelector('[data-bank-candidate-heading]').hidden=!count;
   }
   for (const form of document.querySelectorAll('[data-candidate]')) {
     const button = form.querySelector('button[type="submit"]');
@@ -45,8 +46,10 @@
         const body=new URLSearchParams({proposal:form.elements.proposal.value});
         const response=await fetch(ignore.dataset.ignoreProposal,{method:'POST',headers:{Accept:'application/json'},body});
         if(!response.ok)throw new Error();
-        for(const field of form.querySelectorAll('input, button'))field.disabled=true;
-        status.textContent='Proposition ignorée. Rien n’a été modifié.';
+        const area=form.closest('[data-bank-candidates]');
+        form.remove();
+        refreshBankCount(area);
+        area.querySelector('[data-bank-dismiss-status]').textContent='Proposition ignorée.';
       }catch{
         status.textContent='Proposition non ignorée. Rouvre les propositions.';
         button.disabled=false;ignore.disabled=false;
@@ -66,10 +69,8 @@
           status.textContent = form.dataset.savedLabel ? 'Changements enregistrés.' : 'Ajouté aux frais fixes.';
           button.textContent = form.dataset.savedLabel || 'Ajouté';
           for (const field of form.querySelectorAll('input, select')) field.disabled = true;
-          if(dismiss) {
-            form.removeAttribute('data-new-bank-candidate');
-            refreshBankCount(form.closest('[data-bank-candidates]'));
-          }
+          form.removeAttribute('data-pending-bank-candidate');
+          refreshBankCount(form.closest('[data-bank-candidates]'));
           return;
         }
         status.textContent = result.errors?.join(' ') || 'Ce frais n’a pas été enregistré.';

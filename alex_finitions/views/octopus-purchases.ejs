@@ -69,7 +69,7 @@
 <% } %>
 <% if(rows.length) { %>
 <div class="record-list peppol-purchase-list" role="list" aria-label="Documents repris">
-  <% for(const row of rows) { %>
+  <% for(const row of rows) { const amount = formatSignedMoney(row.direction==='purchase' ? -row.gross : row.gross); %>
     <div role="listitem"><a class="record peppol-purchase-row" href="<%= base %>/achats-peppol/factures/<%= row.id %>">
       <div class="record-main">
         <strong class="peppol-purchase-name"><%= row.supplier %></strong>
@@ -82,7 +82,7 @@
           <% if(row.credit) { %><span><%= row.direction==='sale' ? 'Vente' : 'Achat' %></span><% } %>
         </div>
       </div>
-      <strong class="peppol-purchase-amount" aria-label="<%= formatMoney(row.gross) %> TVAC"><%= formatMoney(row.gross) %></strong>
+      <strong class="peppol-purchase-amount" aria-label="<%= amount %> TVAC"><%= amount %></strong>
     </a></div>
   <% } %>
 </div>

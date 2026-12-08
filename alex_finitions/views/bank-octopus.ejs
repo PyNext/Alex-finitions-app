@@ -5,7 +5,7 @@
 <% if(row) { %>
 <section class="card stack">
   <h2><%= row.payee || row.label || 'Mouvement bancaire' %></h2>
-  <p><%= formatDate(row.day) %> · <strong><%= formatMoney(row.cents) %></strong></p>
+  <p><%= formatDate(row.day) %> · <strong><%= formatSignedMoney(row.cents) %></strong></p>
   <% if(link) { %><a href="<%= base %>/achats-peppol/documents/<%= link.id %>">Document lié : <%= link.reference %></a>
   <% } else if(row.ignored) { %><p>Marqué sans justificatif attendu.</p>
   <% } else if(row.client_payment) { %><p>Déjà rapproché d’une facture client.</p>
@@ -52,7 +52,7 @@
   <ul class="vat-rows">
   <% for(const entry of rows){ %>
     <li><div><strong><%= entry.payee || entry.label || 'Mouvement bancaire' %></strong>
-      <small><%= formatDate(entry.day) %> · <%= formatMoney(entry.cents) %></small>
+      <small><%= formatDate(entry.day) %> · <%= formatSignedMoney(entry.cents) %></small>
       <small><%= entry.invoice_id?'Document lié':entry.ignored?'Sans justificatif attendu':entry.amountGaps.length?'Montant différent à vérifier':entry.choices.length?entry.choices.length+' correspondance(s) possible(s)':ready?'Document correspondant non trouvé':'À vérifier après synchronisation' %></small></div>
       <a class="btn secondary" href="<%= home %>/<%= entry.id %><%= quarter %>">Ouvrir</a></li>
   <% } %>

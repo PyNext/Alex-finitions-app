@@ -74,6 +74,10 @@ function purchaseStore(file) {
       buyer TEXT NOT NULL, file_day TEXT NOT NULL, name TEXT NOT NULL,
       invoice_id INTEGER, corrected_at TEXT, PRIMARY KEY(buyer,file_day,name)
     );
+    CREATE TABLE IF NOT EXISTS peppol_purchase_totals_recheck (
+      buyer TEXT NOT NULL, file_day TEXT NOT NULL, name TEXT NOT NULL, attempts INTEGER NOT NULL,
+      PRIMARY KEY(buyer,file_day,name)
+    );
     CREATE INDEX IF NOT EXISTS peppol_purchase_source_invoice ON peppol_purchase_sources(buyer,invoice_id);
     CREATE TABLE IF NOT EXISTS peppol_project_links (
       invoice_id INTEGER PRIMARY KEY REFERENCES peppol_purchase_invoices(id) ON DELETE CASCADE,
@@ -148,12 +152,21 @@ function purchaseStore(file) {
     finish: (buyer, day) => dbUse(db => db.prepare('UPDATE peppol_purchase_sync SET cursor=? WHERE buyer=?').run(day,buyer)),
     known: buyer => dbUse(db => new Map(db.prepare('SELECT * FROM peppol_purchase_files WHERE buyer=?').all(buyer)
       .map(row => [fileKey({ fileDate:row.file_day,fileName:row.name }),row]))),
-    record(buyer, file, state, attempts, invoice, values, manual=false) {
+    totalsPending: (buyer,limit) => dbUse(db=>db.prepare(`SELECT f.file_day AS fileDate,f.name AS fileName,f.attempts
+      FROM peppol_purchase_files f LEFT JOIN peppol_purchase_totals_recheck c
+        ON c.buyer=f.buyer AND c.file_day=f.file_day AND c.name=f.name
+      WHERE f.buyer=? AND f.state='totals' AND COALESCE(c.attempts,0)<3
+      ORDER BY COALESCE(c.attempts,0), f.file_day DESC,f.name LIMIT ?`).all(buyer,limit)),
+    noteTotalsRecheck: (buyer,file,complete) => dbUse(db=>db.prepare(`INSERT INTO peppol_purchase_totals_recheck
+      SELECT buyer,file_day,name,? FROM peppol_purchase_files WHERE buyer=? AND file_day=? AND name=? AND state='totals'
+      ON CONFLICT(buyer,file_day,name) DO UPDATE SET attempts=min(3,peppol_purchase_totals_recheck.attempts+excluded.attempts)`)
+      .run(complete?3:1,buyer,file.fileDate,file.fileName)),
+    record(buyer, file, state, attempts, invoice, values, manual=false, recheck=false) {
       return dbUse(db => {
         db.exec('BEGIN IMMEDIATE');
         try {
           let invoiceId=null;
-          if (manual) {
+          if (manual || recheck) {
             const current=db.prepare('SELECT state FROM peppol_purchase_files WHERE buyer=? AND file_day=? AND name=?')
               .get(buyer,file.fileDate,file.fileName);
             if(current?.state!=='totals') throw new Error('ineligible');
@@ -175,6 +188,9 @@ function purchaseStore(file) {
           db.prepare(`INSERT INTO peppol_purchase_files VALUES (?,?,?,?,?)
             ON CONFLICT(buyer,file_day,name) DO UPDATE SET state=excluded.state,attempts=excluded.attempts`)
             .run(buyer,file.fileDate,file.fileName,state,attempts);
+          // A new document has already been checked by the current parser. Only old exceptions need re-reading.
+          if(state==='totals') db.prepare('INSERT OR REPLACE INTO peppol_purchase_totals_recheck VALUES (?,?,?,3)')
+            .run(buyer,file.fileDate,file.fileName);
           if(['imported','duplicate'].includes(state)) db.prepare(`INSERT OR IGNORE INTO peppol_purchase_sources
             VALUES (?,?,?,?,?)`).run(buyer,file.fileDate,file.fileName,invoiceId,manual?new Date().toISOString():null);
           db.exec('COMMIT');
@@ -280,7 +296,23 @@ function createPurchaseSync({ store, config, fetchImpl=fetch, now=()=>new Date()
       retries ||= state === 'retry';
       store.record(buyer,file,state,attempts,invoice,values);
     }
-    const history=store.unlinked(buyer,Math.max(0,Math.min(15,batchSize-queue.length)));
+    const remaining=Math.max(0,batchSize-queue.length);
+    const oldTotals=store.totalsPending(buyer,Math.min(5,remaining));
+    for (const stored of oldTotals) {
+      const {fileDate,fileName,attempts}=stored, file={fileDate,fileName};
+      let read;
+      try {read=await previewOctopus({fetchImpl,dossier:list.dossier,dossierToken:list.dossierToken,file,purchaseMode:true});}
+      catch {read={status:'preview-unavailable'};}
+      if(read.status==='preview-paused') { result='direct-peppol-denied'; delay=MAIL_FALLBACK; notBefore=now().getTime()+delay; return; }
+      const invoice=read.invoice, values=invoice&&classify(invoice,buyer,true);
+      if(values?.state==='imported' && invoice.date<=day) {
+        try {store.record(buyer,file,'imported',attempts,invoice,values,false,true);}
+        catch(error) {if(error.message!=='ineligible') throw error;}
+      } else {
+        store.noteTotalsRecheck(buyer,file,read.status!=='preview-unavailable');
+      }
+    }
+    const history=store.unlinked(buyer,Math.min(15,remaining-oldTotals.length));
     let indexFailures=0;
     for (const file of history) {
       let read;
@@ -292,7 +324,7 @@ function createPurchaseSync({ store, config, fetchImpl=fetch, now=()=>new Date()
       else store.indexFile(buyer,file,eligible?.state==='imported' ? read.invoice : null);
       if(read.status==='preview-unavailable' && ++indexFailures>=2) break;
     }
-    const refs = store.refsPending(buyer,vatQuarter(day).from,Math.max(0,Math.min(5,batchSize-queue.length-history.length)));
+    const refs = store.refsPending(buyer,vatQuarter(day).from,Math.min(5,remaining-oldTotals.length-history.length));
     for (const file of refs) {
       let read;
       try {read=await previewOctopus({fetchImpl,dossier:list.dossier,dossierToken:list.dossierToken,

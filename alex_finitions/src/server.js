@@ -41,6 +41,7 @@ const {
   formatFixed,
   formatMargin,
   formatMoney,
+  formatSignedMoney,
   formatQtyInput,
   formatTodayLabel,
   homeSummary,
@@ -96,6 +97,7 @@ app.set('views', path.join(rootDir, 'views'));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.locals.formatMoney = formatMoney;
+app.locals.formatSignedMoney = formatSignedMoney;
 app.locals.fixedCostVatBases = vatBases;
 app.locals.formatDate = formatDate;
 app.locals.formatBrusselsDate = formatBrusselsDate;

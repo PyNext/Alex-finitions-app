@@ -41,7 +41,7 @@ test('Banque : rapprochement Octopus confirmé, justificatifs manquants et dép�
   app.use(express.urlencoded({extended:false}));
   app.set('view engine','ejs');
   app.set('views',path.join(__dirname,'../views'));
-  const opts={render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),drivePicker:null,...data}),
+  const opts={render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),formatSignedMoney:require('../src/format').formatSignedMoney,drivePicker:null,...data}),
     redirect:(_req,res,to)=>res.redirect(to)};
   const deposit=installOctopusDeposit(app,{...opts,dbPath:file,config,purchaseStore:store,enabled:()=>true,
     fetchImpl:async(url,request)=>{

@@ -27,9 +27,11 @@ function cashflowPeriod(today,view='mois',anchor=today) {
   return {view,from,to,today:to<today?to:today,title:titles[view],
     label:view==='annee'?String(year):view==='trimestre'?vatQuarter(from).label:shortMonth.format(first)+' '+year};
 }
-function cashflowHistoryPeriod(today) {
+const chartRanges = [['1','1 mois'],['3','3 mois'],['6','6 mois'],['year','1 an']];
+function cashflowHistoryPeriod(today,range='6') {
   const year=Number(today.slice(0,4)),month=Number(today.slice(5,7))-1;
-  return {from:new Date(Date.UTC(year,month-5,1)).toISOString().slice(0,10),today};
+  const start=range==='year'?0:month-({1:0,3:2,6:5}[range]??5);
+  return {from:new Date(Date.UTC(year,start,1)).toISOString().slice(0,10),today};
 }
 function cookieView(req) {
   const match=/(?:^|;\s*)batibot_cash_view=(mois|trimestre|annee)(?:;|$)/.exec(req.get('cookie')||'');
@@ -295,9 +297,9 @@ function installCashflowRoutes(app,{file,render,redirect,monthlyEstimate,bankRev
   });
   return {home:(req,today)=>store.summary(cashflowPeriod(today,cookieView(req))),
     history:today=>{
-      const history=store.summary(cashflowHistoryPeriod(today));
-      const month=history.mixed ? store.summary(cashflowPeriod(today)) : history;
-      return {...history,current:month.mixed ? null : month.months.at(-1)};
+      const ranges=chartRanges.map(([key,label])=>({key,label,...store.summary(cashflowHistoryPeriod(today,key))}));
+      const month=ranges[0];
+      return {ranges,current:month.mixed?null:month.months[0]};
     },bankRows:store.bankRows,bankOverview:store.bankOverview};
 }
 module.exports={cashflowHistoryPeriod,cashflowPeriod,reviewCashflowFiles,cashflowStore,installCashflowRoutes};

@@ -1,3 +1,9 @@
+## 1.8.47
+- Frais fixes : place les idées en haut et limite les propositions de la banque aux changements à traiter.
+- Accueil : montants sur le graphique de trésorerie et vues 1, 3, 6 mois ou année en cours.
+- Banque et listes Peppol : affiche le signe des montants sans modifier les factures, les paiements ni les totaux.
+- Peppol : relit les anciens documents écartés pour leurs montants et ne les reprend que si l’original est cohérent.
+
 ## 1.8.46
 - Frais fixes : masquer une nouvelle proposition bancaire, la rétablir si besoin et actualiser la pastille, sans modifier les mouvements.
 - Banque : un seul import CSV recalcule le solde et rend les propositions accessibles sans deuxième bouton de mise à jour. Les validations restent manuelles.

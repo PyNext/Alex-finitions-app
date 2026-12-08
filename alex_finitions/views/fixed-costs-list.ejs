@@ -6,6 +6,17 @@
     <a class="btn" href="<%= base %>/frais-fixes/nouveau">Ajouter</a>
   </div>
 </div>
+<% if (suggestions.length) { %>
+<details class="fixed-cost-suggestions"<% if (!costs.length) { %> open<% } %>>
+  <summary>Idées de frais à ajouter</summary>
+  <p class="hint">Choisis un poste pour préremplir son nom. Rien n’est ajouté sans ton montant.</p>
+  <ul>
+    <% for (const [key, label] of suggestions) { %>
+      <li><a href="<%= base %>/frais-fixes/nouveau?suggestion=<%= key %>"><span aria-hidden="true">＋</span> <%= label %></a></li>
+    <% } %>
+  </ul>
+</details>
+<% } %>
 <div class="fixed-cost-total">
   <strong><%= formatMoney(total) %> / mois</strong>
   <p>Moyenne des montants saisis, sans conversion entre HTVA et TVAC. Ce n’est pas le total des prélèvements de ce mois.</p>
@@ -68,17 +79,6 @@
 </div>
 <% } else { %>
   <p class="empty">Aucun frais fixe ajouté.</p>
-<% } %>
-<% if (suggestions.length) { %>
-<details class="fixed-cost-suggestions"<% if (!costs.length) { %> open<% } %>>
-  <summary>Idées de frais à ajouter</summary>
-  <p class="hint">Choisis un poste pour préremplir son nom. Rien n’est ajouté sans ton montant.</p>
-  <ul>
-    <% for (const [key, label] of suggestions) { %>
-      <li><a href="<%= base %>/frais-fixes/nouveau?suggestion=<%= key %>"><span aria-hidden="true">＋</span> <%= label %></a></li>
-    <% } %>
-  </ul>
-</details>
 <% } %>
 <%- include('partials/record-delete-dialog') %>
 <%- include('partials/foot') %>

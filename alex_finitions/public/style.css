@@ -1337,26 +1337,30 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 @media (min-width: 700px) { .desktop-cash-history { display: block; } }
 .desktop-cash-history .cash-history { padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
 .cash-history h3 { margin: 0 0 6px; font-size: .9rem; }
-.cash-history h3 small, .cash-history-note, .cash-legend { color: var(--muted); font-size: .75rem; }
+.cash-history h3 small, .cash-history-note { color: var(--muted); font-size: .75rem; }
 .cash-history-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: .8rem; }
 .cash-history-total strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .cash-history-net-positive { color: var(--accent); }
 .cash-history-net-negative { color: var(--ink); }
-.cash-bars { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; margin-top: 8px; }
-.cash-bar-month { min-width: 0; text-align: center; color: var(--muted); font-size: .67rem; }
-.cash-bar-month:first-letter { text-transform: uppercase; }
-.cash-bar-rail { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 45px; border-bottom: 1px solid var(--line); margin-bottom: 3px; }
-.cash-bar-rail span { display: block; width: min(32%, 22px); height: var(--cash-height); border-radius: 3px 3px 0 0; }
+.cash-range-picker { min-width: 0; position: relative; border: 0; padding: 0; margin: 0; }
+.cash-range-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cash-range-options { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.cash-range-options label { display: grid; min-height: 36px; place-items: center; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; font-size: .75rem; color: var(--ink); }
+.cash-range-panel { display: none; }
+:is([data-cash-select="1"]:checked ~ [data-cash-panel="1"], [data-cash-select="3"]:checked ~ [data-cash-panel="3"], [data-cash-select="6"]:checked ~ [data-cash-panel="6"], [data-cash-select="year"]:checked ~ [data-cash-panel="year"]) { display: block; }
+:is([data-cash-select="1"]:checked ~ .cash-range-options [data-cash-label="1"], [data-cash-select="3"]:checked ~ .cash-range-options [data-cash-label="3"], [data-cash-select="6"]:checked ~ .cash-range-options [data-cash-label="6"], [data-cash-select="year"]:checked ~ .cash-range-options [data-cash-label="year"]) { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:is([data-cash-select="1"]:focus-visible ~ .cash-range-options [data-cash-label="1"], [data-cash-select="3"]:focus-visible ~ .cash-range-options [data-cash-label="3"], [data-cash-select="6"]:focus-visible ~ .cash-range-options [data-cash-label="6"], [data-cash-select="year"]:focus-visible ~ .cash-range-options [data-cash-label="year"]) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cash-bars { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: 6px; }
+.cash-bar-month { min-width: 0; }
+.cash-bar-month::first-letter { text-transform: uppercase; }
 .cash-bar-entry { background: #81a17a; }
 .cash-bar-exit { background: #d08667; }
-.cash-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0; }
-.cash-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
 .cash-history summary { display: list-item; padding: 5px 0; font-size: .78rem; cursor: pointer; }
-.cash-history .cash-history-detail { display: block; border-top: 1px solid var(--line); padding: 6px 0; }
+.cash-history .cash-history-detail { display: block; min-width: 0; border-top: 1px solid var(--line); padding: 6px 2px; }
 .cash-history-detail strong { display: block; font-size: .78rem; }
 .cash-history-detail dl { margin: 0; font-size: .75rem; }
-.cash-history-detail dl div { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 1px 0; }
-.cash-history-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cash-history-detail dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; border: 0; padding: 2px 0; }
+.cash-history-detail dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
 .cash-history-note { margin: 5px 0; }
 
 .cash-history .cash-month-values { display: grid; gap: 7px; margin: 8px 0 6px; font-size: .75rem; }

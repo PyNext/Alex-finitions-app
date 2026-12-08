@@ -3,7 +3,7 @@
 <%- include('partials/alerts') %>
 <section class="card stack">
   <h2><%= row.payee || row.label || 'Virement reçu' %></h2>
-  <p><%= formatDate(row.day) %> · <strong><%= formatMoney(row.cents) %></strong></p>
+  <p><%= formatDate(row.day) %> · <strong><%= formatSignedMoney(row.cents) %></strong></p>
   <% if(row.invoice_id){ %>
     <div><%= formatMoney(row.allocated) %> lié à <a href="<%= base %>/factures/<%= row.invoice_id %>">la facture</a>.</div>
     <% if(!row.category){ %><details><summary>Corriger le rapprochement</summary>
