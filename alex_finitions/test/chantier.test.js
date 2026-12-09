@@ -290,6 +290,41 @@ test('Chantier démo : la même facture saisie et liée depuis Octopus ne compte
   } finally { sql.close(); }
 });
 
+test('tarif horaire modifiable depuis la fiche, enregistré par chantier et répercuté dans les deux synthèses', async () => {
+  const client = fictitiousClient('Tarif chantier test'), S = db.chantiers();
+  const id = S.create(project(client, { zone: 'Tarif suivi', quote: null }));
+  const other = S.create(project(client, { zone: 'Tarif indépendant', quote: null }));
+  const uri = '/chantiers/' + id;
+  S.saveDay(id, day, { arrival: toMs(time('08:00')), departure: toMs(time('10:00')), people: 2 });
+  S.saveExpense(id, null, { day, description: 'Stock fictif', quantity: 1000, supplier: 'Stock', invoice: '', reference: '',
+    net: 10000, payment: '', kind: 'stock', source: '' });
+  const start = await (await page(uri)).text();
+  assert.match(start, /<summary[^>]+>.*data-sum="rate">45,00\s€\/h/);
+  assert.match(start, new RegExp('action="' + basePath + uri + '/tarif"'));
+  const save = await page(uri + '/tarif', { rate: '52,75' });
+  assert.equal(save.status, 302);
+  assert.equal(save.headers.get('location'), basePath + uri + '?tarif=ok#titre-synthese');
+  const html = await (await fetch(origin + save.headers.get('location'), { headers: { 'x-ingress-path': basePath } })).text();
+  assert.match(html, /data-sum="rate">52,75\s€\/h/);
+  assert.match(html, /data-sum="labor">211,00\s€/);
+  assert.match(html.match(/data-sum="billable">[^<]+/)[0], /326,00\s€/);
+  assert.match(html, /Tarif mis à jour pour ce chantier/);
+  assert.deepEqual(await (await page(uri + '/synthese')).json(), {
+    hours: '4 h', labor: '211,00\u00a0€', rate: '52,75\u00a0€/h',
+    materials: '100,00\u00a0€', margin: '15,00\u00a0€', billable: '326,00\u00a0€',
+  });
+  assert.equal(S.get(other).rate_cents, 4500);
+  assert.equal(S.day(id, day).seconds, 7200);
+  for (const rate of ['', '-2', '1e2', '45,123', '10000', '10abc']) {
+    const rejected = await page(uri + '/tarif', { rate });
+    assert.equal(rejected.status, 400);
+    assert.match(await rejected.text(), /<details class="chantier-rate" open>/);
+    assert.equal(S.get(id).rate_cents, 5275);
+  }
+  assert.equal((await page(uri + '/tarif', { rate: '45.00' })).status, 302);
+  assert.equal(S.get(id).rate_cents, 4500);
+});
+
 test('migration additive et réexécutable avec un client et un devis historiques', () => {
   const client = fictitiousClient('Ancien client');
   const quote = fixtureQuote(client, '2025-902');

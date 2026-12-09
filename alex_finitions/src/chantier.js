@@ -108,6 +108,10 @@ function createChantierStore(sql, transaction) {
       edits TEXT NOT NULL DEFAULT '{}',
       PRIMARY KEY (chantier_id, day)
     );
+    CREATE TABLE IF NOT EXISTS chantier_labor_rates (
+      chantier_id INTEGER PRIMARY KEY REFERENCES chantiers(id) ON DELETE CASCADE,
+      rate_cents INTEGER NOT NULL CHECK (rate_cents BETWEEN 0 AND 999999)
+    );
     CREATE TABLE IF NOT EXISTS chantier_crew_defaults (
       chantier_id INTEGER PRIMARY KEY REFERENCES chantiers(id) ON DELETE CASCADE,
       people INTEGER NOT NULL CHECK (people BETWEEN 1 AND 99)
@@ -152,10 +156,12 @@ function createChantierStore(sql, transaction) {
 
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
       c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state,
-      COALESCE(crew.people, ${DEFAULT_PEOPLE}) AS default_people
+      COALESCE(crew.people, ${DEFAULT_PEOPLE}) AS default_people,
+      COALESCE(rate.rate_cents, ${RATE_CENTS}) AS rate_cents
     FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id
     LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id
-    LEFT JOIN chantier_crew_defaults crew ON crew.chantier_id=p.id`;
+    LEFT JOIN chantier_crew_defaults crew ON crew.chantier_id=p.id
+    LEFT JOIN chantier_labor_rates rate ON rate.chantier_id=p.id`;
   const managedSQL = `SELECT p.id, p.zone, p.address, p.quote_id, m.lat, m.lon, m.remote_id, m.attempted, m.sync_state,
       CASE WHEN q.status = 'refuse' OR EXISTS (
         SELECT 1 FROM invoices i WHERE i.quote_id = p.quote_id AND i.status IN ('validee','payee')
@@ -276,6 +282,11 @@ function createChantierStore(sql, transaction) {
       return true;
     },
     day,
+    setLaborRate(id, rateCents) {
+      if (!Number.isInteger(rateCents) || rateCents < 0 || rateCents > 999999) return false;
+      return sql.prepare(`INSERT INTO chantier_labor_rates VALUES (?, ?)
+        ON CONFLICT(chantier_id) DO UPDATE SET rate_cents=excluded.rate_cents`).run(id, rateCents).changes === 1;
+    },
     setDefaultPeople(id,count) {
       if(!Number.isInteger(count)||count<1||count>99)return false;
       return sql.prepare(`INSERT INTO chantier_crew_defaults VALUES (?,?)
@@ -340,10 +351,10 @@ function createChantierStore(sql, transaction) {
   };
 }
 
-function totals(days, expenses) {
+function totals(days, expenses, rateCents = RATE_CENTS) {
   const billableMs = days.reduce((sum, d) => sum + d.durationMs * d.people, 0);
   const hours = billableMs / 3600000;
-  const labor = Math.round(billableMs / (3600000 / RATE_CENTS));
+  const labor = Math.round(billableMs * rateCents / 3600000);
   const materials = expenses.reduce((sum, e) => sum + e.net_cents, 0);
   const margin = Math.round(materials * MARGIN / 100);
   return { hours, labor, materials, margin, billable: labor + materials + margin };

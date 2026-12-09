@@ -1059,6 +1059,15 @@ body.login main {
 .chantier-summary dl { margin: 12px 0; }
 .chantier-summary dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
 .chantier-summary dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.chantier-summary dt { min-width: 0; }
+#titre-synthese { scroll-margin-top: 85px; }
+.chantier-rate > summary { cursor: pointer; list-style: none; }
+.chantier-rate > summary::-webkit-details-marker { display: none; }
+.chantier-rate-value { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+.chantier-rate form { display: grid; gap: 8px; max-width: 13rem; }
+.chantier-rate form input { width: 100%; }
+.chantier-rate .notice { margin: 0; }
+
 .chantier-date { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
 .chantier-line { border-top: 1px solid #dfe1d7; padding-top: 10px; overflow-wrap: anywhere; }
 .chantier-line > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }

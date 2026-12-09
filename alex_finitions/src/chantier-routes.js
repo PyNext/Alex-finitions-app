@@ -6,7 +6,7 @@ const { MAX_PHOTOS, EXTENSIONS, photoType, receiptUpload } = require('./receipt-
 const { readReceiptPhoto } = require('./receipt-ocr');
 const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
-const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, RATE_CENTS, MARGIN, STOCK } = require('./chantier');
+const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, MARGIN, STOCK } = require('./chantier');
 
 const { projectInvoiceKey, uniqueProjectPurchases } = require('./project-invoice-key');
 const store = db.chantiers;
@@ -105,25 +105,37 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
     res.set('Cache-Control', 'no-store');
     const id = req.chantier.id;
     const expenses=store().expenses(id);
-    const values = totals(store().days(id), [...expenses, ...uniqueProjectPurchases(expenses,projectPurchases(id))]);
+    const values = totals(store().days(id), [...expenses, ...uniqueProjectPurchases(expenses,projectPurchases(id))], req.chantier.rate_cents);
     return res.json({
       hours: hourFormat.format(values.hours) + ' h', labor: formatMoney(values.labor),
+      rate: formatMoney(req.chantier.rate_cents) + '/h',
       materials: formatMoney(values.materials), margin: formatMoney(values.margin), billable: formatMoney(values.billable),
     });
   });
-  app.get('/chantiers/:id', project, (req, res) => {
+  function detail(req, res, rateError = '', rateInput = null) {
     const p = req.chantier;
     const days = store().days(p.id);
     const expenses = store().expenses(p.id);
     const supplierPurchases = uniqueProjectPurchases(expenses,projectPurchases(p.id));
     return render(req, res, 'chantier-detail', {
-      title: p.name, p, days, expenses, supplierPurchases, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases]),
+      title: p.name, p, days, expenses, supplierPurchases, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases], p.rate_cents),
       today: dayKey(), token: p.managed_state ? '' : store().token(p.id), purchaseVat, clock, hourFormat,
       crewMessage: req.query.equipe==='defaut' ? 'Effectif par défaut enregistré pour les prochaines journées.'
         : req.query.equipe==='jour' ? 'Effectif de la journée enregistré.'
         : req.query.equipe==='retenter' ? 'L’effectif a changé. Vérifie le nombre affiché et réessaie.' : '',
-      rate: RATE_CENTS, margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
+      rateError, rateInput: rateInput ?? formatFixed(p.rate_cents, 2), rateSaved: req.query.tarif === 'ok',
+      margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
     });
+  }
+  app.get('/chantiers/:id', project, (req, res) => detail(req, res));
+  app.post('/chantiers/:id/tarif', project, (req, res) => {
+    if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
+    const p = req.chantier, raw = text(req.body?.rate);
+    const cents = /^\d{1,4}(?:[,.]\d{1,2})?$/.test(raw) ? parseDecimal(raw, 2) : null;
+    if (cents === null || !store().setLaborRate(p.id, cents)) {
+      return detail(req, res.status(400), 'Indique un tarif entre 0 et 9 999,99 € HTVA/h.', raw.slice(0, 7));
+    }
+    return redirect(req, res, root(p) + '?tarif=ok#titre-synthese');
   });
   const formDay = (req, res, key, values, revision, errors = [], status = 400) => render(req, res.status(errors.length ? status : 200), 'chantier-day', {
     title: 'Modifier la journée', p: req.chantier, key, values, revision, errors,

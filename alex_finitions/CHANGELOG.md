@@ -1,3 +1,6 @@
+## 1.8.60
+- Fiche chantier : touche le tarif horaire dans le récapitulatif pour le modifier sur ce chantier et recalculer la main-d’œuvre et le total HTVA.
+
 ## 1.8.59
 - Vérification factures comptable : lignes sans correspondance en rouge en premier, cas incertains en orange, correspondances exactes en vert.
 - Vérification factures comptable : confirmation groupée des références uniques avec nom et montant identiques. Les rapprochements restent locaux à Batibot. Les cas ambigus et les paiements partiels restent à vérifier.

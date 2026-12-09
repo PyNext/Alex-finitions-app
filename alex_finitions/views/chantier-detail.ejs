@@ -11,10 +11,20 @@
   <div><h2 id="titre-synthese">Total à facturer HTVA</h2><strong class="chantier-total" data-sum="billable"><%= formatMoney(summary.billable) %></strong></div>
   <dl>
     <div><dt>Heures × personnes</dt><dd data-sum="hours"><%= hourFormat.format(summary.hours) %> h</dd></div>
-    <div><dt>Main-d’œuvre · <%= formatMoney(rate) %>/h</dt><dd data-sum="labor"><%= formatMoney(summary.labor) %></dd></div>
+    <div><dt>
+      <details class="chantier-rate"<% if (rateError) { %> open<% } %>>
+        <summary aria-label="Modifier le tarif horaire de main-d’œuvre"><span>Main-d’œuvre · </span><span class="chantier-rate-value" data-sum="rate"><%= formatMoney(p.rate_cents) %>/h</span></summary>
+        <form method="post" action="<%= base %>/chantiers/<%= p.id %>/tarif">
+          <label>Tarif horaire HTVA<input type="text" name="rate" inputmode="decimal" maxlength="7" required value="<%= rateInput %>"<% if (rateError) { %> aria-invalid="true" aria-describedby="chantier-rate-error"<% } %>></label>
+          <% if (rateError) { %><p id="chantier-rate-error" class="notice" role="alert"><%= rateError %></p><% } %>
+          <button type="submit">Enregistrer</button>
+        </form>
+      </details>
+    </dt><dd data-sum="labor"><%= formatMoney(summary.labor) %></dd></div>
     <div><dt>Matériaux HTVA</dt><dd data-sum="materials"><%= formatMoney(summary.materials) %></dd></div>
     <div><dt>Marge matériaux · <%= margin %> %</dt><dd data-sum="margin"><%= formatMoney(summary.margin) %></dd></div>
   </dl>
+  <% if (rateSaved) { %><p class="notice" role="status">Tarif mis à jour pour ce chantier.</p><% } %>
   <p class="hint">Récapitulatif de suivi. Aucune facture n’est créée.</p>
 </section>
 <section class="card" id="heures">
