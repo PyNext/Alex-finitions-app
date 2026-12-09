@@ -19,6 +19,7 @@ const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = 
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const {installBankOctopus} = require('./bank-octopus');
 const { installBankReceiptRoutes } = require('./bank-receipts');
+const { installAccountingCheck } = require('./accounting-check');
 const { creditStore } = require('./credit-notes');
 const { renderPdf } = require('./pdf');
 const { monthlyReceipts, vatQuarter } = require('./dashboard');
@@ -339,6 +340,7 @@ function mobileBack(view, data) {
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return '/factures';
     case 'credit-note-form':
+    case 'accounting-check':
     case 'bank-receipts':
     case 'bank-sales-bulk':
     case 'bank-sale-picker':
@@ -675,6 +677,7 @@ const cashflow = installCashflowRoutes(app,{
 
 const bankOctopus=installBankOctopus(app,{file:path.join(dataDir,'app.db'),credits,store:peppolPurchases,config:peppolConfig,render,redirect});
 installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus,salesConfig});
+installAccountingCheck(app,{file:path.join(dataDir,'app.db'),render,salesConfig});
 
 app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();

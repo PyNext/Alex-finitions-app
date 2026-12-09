@@ -36,6 +36,10 @@
       <%- include('partials/proposal-badge',{count:finance.receiptsPending,description:finance.receiptsPending===1?'entrée à traiter':'entrées à traiter'}) %>
     </a>
     <% } %>
+    <a class="mobile-home-task" href="<%= base %>/banque/verification-comptable">
+      <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
+      <span><strong>Vérification factures comptable</strong><small>Banque, achats et ventes Octopus</small></span>
+    </a>
   </section>
   <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
     <h2 id="mobile-money-title">Argent</h2>
@@ -118,6 +122,10 @@
     <p class="today-sub">Entrées bancaires à traiter</p>
   </a>
   <% } %>
+  <a class="today-card" href="<%= base %>/banque/verification-comptable">
+    <p class="kicker">Vérification factures comptable</p>
+    <p class="today-sub">Banque, achats et ventes Octopus</p>
+  </a>
   <a class="today-card" href="<%= base %>/devis?statut=envoye">
     <p class="kicker">Devis envoyés</p>
     <p class="today-money"><%= formatMoney(home.sentTvac) %></p>

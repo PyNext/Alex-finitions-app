@@ -1,0 +1,47 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Vérification factures comptable</h1></div>
+<%- include('partials/alerts') %>
+<section class="card stack">
+  <% if(available) { %>
+  <form method="post" class="stack" action="<%= base %>/banque/verification-comptable">
+    <label>Trimestre
+      <select name="period" required>
+        <% for(const p of periods){ %><option value="<%= p.from %>" <%= p.from===period.from?'selected':'' %>><%= p.label %></option><% } %>
+      </select>
+    </label>
+    <p class="hint">Compare les mouvements du CSV aux journaux achats et ventes d’Octopus. Aucun rapprochement ni changement n’est enregistré.</p>
+    <button type="submit">Comparer les extraits et Octopus</button>
+  </form>
+  <% } else { %>
+    <p>Relie ton dossier dans <a href="<%= base %>/connexion-octopus">Connexion Octopus</a> avant de comparer.</p>
+  <% } %>
+</section>
+<% if(report) { const statusLabels={linked:'Déjà rapproché',classified:'Déjà classé',found:'Référence et montant concordent',difference:'Même référence, montant différent',possible:'Correspondance à vérifier',unfound:'Aucune correspondance détectée',source:'Journal indisponible'}; %>
+<section class="card stack">
+  <h2>Résultat · <%= period.label %></h2>
+  <% if(!report.journals.some(j=>j.startsWith('A'))) { %><p role="status">Aucun journal d’achats visible dans cet exercice. Les sorties ne sont pas déclarées sans facture.</p><% } %>
+  <% if(!report.journals.some(j=>j.startsWith('V'))) { %><p role="status">Aucun journal de ventes visible dans cet exercice. Les entrées ne sont pas déclarées sans facture.</p><% } %>
+  <p><%= report.reviewed.length %> mouvements importés · <%= report.counts.A %> achats et <%= report.counts.V %> ventes lus dans le trimestre.</p>
+  <p class="hint">Un mouvement sans correspondance ne prouve pas qu’une facture manque. Il peut s’agir d’un acompte, d’un virement interne ou d’un document pas encore comptabilisé.</p>
+  <% for(const [title,positive] of [['Sorties · Achats',false],['Entrées · Ventes',true]]) {
+    const rows=report.reviewed.filter(e=>(e.row.cents>0)===positive);
+    const pending=rows.filter(e=>!['linked','classified','found'].includes(e.status));
+    const covered=rows.length-pending.length;
+  %>
+    <section>
+      <h3><%= title %></h3>
+      <p class="hint"><%= pending.length %> à vérifier · <%= covered %> repérés ou déjà traités</p>
+      <% if(pending.length) { %>
+      <ul class="vat-rows">
+        <% for(const {row,doc,status} of pending) { %><li><div>
+          <strong><%= row.payee || row.label || 'Mouvement bancaire' %> · <%= formatSignedMoney(row.cents) %></strong>
+          <small><%= formatDate(row.day) %> · <%= statusLabels[status] %></small>
+          <% if(doc) { %><small>Octopus <%= doc.journal %>/<%= doc.sequence %> · <%= formatDate(doc.day) %> · <%= formatMoney(doc.cents) %><%= doc.label?' · '+doc.label:'' %></small><% } %>
+        </div></li><% } %>
+      </ul>
+      <% } %>
+    </section>
+  <% } %>
+</section>
+<% } %>
+<%- include('partials/foot') %>

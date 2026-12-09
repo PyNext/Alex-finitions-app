@@ -40,7 +40,7 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false}) {
+async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false,includePurchases=false}) {
   if(!positive(expectedDossier)||(!allJournals&&!positive(journal))||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
     return {error:'Choisis un exercice, un journal et une date de démarrage valides.'};
   const call=async(path,headers={},method='GET',body,emptyOn404=false)=>{
@@ -65,7 +65,7 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
       const journals=await call(base+'/bookyears/'+bookyear+'/journals',{dossierToken},'GET',undefined,true);
       if(!Array.isArray(journals)||journals.some(j=>!j||typeof j.journalKey!=='string'||j.bookyearKey?.id!==bookyear))
         return {error:'Octopus n’a pas renvoyé une liste de journaux exploitable.'};
-      journalKeys=[...new Set(journals.map(j=>j.journalKey).filter(key=>/^V[0-9]+$/.test(key)))];
+      journalKeys=[...new Set(journals.map(j=>j.journalKey).filter(key=>(includePurchases?/^[AV][0-9]+$/:/^V[0-9]+$/).test(key)))];
       if(journalKeys.length>16)return {error:'Trop de journaux Octopus pour une seule lecture. Choisis un journal précis.'};
     }
     const sales=[];
@@ -91,7 +91,7 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
         }
       }
     }
-    return {sales};
+    return includePurchases?{sales,journalKeys}:{sales};
   } catch(e) {
     return {error:/^Octopus a refusé la lecture/.test(e?.message||'')?e.message:'Impossible de lire la liste des anciennes ventes Octopus.'};
   }
