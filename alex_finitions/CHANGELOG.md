@@ -1,3 +1,6 @@
+## 1.8.56
+- Banque : le rapprochement manuel d’une vente Octopus accepte les virements reçus avant la facture. Les dates restent visibles et les suggestions automatiques gardent leur contrôle chronologique.
+
 ## 1.8.55
 - Banque : lier manuellement plusieurs virements à une vente Octopus et voir le montant restant à rapprocher, sans écrire dans Octopus.
 - Banque : sélectionner une vente Octopus en touchant toute sa carte. Toutes les ventes restant à rapprocher dans l’exercice apparaissent par montant croissant, tous journaux de ventes par défaut. Les ventes entièrement rapprochées sortent de la liste.

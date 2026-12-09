@@ -100,7 +100,7 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   let now=Date.now();
   const sales=[makeSale(1,10000,'2026-1'),makeSale(2,10000,'2026-2'),makeSale(3,9900,'2026-3')];
   installBankReceiptRoutes(app,{credits,db:{listInvoices:()=>[]},now:()=>now,salesConfig:()=>({expectedDossier:dossier}),
-    salesRead:async input=>{if(!input.includeUnreferenced)assert.equal(input.before,cutoff);if(input.journal===2)return {sales:[{...sales[2],journal:'V2'}]};return {sales:input.includeUnreferenced?[...sales,{...makeSale(4,10000,''),label:'Client Démo'},{...makeSale(5,15000,''),label:'Vente partielle'}]:sales};},
+    salesRead:async input=>{if(!input.includeUnreferenced)assert.equal(input.before,cutoff);if(input.journal===2)return {sales:[{...sales[2],journal:'V2'}]};return {sales:input.includeUnreferenced?[...sales,{...makeSale(4,10000,''),label:'Client Démo'},{...makeSale(5,15000,'','2026-04-15'),label:'Vente partielle'}]:sales};},
     render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),formatSignedMoney:String,drivePicker:null,...data}),
     redirect:(_req,res,to)=>res.redirect(to)});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -145,6 +145,7 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.match(manual,/name="vente" value="37:5:V1:1" required/);
   assert.match(manual,/label class="bank-sales-choice bank-sale-selectable" for="octopus-sale-V1-1">\s*<input id="octopus-sale-V1-1"/);
   assert.match(manual,/Paiement partiel · 5000 non rapprochés/);
+  assert.match(manual,/Virement reçu avant la facture/);
   assert.match(manual,/Montants croissants/);
   assert.match(manual,/Montant restant inférieur au virement/);
   assert.ok(manual.indexOf('V1/3')<manual.indexOf('V1/1'));
@@ -161,7 +162,9 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:3'})).status,409);
   assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:5'})).status,302);
   assert.equal(credits.bankDetail(by(1)).sale_sequence,5);
-  assert.match(await html(root+'/'+by(1)),/5000<\/strong> restent à rapprocher/);
+  const linkedPartial=await html(root+'/'+by(1));
+  assert.match(linkedPartial,/5000<\/strong> restent à rapprocher/);
+  assert.match(linkedPartial,/Virement reçu avant la facture/);
   const remaining=await html(root+'/'+by(3)+'/ventes-octopus');
   assert.match(remaining,/Tous les journaux de ventes/);
   assert.match(remaining,/V1\/5/);
@@ -212,8 +215,9 @@ test('paiements partiels Octopus : migration, cumul, refus du dépassement et an
   assert.equal(credits.bankDetail(old).sale_sequence,3);
   assert.equal(credits.historicalBalances('37:5:V1:3').linked,29900);
   assert.equal(con.prepare("PRAGMA index_list('bank_octopus_sale_matches')").all().some(i=>i.origin==='u'),false);
-  const sale=makeSale(9,1587360,'');
+  const sale=makeSale(9,1587360,'','2026-04-16');
   const key='37:5:V1:9', propose=(cents,alreadyLinked)=>({bank:rows.find(r=>r.cents===cents),sale,key,method:'manual',alreadyLinked});
+  assert.equal(credits.matchHistoricalSales([{...propose(667360,0),method:'name',sale:{...sale,cents:667360}}]),false);
   assert.equal(credits.matchHistoricalSales([propose(667360,0)]),true);
   assert.equal(credits.historicalBalances(key).linked,667360);
   assert.equal(credits.matchHistoricalSales([propose(920000,0)]),false);

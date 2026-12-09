@@ -6,6 +6,7 @@
   <p><%= formatDate(row.day) %> · <strong><%= formatSignedMoney(row.cents) %></strong></p>
   <% if(row.sale_journal) { %>
     <p>Lié à l’ancienne vente Octopus <strong><%= row.sale_journal %>/<%= row.sale_sequence %></strong> du <%= formatDate(row.sale_day) %>.</p>
+    <% if(row.day<row.sale_day) { %><p class="hint">Virement reçu avant la facture.</p><% } %>
     <% if(saleBalance && saleBalance.total>0) { %>
       <p><strong><%= formatMoney(row.cents) %></strong> liés par ce virement.
       Total rapproché dans Batibot : <%= formatMoney(saleBalance.linked) %> sur <%= formatMoney(saleBalance.total) %>.

@@ -136,7 +136,6 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
         let unavailable='';
         if(counts.get(key)!==1||balanceChanged) unavailable='Vente à vérifier';
         else if(sale.numberKeys.some(n=>local.has(n)))unavailable='Facture déjà dans Batibot';
-        else if(sale.day>row.day)unavailable='Facture datée après le virement';
         else if(remaining<row.cents)unavailable='Montant restant inférieur au virement';
         return [{bank:row,sale,key,method:'manual',alreadyLinked,remaining,unavailable}];
       });

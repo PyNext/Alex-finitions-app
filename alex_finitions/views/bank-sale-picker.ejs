@@ -34,7 +34,8 @@
           <% } %>
             <span><strong><%= sale.label || 'Vente Octopus' %> · <%= formatMoney(sale.cents) %></strong><br>
               <small><%= sale.journal %>/<%= sale.sequence %> · <%= formatDate(sale.day) %></small><br>
-              <small><% if(item.unavailable) { %><%= item.unavailable %><% } else if(item.remaining>row.cents) { %>Paiement partiel · <%= formatMoney(item.remaining-row.cents) %> non rapprochés après ce lien<% } else { %>Solde à rapprocher couvert<% } %></small></span>
+              <small><% if(item.unavailable) { %><%= item.unavailable %><% } else if(item.remaining>row.cents) { %>Paiement partiel · <%= formatMoney(item.remaining-row.cents) %> non rapprochés après ce lien<% } else { %>Solde à rapprocher couvert<% } %></small>
+              <% if(!item.unavailable && row.day<sale.day) { %><br><small>Virement reçu avant la facture</small><% } %></span>
           <% if(item.unavailable) { %></div><% } else { %></label><% } %>
         <% } %>
       </fieldset>

@@ -204,7 +204,7 @@ function creditStore(file) {
           const expectedRef=isManual||byName?bank.sales_ref_hash:sale.hash;
           if(!row||row.signature!==bank.signature||row.sales_ref_hash!==expectedRef||
             (isManual||byName?row.payee!==bank.payee:!sale.hash)||row.cents!==bank.cents||row.day!==bank.day
-            ||row.day<sale.day||used.has(key)||ids.has(row.id)||sale.numberKeys.some(n=>localNumbers.has(n))
+            ||(!isManual&&row.day<sale.day)||used.has(key)||ids.has(row.id)||sale.numberKeys.some(n=>localNumbers.has(n))
             ||localHashes.has(row.invoice_ref_hash))return false;
           if (isManual) {
             const linked=balance?.linked??0;
