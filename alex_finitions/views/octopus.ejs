@@ -1,7 +1,19 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Connexion Octopus</h1></div>
 <section class="card stack">
-  <% if(octopusResult?.status?.startsWith('sales-')) { const o=octopusResult; %>
+  <% if(octopusResult?.status?.startsWith('bank-')) { const o=octopusResult; %>
+    <h2>Test du journal bancaire</h2>
+    <% if(o.status==='bank-ready') { %>
+      <% for(const j of o.reports) { %><p role="status"><strong><%= j.journal %></strong> · <%= j.count %> écriture(s)<% if(j.last) { %>, la plus récente datée du <%= formatDate(j.last) %><% } %>. <%= j.coda %> avec détails CODA<% if(j.lastWithCoda) { %>, dernier au <%= formatDate(j.lastWithCoda) %><% } %>.</p><% } %>
+      <p>Les détails éventuels sont joints aux écritures d’Octopus. Ce n’est ni le fichier CODA complet, ni un import bancaire.</p>
+    <% } else { %><p role="status"><%= ({
+      'bank-no-dossier':'La connexion n’a pas identifié le dossier Octopus.',
+      'bank-year':'Impossible d’identifier un exercice en cours unique.',
+      'bank-no-journal':'Aucun journal financier accessible pour cet exercice.',
+      'bank-too-many':'Trop de journaux financiers pour ce test.',
+      'bank-error':'Lecture non confirmée : '+o.step+(o.http?' (HTTP '+o.http+')':'')+'.',
+    })[o.status] %></p><% } %>
+  <% } else if(octopusResult?.status?.startsWith('sales-')) { const o=octopusResult; %>
     <h2>Test du journal des ventes</h2>
     <% if(o.status==='sales-ready') { %>
       <p role="status">Accès confirmé : Octopus a renvoyé l’écriture V<%= o.journal %>/<%= o.sequence %> du <%= formatDate(o.day) %><% if(o.amount!==null&&o.currency==='EUR') { %>, montant <%= formatMoney(o.amount) %><% } %>.</p>
@@ -69,6 +81,12 @@
   <p>Ce test vérifie l’accès à l’API Octopus sans importer, comptabiliser ni envoyer de facture.</p>
   <% if (canConnect) { %>
     <% if(salesConfigured) { %>
+      <h3>Tester le journal bancaire</h3>
+      <p>Vérifie si Octopus renvoie les écritures et les détails CODA déjà présents, sans importer ni modifier de données.</p>
+      <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester-banque">
+        <input type="hidden" name="octopus_form" value="<%= octopusFormToken %>">
+        <div class="actions"><button type="submit">Tester le journal bancaire</button></div>
+      </form>
       <h3>Tester le journal des ventes</h3>
       <p>Renseigne le numéro d’une écriture existante. Batibot utilise sa connexion Octopus déjà configurée, sans importer ni modifier de données.</p>
       <form class="stack" method="post" action="<%= base %>/connexion-octopus/tester-ventes">

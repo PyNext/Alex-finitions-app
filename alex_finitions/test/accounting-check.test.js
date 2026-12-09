@@ -85,6 +85,7 @@ test('vérification depuis l’écran Batibot : rendu sans modification de l’e
   assert.equal((await post('https://externe.example')).status,403);
   const report=await (await post(origin)).text();
   assert.equal(reads,1);
+  assert.ok(report.includes('Banque à jour au <time datetime="'+today+'">'));
   assert.match(report,/Même référence, montant différent/);
   assert.match(report,/Octopus A1\/1/);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM bank_octopus_sale_matches').get().n,0);

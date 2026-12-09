@@ -2,6 +2,8 @@
 
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { probeOctopus, previewOctopus } = require('./octopus-direct');
+const { probeFinancialJournal } = require('./octopus-bank-probe');
+const { todayISO } = require('./format');
 const { probeSalesJournal } = require('./octopus-sales-probe');
 
 const PAGE = '/connexion-octopus';
@@ -9,6 +11,7 @@ const START = PAGE + '/autoriser';
 const DIRECT = PAGE + '/tester';
 const PREVIEW = PAGE + '/apercu';
 const SALES = PAGE + '/tester-ventes';
+const BANK = PAGE + '/tester-banque';
 const CALLBACK = PAGE + '/retour';
 const AUTHORIZE = 'https://service.inaras.be/octopus-oauth/authorize';
 const TOKEN = 'https://service.inaras.be/octopus-oauth/token';
@@ -183,6 +186,20 @@ function registerOctopus(app, { config, render, requireDirect = false, salesConf
     recentDirectAttempts.push(at);
     directBusy=true;
     try{return result(res,await probeSalesJournal({fetchImpl,...saved,year,journal,sequence}));}
+    finally{directBusy=false;}
+  });
+  app.post(BANK, prepare, async (req,res)=>{
+    if(!canConnect(req)) return show(req,res.status(409));
+    if(!req.is('application/x-www-form-urlencoded')) return res.sendStatus(415);
+    if(!consumeForm(req,res)) return show(req,res.status(403),{status:'invalid-form'});
+    const saved=salesConfig();
+    if(!saved) return result(res,{status:'bank-no-dossier'});
+    const at=now();
+    while(recentDirectAttempts.length && recentDirectAttempts[0]<=at-60000) recentDirectAttempts.shift();
+    if(directBusy||recentDirectAttempts.length>=5) return result(res,{status:'direct-limited'});
+    recentDirectAttempts.push(at);
+    directBusy=true;
+    try{return result(res,await probeFinancialJournal({fetchImpl,...saved,today:todayISO(new Date(at))}));}
     finally{directBusy=false;}
   });
   function clearPreview(req, res) {

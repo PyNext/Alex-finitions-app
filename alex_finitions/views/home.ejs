@@ -47,7 +47,7 @@
        const fallback = !cash.count && cash.period.view === 'mois';
        const value = cash.mixed ? null : cash.count ? cash.net : fallback && coverage.hasFixed ? coverage.cents : null; %>
     <a class="mobile-money-coverage" href="<%= base %>/solde">
-      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label + ' · selon les CSV' : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small></span>
+      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small><% if(value!==null && cash.to) { %><%- include('partials/bank-as-of', { day:cash.to }) %><% } %></span>
       <% if(value !== null) { %><strong class="coverage-value<%= value < 0 ? ' coverage-negative' : '' %>"><%= value > 0 ? '+' : '' %><%= formatMoney(value) %></strong><% } %>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
@@ -106,7 +106,7 @@
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
 <div class="desktop-only vat-home-desktop"><% if(finance.fixedProposals.unique) { %><a class="btn secondary" href="<%= base %>/frais-fixes" aria-label="Frais fixes : <%= finance.fixedProposals.unique %> à vérifier">Frais fixes <span class="proposal-badge"><%= finance.fixedProposals.unique %></span></a><% } %><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/achats-peppol">Achats Peppol · <%= finance.peppol.totals.count %> repris <%- include('partials/proposal-badge',{count:finance.projectProposals,description:'propositions de chantier'}) %></a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
-<a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %></a>
+<a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %><% if(!finance.cashflow.mixed && finance.cashflow.to) { %> <%- include('partials/bank-as-of', { day:finance.cashflow.to }) %><% } %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>
 <div class="today-cards">

@@ -1,3 +1,7 @@
+## 1.8.62
+- Les montants issus de la banque affichent la date de leur dernier mouvement importé sur l’accueil, dans la trésorerie et dans Banque.
+- Connexion Octopus : test en lecture seule du journal financier et de la présence de détails CODA, sans import.
+
 ## 1.8.61
 - Chantiers : factures d’acompte, d’avancement et finale sans devis. Les factures précédentes et références saisies manuellement sont déduites sur la finale. Le chantier reste consultable dans Anciens chantiers après validation de la finale.
 - Facturation chantier : option dédiée pour l’autoliquidation des travaux immobiliers, mention sur le PDF et déduction des factures antérieures sous le même régime.

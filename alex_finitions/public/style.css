@@ -1397,6 +1397,9 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
   .cash-history-row-head strong { font-size: .76rem; }
 }
 .cash-history-note { margin: 5px 0; }
+.bank-as-of { font-size: .73rem; font-weight: 400; }
+.bank-as-of time { white-space: nowrap; }
+.cash-history-detail > .bank-as-of { display: block; margin: 0 0 4px; }
 
 .cash-month-rail { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 6px; overflow: hidden; }
 .cash-month-rail span { display: block; width: var(--cash-width); height: 100%; border-radius: inherit; }

@@ -94,7 +94,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
     return post('/banque/import',f);
   };
   assert.match(await(await get('/')).text(),new RegExp(ingress+'/solde'));
-  assert.match(await(await get('/solde')).text(),/Aucun mouvement affiché/);
+  const initialBalance=await(await get('/solde')).text();
+  assert.match(initialBalance,/Aucun mouvement affiché/);
+  assert.doesNotMatch(initialBalance,/Banque à jour au/);
   assert.equal((await upload([[p.from,'12,00']],'photo.pdf')).status,400);
   const quarterPage=await get('/solde?vue=trimestre');
   preference=quarterPage.headers.get('set-cookie').split(';')[0];
@@ -108,16 +110,22 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(page,/1 hors période/);
   assert.doesNotMatch(page,/\+118,00\s+€/);
   assert.match(page,/2 mouvements importés/);
+  const freshness = new RegExp('Banque à jour au <time datetime="'+p.from+'">');
+  assert.match(page,freshness);
   const homeBefore=await(await get('/')).text();
   assert.doesNotMatch(homeBefore,/Nouveaux mouvements · mettre à jour|mise à jour du solde/);
   assert.match(await(await get('/banque')).text(),/<strong>Solde<\/strong><small>Recalculé à chaque import/);
   assert.match(await(await get('/factures')).text(),/aria-label="1 entrées à traiter">1/);
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
+  assert.match(homeBefore.split('id="cash-history-mobile"')[0],freshness);
+  assert.match(homeBefore.match(/<div class="desktop-only vat-home-desktop">[\s\S]*?<\/div>/)[0],freshness);
+  assert.doesNotMatch(homeBefore.match(/<a class="mobile-money-unpaid"[\s\S]*?<\/a>/)[0],/Banque à jour au/);
   const chartBefore=homeBefore.split('id="cash-history-mobile"')[1].split('</section>')[0];
   const rowBefore=chartBefore.split('data-month="'+p.from.slice(0,7)+'"')[1].split('data-month=')[0];
   assert.match(rowBefore,/Variation : <\/span>\+118,00\s+€[\s\S]*Entrées<\/dt>\s*<dd class="cash-amount-entry">150,00\s+€[\s\S]*Sorties<\/dt>\s*<dd class="cash-amount-exit">32,00\s+€/);
   assert.match(homeBefore,/id="cash-history-desktop"/);
   page=await(await get('/solde?vue=trimestre')).text();
+  assert.match(page,freshness);
   assert.match(page,/\+118,00\s+€/);
   assert.match(page,/150,00\s+€/);
   assert.match(page,/32,00\s+€/);
@@ -186,7 +194,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(vat,/Estimation incomplète/);
   assert.equal((await post('/solde/effacer',new URLSearchParams({period:p.from,view:'trimestre'}))).status,400);
   assert.equal((await post('/solde/effacer',new URLSearchParams({period:p.from,view:'trimestre',confirm:'1'}))).status,302);
-  assert.match(await(await get('/solde')).text(),/Aucun mouvement affiché/);
+  const clearedBalance=await(await get('/solde')).text();
+  assert.match(clearedBalance,/Aucun mouvement affiché/);
+  assert.doesNotMatch(clearedBalance,/Banque à jour au/);
   await t.test('Ignorer et rétablir les nouvelles suggestions ne change ni les frais ni les débits',async()=>{
     const when=todayISO(), previous=addDays(when,-31);
     const parsed=csv(row(bankDay(previous),'-27,20',{payee:'Déchèterie Test'}),row(bankDay(when),'-27,20',{payee:'Déchèterie Test'}),

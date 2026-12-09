@@ -16,6 +16,7 @@
     <% if(data.mixed) { %><h2>Plusieurs comptes importés</h2><p class="hint">Les mouvements proviennent de comptes différents selon les trimestres. Aucun total annuel n’est affiché. Consulte les trimestres séparément.</p>
     <% } else if(data.count) { %>
       <h2 class="cashflow-net <%= data.net < 0?'cashflow-negative':'' %>"><%= data.net>0?'+':'' %><%= formatMoney(data.net) %></h2>
+      <%- include('partials/bank-as-of', { day:data.to }) %>
       <p class="hint">Différence entre entrées et sorties importées · <%= data.count %> mouvement(s) du <%= formatDate(data.from) %> au <%= formatDate(data.to) %>.</p>
     <% } else { %><h2>Aucun mouvement affiché</h2><% } %>
   </div>
@@ -36,7 +37,7 @@
   <h2>Détail par mois</h2>
   <ul class="vat-rows cashflow-months">
     <% for(const month of data.months) { %>
-      <li><div><strong><%= month.label %></strong><small><%= month.count ? month.count+' mouvement(s)' : 'Aucun mouvement importé' %></small></div>
+      <li><div><strong><%= month.label %></strong><small><%= month.count ? month.count+' mouvement(s)' : 'Aucun mouvement importé' %></small><%- include('partials/bank-as-of', { day:month.last }) %></div>
         <% if(month.count) { %><small>Entrées <%= formatMoney(month.entries) %><br>Sorties <%= formatMoney(month.exits) %></small><strong class="<%= month.net<0?'cashflow-negative':'' %>"><%= month.net>0?'+':'' %><%= formatMoney(month.net) %></strong><% } %>
       </li>
     <% } %>

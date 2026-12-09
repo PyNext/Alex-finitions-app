@@ -179,6 +179,7 @@ function cashflowStore(file) {
           const key=date.toISOString().slice(0,7);
           const group=groups.get(key);
           months.push({month:key,label:shortMonth.format(date),entries:group?.entries||0,exits:group?.exits||0,count:group?.count||0,
+            last:group?.last||null,
             net:(group?.entries||0)-(group?.exits||0)});
           date.setUTCMonth(date.getUTCMonth()+1,1);
         }

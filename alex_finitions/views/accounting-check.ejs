@@ -22,6 +22,8 @@
   <% if(!report.journals.some(j=>j.startsWith('A'))) { %><p role="status">Aucun journal d’achats visible dans cet exercice. Les sorties ne sont pas déclarées sans facture.</p><% } %>
   <% if(!report.journals.some(j=>j.startsWith('V'))) { %><p role="status">Aucun journal de ventes visible dans cet exercice. Les entrées ne sont pas déclarées sans facture.</p><% } %>
   <p><%= report.reviewed.length %> mouvements importés · <%= report.counts.A %> achats et <%= report.counts.V %> ventes lus dans le trimestre.</p>
+  <% const bankThrough=report.reviewed.reduce((last, item)=>item.row.day>last?item.row.day:last,''); %>
+  <%- include('partials/bank-as-of', { day:bankThrough }) %>
   <p class="hint">Un mouvement sans correspondance ne prouve pas qu’une facture manque. Il peut s’agir d’un acompte, d’un virement interne ou d’un document pas encore comptabilisé.</p>
   <% if(report.linked) { %><p role="status"><%= report.linked %> rapprochement<%= report.linked===1?'':'s' %> enregistré<%= report.linked===1?'':'s' %> dans Batibot. Octopus n’a pas été modifié.</p><% } %>
   <% const exactIds=new Set(report.exact.map(item=>item.bank.id));
