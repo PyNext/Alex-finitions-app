@@ -91,6 +91,7 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
           const id=r.relationIdentificationServiceData?.relationKey?.id;
           sales.push({dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,
             reference:typeof r.reference==='string'?r.reference.trim().slice(0,120):'',
+            comment:typeof r.comment==='string'?r.comment.trim().slice(0,120):'',
             currency:typeof r.currencyCode==='string'&&/^[A-Z]{3}$/.test(r.currencyCode)?r.currencyCode:'',
             inventoryAmount:Number.isFinite(amount)&&Math.abs(amount)<=999999999 ? amount : null,
             relationId:positive(id)?id:null});

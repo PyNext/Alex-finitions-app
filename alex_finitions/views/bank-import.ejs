@@ -35,8 +35,10 @@
     <% for(const item of bankLinks) { %>
       <li><a class="bank-followup-link" href="<%= base + item.href %>">
         <span><strong><%= item.title %></strong><small><%= item.note %></small></span>
-        <span class="bank-followup-chevron" aria-hidden="true">›</span>
-        <%- include('partials/proposal-badge',{count:item.count||0,description:item.badge}) %>
+        <span class="bank-followup-end">
+          <%- include('partials/proposal-badge',{count:item.count||0,description:item.badge}) %>
+          <span class="bank-followup-chevron" aria-hidden="true">›</span>
+        </span>
       </a></li>
     <% } %>
   </ul>

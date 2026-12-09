@@ -171,6 +171,10 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   for (const route of ['/solde','/frais-fixes/import','/banque/encaissements','/banque/justificatifs']) {
     assert.ok(recap.includes('class="bank-followup-link" href="'+ingress+route+'"'));
   }
+  const paymentRow=recap.split(ingress+'/banque/encaissements">')[1].split('</a>')[0];
+  assert.match(paymentRow, /class="bank-followup-end">\s*<span class="proposal-badge"[^>]*>1<\/span>\s*<span class="bank-followup-chevron"/);
+  const balanceRow=recap.split(ingress+'/solde">')[1].split('</a>')[0];
+  assert.match(balanceRow, /class="bank-followup-end">\s*<span class="bank-followup-chevron"/);
   assert.match(await(await get('/banque')).text(),/1 proposition à vérifier/);
   const fees=await(await get('/frais-fixes/import')).text();
   const firstCard=fees.match(/<section class="card stack">([\s\S]*?)<\/section>/)?.[1];

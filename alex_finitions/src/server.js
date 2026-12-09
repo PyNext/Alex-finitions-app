@@ -442,7 +442,11 @@ const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig
 const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connectSupervisor(process.env.SUPERVISOR_TOKEN),
   onSignal:peppolSync.signal});
 installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel,projects:()=>db.chantiers().list()});
-installOctopusDocuments(app,{salesConfig,render});
+installOctopusDocuments(app,{salesConfig,render,readPeppol:(from,to,dossier)=>{
+  const {company}=peppolConfig();
+  const saved=company&&peppolPurchases.sync(company);
+  return saved&&(!dossier||saved.dossier===dossier) ? peppolPurchases.inventory(company,from,to) : null;
+},fileLabel});
 installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect,pdfJsPath,projects:()=>db.chantiers().list()});
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});

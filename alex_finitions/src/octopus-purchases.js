@@ -243,6 +243,15 @@ function purchaseStore(file) {
       db.prepare('INSERT OR IGNORE INTO peppol_purchase_sources VALUES (?,?,?,?,NULL)').run(buyer,file.fileDate,file.fileName,id||null);
       if(id && file.state==='imported') rememberRefs(db,buyer,id,invoice);
     }),
+    inventory: (buyer,from,to) => dbUse(db=>({
+      invoices:db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.gross,a.credit,a.direction,
+        (SELECT project_id FROM peppol_project_links WHERE invoice_id=a.id) AS project_id
+        FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ?`).all(buyer,from,to),
+      files:db.prepare(`SELECT f.rowid AS id, f.file_day AS day, f.name, f.state FROM peppol_purchase_files f
+        WHERE f.buyer=? AND f.file_day BETWEEN ? AND ? AND f.state NOT IN ('imported','duplicate')
+        AND NOT EXISTS (SELECT 1 FROM peppol_purchase_sources s WHERE s.buyer=f.buyer AND s.file_day=f.file_day
+          AND s.name=f.name AND s.invoice_id IS NOT NULL)`).all(buyer,from,to),
+    })),
     fixedDocuments: (buyer, from, to) => dbUse(db => db.prepare(`SELECT id,reference,supplier,identity,day,ht,tax,gross
       FROM peppol_purchase_invoices WHERE buyer=? AND day BETWEEN ? AND ? AND credit=0 AND direction='purchase' ORDER BY day DESC,id DESC LIMIT 2000`).all(buyer,from,to)),
     overview: (buyer, period) => dbUse(db => {

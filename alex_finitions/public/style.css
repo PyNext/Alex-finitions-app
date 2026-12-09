@@ -1633,15 +1633,21 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .bank-followup-link > span:first-child { min-width: 0; }
 .bank-followup-link small { display: block; color: var(--muted); font-size: .74rem; }
 .bank-followup-link:is(:hover, :focus-visible) strong { text-decoration: underline; }
+.bank-followup-end { display: flex; align-items: center; gap: 8px; }
 .bank-followup-chevron { color: var(--muted); font-size: 1.15rem; }
 .bank-vat-periods { margin-top: 6px; font-size: .79rem; }
 
 .octopus-documents .hint { margin: 8px 0; }
 .octopus-documents-list { list-style: none; padding: 0; margin: 4px 0; }
-.octopus-documents-list > li {
-  border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0,1fr) max-content;
+.octopus-documents-list > li { border-top: 1px solid var(--line); }
+.octopus-documents-list > li:not(.octopus-document-linked), .octopus-document-linked > a {
+  display: grid; grid-template-columns: minmax(0,1fr) max-content;
   align-items: center; gap: 8px; padding: 6px 0; min-height: 44px; overflow-wrap: anywhere;
 }
 .octopus-documents-list > li div:last-child { text-align: right; }
 .octopus-documents-list strong { font-size: .85rem; }
 .octopus-documents-list small { display: block; font-size: .74rem; color: var(--muted); }
+
+.octopus-document-linked > a { color: inherit; text-decoration: none; }
+.octopus-document-linked > a:is(:hover,:focus-visible) strong:first-child { text-decoration: underline; }
+.octopus-import-names { overflow-wrap: anywhere; }

@@ -58,6 +58,27 @@ async function listOctopus({ fetchImpl, clientId, user, password, since, expecte
   return { status: 'direct-verified', fileCount: files.length, since, dossier, dossierToken, candidates: [...eligible.values()] };
 }
 
+async function listImportFiles({fetchImpl=globalThis.fetch,since,...credentials}) {
+  if(!safeDate(since)) return null;
+  try {
+    const session=await listOctopus({fetchImpl,...credentials,connectOnly:true});
+    if(session.status!=='direct-verified')return null;
+    const params=new URLSearchParams({modifiedTimeStamp:since+' 00:00:00'});
+    const response=await request(fetchImpl,SYNC+'/dossiers/'+session.dossier+'/importfiles?'+params,{
+      headers:{dossierToken:session.dossierToken},
+    });
+    if(!response.ok){await response.body?.cancel();return null;}
+    const files=await response.json();
+    if(!Array.isArray(files))return null;
+    const names=[...new Set(files.map(x=>x?.fileName).filter(name=>typeof name==='string'&&name.length<=255&&safeImportName(name)))];
+    return {names:names.sort((a,b)=>a.localeCompare(b,'fr')),partial:files.some(x=>typeof x?.fileName!=='string'||x.fileName.length>255||!safeImportName(x.fileName))};
+  } catch{return null;}
+}
+
+function safeImportName(name) {
+  return name.trim() && !/[\x00-\x1f\x7f/\\]/.test(name) && name!=='.' && name!=='..';
+}
+
 async function probeOctopus({ now, offerPreview = () => {}, ...params }) {
   const since = new Date(now() - 30 * DAY).toISOString().slice(0, 10);
   const listed = await listOctopus({ ...params, since });
@@ -108,4 +129,4 @@ async function previewOctopus(params) {
   const invoice=readInvoice(fetched.bytes,{purchaseMode:params.purchaseMode});
   return invoice ? { status:'preview-ready',invoice } : { status:'preview-format' };
 }
-module.exports = { listOctopus, probeOctopus, previewOctopus, downloadOctopus };
+module.exports = { listOctopus, listImportFiles, probeOctopus, previewOctopus, downloadOctopus };
