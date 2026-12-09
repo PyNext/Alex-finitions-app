@@ -15,6 +15,22 @@ const saleBalanceSql=`SELECT os.sale_key,SUM(m.cents) AS linked,MIN(os.cents) AS
   MIN(os.sale_day) AS day,MAX(os.sale_day) AS last_day
   FROM bank_octopus_sale_matches os JOIN cashflow_movements m ON m.id=os.bank_id`;
 
+function historicalLocalIndex(sql) {
+  const local=new Map();
+  const lines=sql.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?');
+  for(const inv of sql.prepare("SELECT id,number,date FROM invoices WHERE status IN ('validee','payee') AND number IS NOT NULL").all()) {
+    const found={...inv,cents:summarize(lines.all(inv.id)).tvac};
+    for(const key of invoiceNumberKeys(inv.number)) {
+      if(!local.has(key))local.set(key,[]);
+      local.get(key).push(found);
+    }
+  }
+  return local;
+}
+function localHistoricalInvoice(sale,local) {
+  const candidates=sale.numberKeys.flatMap(key=>local.get(key)||[]);
+  return candidates.find(i=>i.date===sale.day&&i.cents===sale.cents);
+}
 function creditStore(file) {
   function withDb(fn) {
     const sql = new DatabaseSync(file);
@@ -179,6 +195,7 @@ function creditStore(file) {
       return withDb(sql=>sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined} WHERE ${eligible}
         AND ${unexplained} AND r.bank_id IS NULL ${includeUnreferenced?'':"AND m.sales_ref_hash<>''"} ${octopusPurchaseGuard(sql)} ORDER BY m.day DESC,m.id DESC LIMIT 2001`).all(todayISO()));
     },
+    historicalLocalInvoices() { return withDb(historicalLocalIndex); },
     historicalBalances(key) {
       return withDb(sql=>key
         ? sql.prepare(saleBalanceSql+' WHERE os.sale_key=? GROUP BY os.sale_key').get(key)
@@ -191,6 +208,7 @@ function creditStore(file) {
       if(!proposals.length || proposals.length>50) return false;
       return transaction(sql=>{
         const used=new Set(), ids=new Set();
+        const manual=proposals.some(p=>p.method==='manual')?historicalLocalIndex(sql):null;
         const localRows=sql.prepare('SELECT number FROM invoices WHERE number IS NOT NULL').all();
         const localNumbers=new Set(localRows.flatMap(row=>invoiceNumberKeys(row.number)));
         const localHashes=new Set(localRows.map(row=>invoiceBankHash(row.number)).filter(Boolean));
@@ -204,8 +222,9 @@ function creditStore(file) {
           const expectedRef=isManual||byName?bank.sales_ref_hash:sale.hash;
           if(!row||row.signature!==bank.signature||row.sales_ref_hash!==expectedRef||
             (isManual||byName?row.payee!==bank.payee:!sale.hash)||row.cents!==bank.cents||row.day!==bank.day
-            ||(!isManual&&row.day<sale.day)||used.has(key)||ids.has(row.id)||sale.numberKeys.some(n=>localNumbers.has(n))
-            ||localHashes.has(row.invoice_ref_hash))return false;
+            ||(!isManual&&row.day<sale.day)||used.has(key)||ids.has(row.id))return false;
+          if(isManual?localHistoricalInvoice(sale,manual)
+            :sale.numberKeys.some(n=>localNumbers.has(n))||localHashes.has(row.invoice_ref_hash))return false;
           if (isManual) {
             const linked=balance?.linked??0;
             if(alreadyLinked!==linked||linked+row.cents>sale.cents||
@@ -299,4 +318,4 @@ function creditStore(file) {
   };
 }
 
-module.exports={creditStore};
+module.exports={creditStore,localHistoricalInvoice};

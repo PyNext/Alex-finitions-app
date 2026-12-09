@@ -82,7 +82,8 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const bank=cashflowStore(file),credits=creditStore(file);
   const con=new DatabaseSync(file);t.after(()=>con.close());
-  con.exec('CREATE TABLE invoices(id INTEGER PRIMARY KEY, number TEXT)');
+  con.exec(`CREATE TABLE invoices(id INTEGER PRIMARY KEY, number TEXT, status TEXT, date TEXT);
+    CREATE TABLE invoice_lines(invoice_id INTEGER, line_type TEXT, quantity_milli INTEGER, unit_price_cents INTEGER, vat_rate INTEGER);`);
   const period=cashflowPeriod('2026-05-06','trimestre');
   const hdr="Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Nom contrepartie;Transaction;Montant;Devise;Communications";
   const csv=['2026-1','2026-2','2026-3'].map((ref,i)=>['BE00000000000000','2026-04-08',1,i+1,'Client démo','Virement','100,00','EUR',ref].join(';'));
@@ -100,7 +101,7 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   let now=Date.now();
   const sales=[makeSale(1,10000,'2026-1'),makeSale(2,10000,'2026-2'),makeSale(3,9900,'2026-3')];
   installBankReceiptRoutes(app,{credits,db:{listInvoices:()=>[]},now:()=>now,salesConfig:()=>({expectedDossier:dossier}),
-    salesRead:async input=>{if(!input.includeUnreferenced)assert.equal(input.before,cutoff);if(input.journal===2)return {sales:[{...sales[2],journal:'V2'}]};return {sales:input.includeUnreferenced?[...sales,{...makeSale(4,10000,''),label:'Client Démo'},{...makeSale(5,15000,'','2026-04-15'),label:'Vente partielle'}]:sales};},
+    salesRead:async input=>{if(!input.includeUnreferenced)assert.equal(input.before,cutoff);if(input.journal===2)return {sales:[{...sales[2],journal:'V2'}]};return {sales:input.includeUnreferenced?[...sales,{...makeSale(4,10000,''),label:'Client Démo'},{...makeSale(5,15000,'2026-5','2026-04-15'),label:'Vente partielle'}]:sales};},
     render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),formatSignedMoney:String,drivePicker:null,...data}),
     redirect:(_req,res,to)=>res.redirect(to)});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -137,13 +138,19 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.equal((await post(root+'/'+by(1)+'/annuler-vente-octopus',{confirm:'oui'})).status,302);
   assert.equal(credits.bankCount(),2);
   con.prepare("UPDATE cashflow_movements SET sales_ref_hash='' WHERE id=?").run(by(1));
+  con.exec("INSERT INTO invoices VALUES(1,'2026-001','payee','2026-04-04'); INSERT INTO invoice_lines VALUES(1,'poste',1000,9434,6);");
+  con.exec("INSERT INTO invoices VALUES(2,'2026-005','payee','2026-11-15'); INSERT INTO invoice_lines VALUES(2,'poste',1000,100,6);");
+  con.prepare("UPDATE cashflow_movements SET invoice_ref_hash=? WHERE id=?").run(require('../src/bank-references').invoiceBankHash('2026-005'),by(1));
   const target=root+'/'+by(1)+'/ventes-octopus';
   assert.match(await html(root),new RegExp(target));
   const manual=await html(target);
   assert.match(manual,/Ventes Octopus/);
   assert.doesNotMatch(manual,/verifier dans Octopus/i);
-  assert.match(manual,/name="vente" value="37:5:V1:1" required/);
-  assert.match(manual,/label class="bank-sales-choice bank-sale-selectable" for="octopus-sale-V1-1">\s*<input id="octopus-sale-V1-1"/);
+  assert.doesNotMatch(manual,/name="vente" value="37:5:V1:1"/);
+  assert.match(manual,/Même facture dans Batibot/);
+  assert.match(manual,/href="\/factures\/1">Voir la facture Batibot/);
+  assert.match(manual,/name="vente" value="37:5:V1:5" required/);
+  assert.match(manual,/label class="bank-sales-choice bank-sale-selectable" for="octopus-sale-V1-5">\s*<input id="octopus-sale-V1-5"/);
   assert.match(manual,/Paiement partiel · 5000 non rapprochés/);
   assert.match(manual,/Virement reçu avant la facture/);
   assert.match(manual,/Montants croissants/);
@@ -152,7 +159,7 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.ok(manual.indexOf('V1/1')<manual.indexOf('V1/5'));
   assert.doesNotMatch(manual,/name="vente" value="37:5:V1:3"/);
   const mismatchOnly=await html(root+'/'+by(3)+'/ventes-octopus?journal=2');
-  assert.match(mismatchOnly,/Aucune vente sur cette page ne peut couvrir les <strong>10000<\/strong>/);
+  assert.match(mismatchOnly,/Aucune vente sélectionnable sur cette page pour ce virement de <strong>10000<\/strong>/);
   assert.doesNotMatch(mismatchOnly,/name="vente"|Confirmer le rapprochement/);
   assert.doesNotMatch(manual,/name="vente"[^>]+checked/);
   const manualToken=manual.match(/name="batch" value="([a-f0-9]+)"/)[1];
@@ -160,7 +167,13 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:1'},'https://extérieur.example')).status,403);
   assert.equal((await post(root+'/'+by(3)+'/ventes-octopus/confirmer',{batch:manualToken,vente:'37:5:V1:1'})).status,409);
   assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:3'})).status,409);
-  assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:5'})).status,302);
+  con.exec("UPDATE invoices SET date='2026-04-15' WHERE id=2; UPDATE invoice_lines SET unit_price_cents=14151 WHERE invoice_id=2;");
+  assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:5'})).status,409);
+  assert.equal(credits.historicalKeys().size,0);
+  con.exec("UPDATE invoices SET date='2026-11-15' WHERE id=2; UPDATE invoice_lines SET unit_price_cents=100 WHERE invoice_id=2;");
+  const freshManual=await html(target);
+  const freshManualToken=freshManual.match(/name="batch" value="([a-f0-9]+)"/)[1];
+  assert.equal((await post(target+'/confirmer',{batch:freshManualToken,vente:'37:5:V1:5'})).status,302);
   assert.equal(credits.bankDetail(by(1)).sale_sequence,5);
   const linkedPartial=await html(root+'/'+by(1));
   assert.match(linkedPartial,/5000<\/strong> restent à rapprocher/);
@@ -169,6 +182,8 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.match(remaining,/Tous les journaux de ventes/);
   assert.match(remaining,/V1\/5/);
   assert.equal(bank.summary(period).entries,30000);
+  con.exec('DELETE FROM invoice_lines; DELETE FROM invoices;');
+  con.prepare("UPDATE cashflow_movements SET invoice_ref_hash='' WHERE id=?").run(by(1));
   const later=await post(root+'/'+by(1)+'/annuler-vente-octopus',{confirm:'oui'});
   assert.equal(later.status,302);
   now+=31000;
@@ -198,7 +213,8 @@ test('paiements partiels Octopus : migration, cumul, refus du dépassement et an
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const bank=cashflowStore(file),credits=creditStore(file),con=new DatabaseSync(file);
   t.after(()=>con.close());
-  con.exec(`CREATE TABLE invoices(id INTEGER PRIMARY KEY, number TEXT);
+  con.exec(`CREATE TABLE invoices(id INTEGER PRIMARY KEY, number TEXT, status TEXT, date TEXT);
+    CREATE TABLE invoice_lines(invoice_id INTEGER, line_type TEXT, quantity_milli INTEGER, unit_price_cents INTEGER, vat_rate INTEGER);
     CREATE TABLE bank_octopus_sale_matches (
       bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
       sale_key TEXT NOT NULL UNIQUE, journal TEXT NOT NULL, sequence INTEGER NOT NULL,

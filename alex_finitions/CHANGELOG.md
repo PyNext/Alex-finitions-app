@@ -1,3 +1,6 @@
+## 1.8.57
+- Banque : en rapprochement manuel, un numéro de facture réutilisé ne bloque plus une vente Octopus différente. Pour éviter un doublon, Batibot vérifie aussi la date et le montant et affiche un lien vers la facture locale correspondante.
+
 ## 1.8.56
 - Banque : le rapprochement manuel d’une vente Octopus accepte les virements reçus avant la facture. Les dates restent visibles et les suggestions automatiques gardent leur contrôle chronologique.
 

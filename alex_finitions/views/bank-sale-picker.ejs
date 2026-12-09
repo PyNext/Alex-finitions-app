@@ -16,11 +16,11 @@
   <% if(!sales.length && !errors.length) { %>
     <p>Aucune vente à rapprocher dans cet exercice pour les journaux sélectionnés.</p>
   <% } else if(sales.length) { %>
-    <p class="hint"><%= totalSales %> vente<%= totalSales===1?'':'s' %> à rapprocher · Montants croissants<%= pageCount>1?' · Page '+page+' sur '+pageCount:'' %></p>
+    <p class="hint"><%= totalSales %> vente<%= totalSales===1?'':'s' %> affichée<%= totalSales===1?'':'s' %> · Montants croissants<%= pageCount>1?' · Page '+page+' sur '+pageCount:'' %></p>
     <% if(token) { %>
       <p class="hint">Touche la carte de la vente à rapprocher. Rien n’est lié avant confirmation.</p>
     <% } else { %>
-      <p role="status">Aucune vente sur cette page ne peut couvrir les <strong><%= formatMoney(row.cents) %></strong> de ce virement.</p>
+      <p role="status">Aucune vente sélectionnable sur cette page pour ce virement de <strong><%= formatMoney(row.cents) %></strong>.</p>
     <% } %>
     <form class="stack" method="post" action="<%= action %>/confirmer<%= fromDetail?'?depuis=detail':'' %>">
       <% if(token) { %><input type="hidden" name="batch" value="<%= token %>"><% } %>
@@ -34,7 +34,7 @@
           <% } %>
             <span><strong><%= sale.label || 'Vente Octopus' %> · <%= formatMoney(sale.cents) %></strong><br>
               <small><%= sale.journal %>/<%= sale.sequence %> · <%= formatDate(sale.day) %></small><br>
-              <small><% if(item.unavailable) { %><%= item.unavailable %><% } else if(item.remaining>row.cents) { %>Paiement partiel · <%= formatMoney(item.remaining-row.cents) %> non rapprochés après ce lien<% } else { %>Solde à rapprocher couvert<% } %></small>
+              <small><% if(item.unavailable) { %><%= item.unavailable %><% if(item.localInvoice) { %> · <a href="<%= base %>/factures/<%= item.localInvoice.id %>">Voir la facture Batibot</a><% } %><% } else if(item.remaining>row.cents) { %>Paiement partiel · <%= formatMoney(item.remaining-row.cents) %> non rapprochés après ce lien<% } else { %>Solde à rapprocher couvert<% } %></small>
               <% if(!item.unavailable && row.day<sale.day) { %><br><small>Virement reçu avant la facture</small><% } %></span>
           <% if(item.unavailable) { %></div><% } else { %></label><% } %>
         <% } %>

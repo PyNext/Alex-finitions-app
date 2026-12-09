@@ -4,7 +4,8 @@ const multer=require('multer');
 const {createHash,randomBytes}=require('node:crypto');
 const {isValidISODate,todayISO}=require('./format');
 const {listHistoricalSales,proposeHistoricalSales,historicalSaleKey}=require('./octopus-sales-bulk');
-const {invoiceNumberKeys,invoiceBankHash}=require('./bank-references');
+const {invoiceBankHash}=require('./bank-references');
+const {localHistoricalInvoice}=require('./credit-notes');
 
 const receiptUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:3,fieldSize:2048,parts:5}}).single('document');
 const pageSize=50;
@@ -116,14 +117,11 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
           journalCache.set(cacheKey,entry);
         }finally{manualReadKey='';}
       }
-      const localNumbers=db.listInvoices().map(i=>i.number).filter(Boolean);
-      const local=new Set(localNumbers.flatMap(invoiceNumberKeys)),balances=credits.historicalBalances(),counts=new Map();
+      const local=credits.historicalLocalInvoices(),balances=credits.historicalBalances(),counts=new Map();
       for(const sale of entry.sales) {
         const key=historicalSaleKey(sale);
         counts.set(key,(counts.get(key)||0)+1);
       }
-      const localPayment=Boolean(row.invoice_ref_hash&&localNumbers.some(n=>invoiceBankHash(n)===row.invoice_ref_hash));
-      if(localPayment)return renderManual(req,res,row,errorsFor(opts,'Ce paiement référence déjà une facture Batibot. Rapproche-le depuis son détail.'),409);
       const seen=new Set();
       const candidates=entry.sales.flatMap(sale=>{
         const key=historicalSaleKey(sale);
@@ -133,11 +131,12 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
         const remaining=sale.cents-alreadyLinked;
         const balanceChanged=Boolean(balance&&(balance.total!==sale.cents||balance.max_total!==sale.cents||balance.day!==sale.day||balance.last_day!==sale.day));
         if(remaining<=0&&!balanceChanged)return [];
+        const localInvoice=localHistoricalInvoice(sale,local);
         let unavailable='';
         if(counts.get(key)!==1||balanceChanged) unavailable='Vente à vérifier';
-        else if(sale.numberKeys.some(n=>local.has(n)))unavailable='Facture déjà dans Batibot';
+        else if(localInvoice)unavailable='Même facture dans Batibot : numéro, date et montant identiques';
         else if(remaining<row.cents)unavailable='Montant restant inférieur au virement';
-        return [{bank:row,sale,key,method:'manual',alreadyLinked,remaining,unavailable}];
+        return [{bank:row,sale,key,method:'manual',alreadyLinked,remaining,unavailable,localInvoice}];
       });
       candidates.sort((a,b)=>a.sale.cents-b.sale.cents||b.sale.day.localeCompare(a.sale.day)||a.sale.sequence-b.sale.sequence);
       const pageCount=Math.max(1,Math.ceil(candidates.length/manualSize));
