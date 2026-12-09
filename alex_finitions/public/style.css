@@ -837,7 +837,7 @@ body.login main {
   100% { visibility: hidden; opacity: 0; }
 }
 
-.client-directory-mobile, .client-directory-kicker, .client-directory-add svg, .client-type-mobile,
+.client-directory-mobile, .client-directory-kicker, .client-directory-add svg,
 .mobile-main-menu { display: none; }
 
 /* Mobile backgrounds: one architectural sketch for Home/Menu, one shared
@@ -866,7 +866,7 @@ body.login main {
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .client-directory-add svg, .client-directory-search svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-  .client-directory-mobile, .client-type-mobile { display: block; }
+  .client-directory-mobile { display: block; }
   .client-directory-search, .mobile-menu-search {
     display: flex; align-items: center; gap: 2px; min-width: 0;
     background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
@@ -1498,3 +1498,100 @@ label.bank-sale-selectable {
 .accounting-result--missing { border-color: #da776f; }
 .accounting-result--review { border-color: #d3a260; }
 .accounting-result--exact { border-color: #83b584; }
+
+/* Fiche client : coordonnées en premier, réglages fiscaux repliables. */
+.client-form-head .client-form-links { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.client-form-head .client-form-link {
+  display: inline-flex; align-items: center; min-height: 44px;
+  padding: 4px 10px; border-radius: 8px; font-size: .85rem;
+  text-underline-offset: .2em;
+}
+.client-form.card.stack { gap: 10px; padding: 14px; }
+.client-form label { display: grid; gap: 3px; min-width: 0; }
+.client-form input:not([type="hidden"]), .client-form select, .client-form > button {
+  min-height: 44px; margin: 0; padding-block: 7px;
+}
+.client-form textarea { margin: 0; min-height: 58px; padding-block: 7px; }
+.client-form label small { font-size: .7rem; }
+.client-tax { border-block: 1px solid var(--line); }
+.client-tax summary {
+  display: flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--ink); cursor: pointer; list-style: none; font-size: .9rem;
+}
+.client-tax summary::-webkit-details-marker { display: none; }
+.client-tax summary::after {
+  content: ""; flex: 0 0 8px; height: 8px; border-right: 1px solid; border-bottom: 1px solid;
+  transform: rotate(45deg); margin: 0 6px 4px auto;
+}
+.client-tax[open] summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.client-tax-fields { display: grid; gap: 10px; padding-bottom: 10px; }
+.client-form-delete { min-height: 44px; }
+@media (max-width: 699px) {
+  .client-form-head { gap: 2px; margin-bottom: 4px; }
+  .client-form label { font-size: .8rem; }
+  .client-form input, .client-form textarea, .client-form select { font-size: 16px; }
+}
+
+.chantier-expense-list { list-style: none; margin: 0; padding: 0; }
+.chantier-expense-grid {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center; gap: 8px; padding-inline: 3px; font-size: .79rem;
+}
+.chantier-expense-grid > :last-child { text-align: right; white-space: nowrap; }
+.chantier-expense-heading { color: var(--muted); font-size: .72rem; padding-block: 4px; }
+.chantier-expense-list li { border-top: 1px solid var(--line); }
+.chantier-expense-row { min-height: 44px; padding-block: 6px; color: var(--ink); text-decoration: none; }
+a.chantier-expense-row .chantier-expense-supplier { color: var(--accent); }
+a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { text-decoration: underline; }
+.chantier-expense-row time { color: var(--muted); white-space: nowrap; }
+.chantier-expense-supplier { overflow-wrap: anywhere; }
+
+.chantier-expense-delete { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+
+/* Accueil du chantier : le pointage et l’effectif partagent la même rangée. */
+.chantier-hours-list .chantier-day-compact { padding: 6px 0; border-top-color: var(--line); }
+.chantier-day-compact .chantier-day-heading {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 6px;
+}
+.chantier-day-main a { display: inline-block; font-size: .88rem; }
+.chantier-day-compact .chantier-day-times {
+  margin: 0; font-size: .83rem; line-height: 1.25; font-variant-numeric: tabular-nums;
+}
+.chantier-day-compact .chantier-day-meta {
+  display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 2px;
+  margin: 2px 0 0; font-size: .73rem; line-height: 1.3;
+}
+.chantier-day-pause span { white-space: nowrap; }
+.chantier-day-compact .chantier-day-saved-note { margin: 2px 0 0; font-size: .73rem; line-height: 1.3; }
+.chantier-day-compact .chantier-crew-stepper { gap: 2px; }
+.chantier-day-compact .chantier-crew-value { min-width: 24px; height: 26px; font-size: .85rem; }
+
+.chantier-name-area { min-width: 0; max-width: 100%; scroll-margin-top: 85px; }
+.chantier-name-editor summary { cursor: pointer; list-style: none; }
+.chantier-name-editor summary::-webkit-details-marker { display: none; }
+.chantier-name-editor summary h1 {
+  display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; margin: 0;
+}
+.chantier-name-editor summary h1 span { overflow-wrap: anywhere; min-width: 0; }
+.chantier-name-editor summary svg { color: var(--accent); width: 18px; height: 18px; flex: 0 0 18px; }
+.chantier-name-form {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin: 6px 0 8px;
+}
+.chantier-name-form label { flex: 1 1 180px; }
+.chantier-name-form input { min-height: 44px; font-size: 16px; }
+.chantier-name-form .notice { width: 100%; margin: 0; }
+
+.chantier-hours-tools {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px; align-items: start; margin-bottom: 8px;
+}
+.chantier-hours-picker, .chantier-hours-crew { min-width: 0; }
+.chantier-hours-label {
+  display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted);
+}
+.chantier-hours-tools .chantier-crew-default { margin: 0; }
+.chantier-hours-tools .chantier-crew-default > summary {
+  width: 100%; padding-inline: 5px; font-size: .79rem;
+}
+.chantier-hours-tools .chantier-date { margin-bottom: 4px; }
+.chantier-hours-picker input { padding-inline: 6px; font-size: 16px; }

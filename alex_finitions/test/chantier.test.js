@@ -172,9 +172,12 @@ test('effectif du chantier : défaut des nouvelles journées et ajustement sans 
   const before=S.day(id,day);
   assert.equal(before.people,3);
   const view=await(await page(uri)).text();
-  assert.match(view,/Par défaut : 3 pers\./);
+  assert.match(view,/chantier-hours-tools[\s\S]*?data-chantier-day-picker[\s\S]*?Par défaut : 3 pers\./);
+  assert.doesNotMatch(view,/Heure de Bruxelles\. La pause|Ouvrir la journée/);
   assert.match(view,/aria-label="Retirer une personne"/);
   assert.match(view,/aria-label="Ajouter une personne"/);
+  assert.match(view, /chantier-day-compact[\s\S]*?chantier-day-times">08:00 → 16:00 · <strong>8 h<\/strong>/);
+  assert.match(view, /chantier-day-meta"><span class="chantier-day-pause">Pause : 0 min <span>\(pause non déduite\)<\/span><\/span><span>Home Assistant/);
   const step={day,delta:'-1',expected:'3'};
   const adjusted=await page(uri+'/heures/effectif',step);
   assert.equal(adjusted.status,302);
@@ -235,7 +238,16 @@ test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucun
   assert.equal(e.supplier, 'Stock Alexandre');
   assert.equal(e.quantity_milli, 2000);
   assert.equal(e.net_cents, 10000);
-  assert.match(await (await page('/chantiers/' + id)).text(), /121,00/);
+  const projectHtml = await (await page('/chantiers/' + id)).text();
+  assert.match(projectHtml, /chantier-day-saved-note">Pause vérifiée<\/p>/);
+  const expenseSection = projectHtml.split('<section class="card" id="depenses">')[1].split('</section>')[0];
+  assert.match(expenseSection, /Date<\/span><span>Fournisseur<\/span><span>Montant HTVA/);
+  assert.match(expenseSection, new RegExp('class="chantier-expense-grid chantier-expense-row" href="[^"]*/chantiers/' + id + '/depenses/' + e.id + '"'));
+  assert.match(expenseSection, /<time datetime="[^"]+">[^<]+<\/time>[\s\S]*?>Stock Alexandre<\/span>[\s\S]*?<strong>100,00/);
+  assert.doesNotMatch(expenseSection, /121,00|Test catalogue|Qté/);
+  const expenseHtml=await (await page('/chantiers/'+id+'/depenses/'+e.id)).text();
+  assert.match(expenseHtml, /name="source" value="Test catalogue"/);
+  assert.match(expenseHtml, /class="chantier-expense-delete"[^>]+onsubmit="return confirm\('[^']+'\);">[\s\S]*?Supprimer la dépense[\s\S]*?class="card stack expense-form"/);
   assert.deepEqual(totals(S.days(id), S.expenses(id)), {
     hours: 24, labor: 108000, materials: 10000, margin: 1500, billable: 119500,
   });
@@ -274,7 +286,7 @@ test('Chantier démo : la même facture saisie et liée depuis Octopus ne compte
     assert.match(html,/Dépense en double à vérifier/);
     assert.match(html,/Dépense enregistrée<\/a>/);
     assert.equal((html.match(new RegExp('/achats-peppol/factures/'+duplicate+'(?=["#])','g'))||[]).length,1);
-    assert.match(html,new RegExp('/achats-peppol/factures/'+distinct+'(?=["#])'));
+    assert.match(html,new RegExp('class="chantier-expense-grid chantier-expense-row" href="[^"]*/achats-peppol/factures/'+distinct+'"'));
     assert.match((await (await page(uri+'/synthese')).json()).materials,/220,00/);
     // New duplicates are rejected in either order; same amount alone doesn't match.
     const manualAgain=await page(uri+'/depenses',{...manual,supplier:'SRL EXEMPLE 3',invoice:'20 / 987656'});
@@ -412,8 +424,12 @@ test('photos de dépenses : plusieurs justificatifs privés, remplacement et con
   const publicAccess = await fetch(api + photoLink, { redirect: 'manual' });
   assert.equal(publicAccess.status, 302);
   assert.equal((await page(photoLink.replace('/chantiers/' + id + '/', '/chantiers/' + other + '/'))).status, 404);
-  assert.match(await (await page('/chantiers/' + id)).text(), /Voir 2 photos/);
   const edit = root + '/' + expense.id;
+  const listHtml=await (await page('/chantiers/' + id)).text();
+  assert.ok(listHtml.includes('chantier-expense-row" href="'+basePath+edit+'"'));
+  const detailHtml=await (await page(edit)).text();
+  assert.match(detailHtml, /Voir la photo 1/);
+  assert.match(detailHtml, /Voir la photo 2/);
   assert.equal((await send(edit, [bad], { remove_photo: String(photos[0].id) })).status, 400);
   assert.equal((await page(photoLink)).status, 200);
   assert.equal((await send(edit, [image, image, image, image])).status, 400);
@@ -487,4 +503,34 @@ test('la nuit du changement d’heure compte les heures réelles et ne rattache 
   send('leave', '2025-10-29T04:00:00+01:00');
   assert.equal(S.day(id, '2025-10-26').seconds, 0);
   assert.equal(S.day(id, '2025-10-29').seconds, 0);
+});
+
+test('le crayon renomme seulement le chantier et garde adresse, pointage et dépenses',async()=>{
+  const client=fictitiousClient('Client du chantier à renommer');
+  const S=db.chantiers();
+  const id=S.create(project(client,{name:'Kathleen test',zone:'Renommer sans toucher la zone',quote:null}));
+  const uri='/chantiers/'+id;
+  const token=S.token(id);
+  assert.equal((await event(id,token,'Renommer sans toucher la zone','enter',time('08:00'))).status,200);
+  assert.equal((await page(uri+'/depenses',{day,description:'Vis test',quantity:'1',kind:'stock',net:'3,50'})).status,302);
+  const old=S.get(id), oldDay=S.day(id,day), expenses=S.expenses(id);
+  const firstHtml=await (await page(uri)).text();
+  assert.match(firstHtml,/aria-label="Renommer le chantier : Kathleen test"/);
+  assert.ok(firstHtml.includes('action="'+basePath+uri+'/nom"'));
+  for(const name of ['', 'a'.repeat(121), 'Un\nDeux']){
+    const invalid=await page(uri+'/nom',{name});
+    assert.equal(invalid.status,400);
+    assert.ok((await invalid.text()).includes('class="chantier-name-editor" open'));
+    assert.equal(S.get(id).name,old.name);
+  }
+  const created=await page(uri+'/nom',{name:'  Bureaux Es-Libris test  ',address:'Adresse à ignorer',zone:'Zone à ignorer'});
+  assert.equal(created.status,302);
+  assert.match(created.headers.get('location'),/\?nom=ok#nom-chantier$/);
+  assert.deepEqual({...S.get(id)},{...old,name:'Bureaux Es-Libris test'});
+  assert.equal(S.token(id),token);
+  assert.deepEqual(S.day(id,day),oldDay);
+  assert.deepEqual(S.expenses(id),expenses);
+  assert.match(await (await page(uri+'?nom=ok')).text(),/Nom du chantier enregistré/);
+  assert.equal((await event(id,token,'Renommer sans toucher la zone','leave',time('16:00'))).status,200);
+  assert.equal(S.day(id,day).seconds,28800);
 });

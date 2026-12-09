@@ -1,6 +1,11 @@
 <%- include('partials/head') %>
 <div class="page-head"><div><h1><%= title %></h1><p><%= p.name %></p></div><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>#depenses">Retour</a></div>
 <%- include('partials/alerts') %>
+<% if (expense) { %>
+<form class="chantier-expense-delete" method="post" action="<%= base %>/chantiers/<%= p.id %>/depenses/<%= expense.id %>/supprimer" onsubmit="return confirm('Supprimer cette dépense ?');">
+  <button type="submit" class="danger">Supprimer la dépense</button>
+</form>
+<% } %>
 <form method="post" enctype="multipart/form-data" action="<%= base %>/chantiers/<%= p.id %>/depenses<%= expense ? '/' + expense.id : '' %>" class="card stack expense-form">
   <div class="grid-2 expense-pair expense-pair--date">
     <label>Date<input type="date" name="day" max="<%= today %>" value="<%= fields.day %>" required></label>
@@ -65,12 +70,10 @@
       <button type="button" class="secondary" data-receipt-apply>Utiliser ces infos</button>
     </div>
   </fieldset>
+  <% if (vatEstimateEnabled && expense?.kind === 'facture') { %>
+    <a href="<%= base %>/tva-estimee/achats/chantier/<%= expense.id %>">Vérifier la TVA</a>
+  <% } %>
   <button type="submit">Enregistrer</button>
 </form>
-<% if (expense) { %>
-<form method="post" action="<%= base %>/chantiers/<%= p.id %>/depenses/<%= expense.id %>/supprimer" onsubmit="return confirm('Supprimer cette dépense ?');">
-  <button type="submit" class="danger">Supprimer la dépense</button>
-</form>
-<% } %>
 <script src="<%= base %>/receipt-photos.js?v=1.8.11" defer></script>
 <%- include('partials/foot') %>

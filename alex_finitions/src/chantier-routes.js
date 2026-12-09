@@ -115,7 +115,7 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
       materials: formatMoney(values.materials), margin: formatMoney(values.margin), billable: formatMoney(values.billable),
     });
   });
-  function detail(req, res, rateError = '', rateInput = null) {
+  function detail(req, res, rateError = '', rateInput = null, nameError = '', nameInput = null) {
     const p = req.chantier;
     const days = store().days(p.id);
     const expenses = store().expenses(p.id);
@@ -126,6 +126,7 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
       crewMessage: req.query.equipe==='defaut' ? 'Effectif par défaut enregistré pour les prochaines journées.'
         : req.query.equipe==='jour' ? 'Effectif de la journée enregistré.'
         : req.query.equipe==='retenter' ? 'L’effectif a changé. Vérifie le nombre affiché et réessaie.' : '',
+      nameError, nameInput: nameInput ?? p.name, nameSaved: req.query.nom === 'ok',
       rateError, rateInput: rateInput ?? formatFixed(p.rate_cents, 2), rateSaved: req.query.tarif === 'ok',
       margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
       billing: db.chantiers().billing.history(p.id), previousBills: db.chantiers().billing.manual(p.id), billingKinds:KINDS,
@@ -133,6 +134,14 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
     });
   }
   app.get('/chantiers/:id', project, (req, res) => detail(req, res));
+  app.post('/chantiers/:id/nom', project, (req, res) => {
+    if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
+    const p = req.chantier, name = text(req.body?.name);
+    if (!store().rename(p.id, name)) {
+      return detail(req, res.status(400), '', null, 'Indique un nom sur une ligne (120 caractères maximum).', name.slice(0,120));
+    }
+    return redirect(req, res, root(p) + '?nom=ok#nom-chantier');
+  });
   app.post('/chantiers/:id/tarif', project, (req, res) => {
     if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
     const p = req.chantier, raw = text(req.body?.rate);

@@ -1,3 +1,10 @@
+## 1.8.65
+- Fiche client plus compacte : coordonnées en premier, réglages TVA repliables, adresse plus courte et liens de navigation allégés.
+- Dépenses chantier : liste date, fournisseur et montant HTVA, chaque ligne conservant le lien vers la fiche ou le justificatif existant. Le bouton de suppression remonte en haut de la fiche de dépense.
+- Heures chantier : chaque journée est compacte, avec horaires et durée près de la date, effectif à droite, pause, origine et note conservées. La date ouvre directement la journée et l’effectif par défaut est à sa droite.
+- Fiche chantier : retrait du lien « Ajouter une facture antérieure ». Les références déjà enregistrées restent visibles et prises en compte.
+- Le crayon près du nom permet de renommer le chantier sans changer l’adresse, la zone ni le pointage.
+
 ## 1.8.64
 - Test du journal bancaire : vérifie que le compte correspond au CSV Belfius, compare les dates et montants signés des mouvements CODA lisibles et compte ceux au-delà du dernier CSV. Aucun import ni changement de solde.
 

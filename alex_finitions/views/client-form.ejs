@@ -1,52 +1,55 @@
 <%- include('partials/head') %>
-<div class="page-head">
+<div class="page-head client-form-head">
   <h1><%= fiche.id ? fiche.name : 'Nouveau client' %></h1>
-  <div class="actions">
-    <% if (fiche.id) { %><a class="btn secondary" href="<%= base %>/clients/<%= fiche.id %>/chantiers">Chantiers</a><% } %>
-    <a class="btn secondary" href="<%= base %>/clients">Liste</a>
-  </div>
+  <nav class="client-form-links" aria-label="Navigation client">
+    <% if (fiche.id) { %><a class="client-form-link" href="<%= base %>/clients/<%= fiche.id %>/chantiers">Chantiers</a><% } %>
+    <a class="client-form-link" href="<%= base %>/clients">Tous les clients</a>
+  </nav>
 </div>
 <%- include('partials/alerts') %>
-<form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack">
+<form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack client-form">
   <% if (retour && !fiche.id) { %><input type="hidden" name="retour" value="<%= retour %>"><% } %>
   <% if (typeof chantierRetour !== 'undefined' && chantierRetour) { %><input type="hidden" name="depuis_chantier" value="<%= chantierRetour %>"><% } %>
   <label>Nom / société
     <input name="name" required value="<%= fiche.name %>" autocomplete="organization">
   </label>
-  <label class="client-type-mobile">Type de client
-    <select name="client_type">
-      <option value="" <%= !fiche.client_type ? 'selected' : '' %>>Automatique selon la TVA</option>
-      <option value="contact" <%= fiche.client_type === 'contact' ? 'selected' : '' %>>Contact</option>
-      <option value="entreprise" <%= fiche.client_type === 'entreprise' ? 'selected' : '' %>>Entreprise</option>
-    </select>
+  <label>Téléphone
+    <input name="phone" type="tel" value="<%= fiche.phone %>" autocomplete="tel">
   </label>
-  <div class="grid-2">
-    <label>Numéro de TVA <span class="hint">facultatif</span>
-      <input name="vat_number" value="<%= fiche.vat_number %>">
-    </label>
-    <label>Téléphone
-      <input name="phone" value="<%= fiche.phone %>" autocomplete="tel">
-    </label>
-  </div>
   <label>E-mail
     <input name="email" type="email" value="<%= fiche.email %>" autocomplete="email">
   </label>
   <input type="hidden" name="billing_address_point" value="<%= fiche.billing_address_point || '' %>">
   <label>Adresse de facturation
-    <textarea name="billing_address" data-address-suggestions data-address-point="billing_address_point" autocomplete="off" rows="3" placeholder="Rue et numéro&#10;Code postal Localité"><%= fiche.billing_address %></textarea>
-    <small>La saisie sert à rechercher des adresses via Photon (OpenStreetMap).</small>
+    <textarea name="billing_address" data-address-suggestions data-address-point="billing_address_point" autocomplete="off" rows="2" placeholder="Rue et numéro&#10;Code postal Localité"><%= fiche.billing_address %></textarea>
+    <small>Suggestions via Photon (OpenStreetMap).</small>
   </label>
-  <label>TVA par défaut
-    <select name="default_vat_rate">
-      <option value="6" <%= String(fiche.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
-      <option value="21" <%= String(fiche.default_vat_rate) === '6' ? '' : 'selected' %>>21 %</option>
-    </select>
-  </label>
+  <details class="client-tax" <%= typeof errors !== 'undefined' && errors?.length ? 'open' : '' %>>
+    <summary>Type de client et TVA</summary>
+    <div class="client-tax-fields">
+      <label>Type de client
+        <select name="client_type">
+          <option value="" <%= !fiche.client_type ? 'selected' : '' %>>Automatique selon la TVA</option>
+          <option value="contact" <%= fiche.client_type === 'contact' ? 'selected' : '' %>>Contact</option>
+          <option value="entreprise" <%= fiche.client_type === 'entreprise' ? 'selected' : '' %>>Entreprise</option>
+        </select>
+      </label>
+      <label>Numéro de TVA (facultatif)
+        <input name="vat_number" value="<%= fiche.vat_number %>">
+      </label>
+      <label>TVA par défaut
+        <select name="default_vat_rate">
+          <option value="6" <%= String(fiche.default_vat_rate) === '6' ? 'selected' : '' %>>6 %</option>
+          <option value="21" <%= String(fiche.default_vat_rate) === '6' ? '' : 'selected' %>>21 %</option>
+        </select>
+      </label>
+    </div>
+  </details>
   <button type="submit">Enregistrer</button>
 </form>
 <% if (fiche.id) { %>
 <form method="post" action="<%= base %>/clients/<%= fiche.id %>/supprimer" onsubmit="return confirm('Supprimer ce client ? Les devis déjà établis conservent ses coordonnées.');">
-  <button type="submit" class="danger">Supprimer</button>
+  <button type="submit" class="danger client-form-delete">Supprimer le client</button>
 </form>
 <% } %>
 <script src="<%= base %>/address.js?v=1.8.4-chantier"></script>

@@ -250,6 +250,10 @@ function createChantierStore(sql, transaction) {
       return Number(sql.prepare(`INSERT INTO chantiers (client_id, quote_id, name, address, zone, zone_key, token)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.client, p.quote, p.name, p.address, p.zone, zoneKey(p.zone), randomBytes(32).toString('hex')).lastInsertRowid);
     },
+    rename(id, name) {
+      if (typeof name !== 'string' || name !== name.trim() || !name || name.length > 120 || /[\x00-\x1f\x7f]/.test(name)) return false;
+      return sql.prepare('UPDATE chantiers SET name = ? WHERE id = ?').run(name, id).changes === 1;
+    },
     managed: (id) => sql.prepare(managedSQL + ' WHERE p.id = ?').get(id),
     managedList: () => sql.prepare(managedSQL).all(),
     saveManaged(id, point, address) {

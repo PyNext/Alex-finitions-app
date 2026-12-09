@@ -17,3 +17,10 @@ if (summary) {
   setInterval(update, 15_000);
   document.addEventListener('visibilitychange', update);
 }
+
+const dayPicker = document.querySelector('[data-chantier-day-picker]');
+if (dayPicker) {
+  dayPicker.addEventListener('change', () => {
+    if (dayPicker.value && dayPicker.validity.valid) dayPicker.form.requestSubmit();
+  });
+}

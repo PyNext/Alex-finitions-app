@@ -1,6 +1,19 @@
 <%- include('partials/head') %>
 <header class="page-head">
-  <div><h1><%= p.name %></h1><p class="chantier-address"><%= p.address %></p></div>
+  <div class="chantier-name-area" id="nom-chantier">
+    <details class="chantier-name-editor"<% if(nameError) { %> open<% } %>>
+      <summary aria-label="Renommer le chantier : <%= p.name %>">
+        <h1><span><%= p.name %></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5l4 4M4 20l4.8-1 10.7-10.7a2.8 2.8 0 0 0-4-4L4.9 15z"/></svg></h1>
+      </summary>
+      <form class="chantier-name-form" method="post" action="<%= base %>/chantiers/<%= p.id %>/nom">
+        <label>Nom du chantier<input name="name" value="<%= nameInput %>" maxlength="120" required<% if(nameError) { %> aria-invalid="true" aria-describedby="chantier-name-error"<% } %>></label>
+        <button type="submit">Enregistrer</button>
+        <% if(nameError) { %><p id="chantier-name-error" role="alert" class="notice"><%= nameError %></p><% } %>
+      </form>
+    </details>
+    <p class="chantier-address"><%= p.address %></p>
+    <% if(nameSaved) { %><p class="notice" role="status">Nom du chantier enregistré.</p><% } %>
+  </div>
   <div class="actions">
     <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>?depuis_chantier=<%= p.id %>">Fiche client</a>
     <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>?depuis_chantier=<%= p.id %>">Devis <%= p.quote_number %></a><% } %>
@@ -29,11 +42,9 @@
   <% if (rateSaved) { %><p class="notice" role="status">Tarif mis à jour pour ce chantier.</p><% } %>
   <p class="hint">Récapitulatif de suivi. Aucune facture n’est créée.</p>
 </section>
-<% if (billing.length || quoteBill || previousBills.length || !p.archived) { %>
+<% if (billing.length || quoteBill || previousBills.length) { %>
 <section class="card stack" id="facturation-chantier">
-  <div class="page-head"><h2>Facturation</h2>
-    <% if (!p.archived && !quoteBill) { %><a href="<%= base %>/chantiers/<%= p.id %>/facturation?anterieure=1">Ajouter une facture antérieure</a><% } %>
-  </div>
+  <h2>Facturation</h2>
   <% if (quoteBill) { %><a href="<%= base %>/factures/<%= quoteBill.id %>"><%= quoteBill.number || 'Brouillon du devis' %></a><% } %>
   <% for (const i of billing) { %>
     <a href="<%= base %>/factures/<%= i.invoice_id %>"><%= billingKinds[i.kind] %> · <%= i.number || 'Ouvrir le brouillon' %><% if (i.period_from) { %> · <%= formatDate(i.period_from) %> au <%= formatDate(i.period_to) %><% } %></a>
@@ -45,26 +56,34 @@
 </section>
 <% } %>
 <section class="card" id="heures">
-  <div class="page-head"><div><h2>Heures</h2><p class="hint">Heure de Bruxelles. La pause est indicative, non déduite.</p></div></div>
-  <form class="chantier-date" method="get" action="<%= base %>/chantiers/<%= p.id %>/heures">
-    <label>Jour à saisir ou corriger<input type="date" name="date" max="<%= today %>" required value="<%= today %>"></label>
-    <button type="submit" class="secondary">Ouvrir la journée</button>
-  </form>
-  <details class="chantier-crew-default">
-    <summary class="btn secondary">Par défaut : <%= p.default_people %> pers.</summary>
-    <form class="chantier-date" method="post" action="<%= base %>/chantiers/<%= p.id %>/effectif">
-      <label>Effectif par défaut<input type="number" name="people" min="1" max="99" step="1" value="<%= p.default_people %>" required></label>
-      <button type="submit">Enregistrer</button>
+  <h2>Heures</h2>
+  <div class="chantier-hours-tools">
+    <form class="chantier-hours-picker" method="get" action="<%= base %>/chantiers/<%= p.id %>/heures">
+      <label>Choisir une journée<input type="date" name="date" max="<%= today %>" required data-chantier-day-picker></label>
+      <noscript><button type="submit" class="secondary">Voir la date</button></noscript>
     </form>
-    <p class="hint">Pour les nouvelles journées uniquement.</p>
-  </details>
+    <div class="chantier-hours-crew">
+      <span class="chantier-hours-label">Effectif</span>
+      <details class="chantier-crew-default">
+        <summary class="btn secondary">Par défaut : <%= p.default_people %> pers.</summary>
+        <form class="chantier-date" method="post" action="<%= base %>/chantiers/<%= p.id %>/effectif">
+          <label>Effectif par défaut<input type="number" name="people" min="1" max="99" step="1" value="<%= p.default_people %>" required></label>
+          <button type="submit">Enregistrer</button>
+        </form>
+        <p class="hint">Pour les nouvelles journées uniquement.</p>
+      </details>
+    </div>
+  </div>
   <% if(crewMessage) { %><p class="notice" role="status"><%= crewMessage %></p><% } %>
   <% if (!days.length) { %><p class="empty">Aucune heure enregistrée.</p><% } %>
-  <div class="stack">
+  <div class="chantier-hours-list">
     <% for (const d of days) { const minutes = Math.round(d.seconds / 60); %>
-    <article class="chantier-line" id="jour-<%= d.day %>">
+    <article class="chantier-line chantier-day-compact" id="jour-<%= d.day %>">
       <div class="chantier-day-heading">
-        <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><%= formatDate(d.day) %></strong></a>
+        <div class="chantier-day-main">
+          <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><time datetime="<%= d.day %>"><%= formatDate(d.day) %></time></strong></a>
+          <p class="chantier-day-times"><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong></p>
+        </div>
         <form class="chantier-crew-stepper" method="post" action="<%= base %>/chantiers/<%= p.id %>/heures/effectif" aria-label="Effectif du <%= formatDate(d.day) %>">
           <input type="hidden" name="day" value="<%= d.day %>"><input type="hidden" name="expected" value="<%= d.people %>">
           <button type="submit" class="secondary" name="delta" value="-1" aria-label="Retirer une personne"<%= d.people<=1?' disabled':'' %>>−</button>
@@ -72,9 +91,8 @@
           <button type="submit" class="secondary" name="delta" value="1" aria-label="Ajouter une personne"<%= d.people>=99?' disabled':'' %>>+</button>
         </form>
       </div>
-      <p class="hint"><%= d.provenance || 'Saisie manuelle' %></p>
-      <p><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong></p>
-      <p class="hint">Pause : <%= hourFormat.format(d.pause) %> min<% if (d.note) { %> · <%= d.note %><% } %></p>
+      <p class="hint chantier-day-meta"><span class="chantier-day-pause">Pause : <%= hourFormat.format(d.pause) %> min <span>(pause non déduite)</span></span><span><%= d.provenance || 'Saisie manuelle' %></span></p>
+      <% if (d.note) { %><p class="hint chantier-day-saved-note"><%= d.note %></p><% } %>
     </article>
     <% } %>
   </div>
@@ -99,35 +117,41 @@
   </details>
   <% } %>
   <% if (!expenses.length && !supplierPurchases.length) { %><p class="empty">Aucune dépense enregistrée.</p><% } %>
-  <div class="stack">
-    <% for (const e of expenses) { const vat = purchaseVat(e.net_cents); %>
-    <article class="chantier-line">
-      <div><a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>"><strong><%= e.description %></strong></a>
-      <span class="hint"><%= formatDate(e.day) %> · <%= e.supplier %> · Qté <%= formatQtyInput(e.quantity_milli) %></span></div>
-      <% if (vatEstimateEnabled && e.kind === 'facture') { %>
-        <a href="<%= base %>/tva-estimee/achats/chantier/<%= e.id %>">Vérifier la TVA</a>
-      <% } %>
-      <% if (e.photo_count) { %>
-        <a href="<%= base %>/chantiers/<%= p.id %>/depenses/<%= e.id %>#justificatifs">Voir <%= e.photo_count %> photo<%= e.photo_count > 1 ? 's' : '' %></a>
-      <% } %>
-      <p><strong><%= formatMoney(e.net_cents) %> HTVA</strong> · TVA 21 % : <%= formatMoney(vat) %> · <%= formatMoney(e.net_cents + vat) %> TVAC <span class="hint">(indicatif)</span></p>
-      <% if (e.invoice_number || e.reference || e.payment || e.source) { %><p class="hint"><%= [
-        e.invoice_number ? 'Facture ' + e.invoice_number : '', e.reference, e.payment, e.source,
-      ].filter(Boolean).join(' · ') %></p><% } %>
-    </article>
-    <% } %>
-    <% for (const purchase of supplierPurchases) { %>
-      <article class="chantier-line">
-        <% if(purchase.peppol) { %><a href="<%= base %>/achats-peppol/factures/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
-        <% } else if(vatEstimateEnabled) { %><a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>"><strong><%= purchase.supplier %> · <%= purchase.reference %></strong></a>
-        <% } else { %><strong><%= purchase.supplier %> · <%= purchase.reference %></strong><% if(purchase.mime) { %>
-          <a href="<%= base %>/tva-estimee/achats/<%= purchase.id %>/document">Voir le justificatif</a>
-        <% } } %>
-        <span class="hint"><%= formatDate(purchase.day) %> · Facture d’achat</span>
-        <p><strong><%= formatMoney(purchase.net_cents) %> HTVA</strong> · <%= formatMoney(purchase.vat) %> de TVA · <%= formatMoney(purchase.gross) %> facturés</p>
-      </article>
-    <% } %>
+  <% if (expenses.length || supplierPurchases.length) {
+    const expenseRoot = '/chantiers/' + p.id + '/depenses/';
+    const items = [
+      ...expenses.map(e => ({
+        ...e,
+        supplier: e.supplier || (e.kind === 'stock' ? 'Stock' : 'Fournisseur non renseigné'),
+        href: expenseRoot + e.id,
+        detail: e.description,
+        document: false,
+      })),
+      ...supplierPurchases.map(e => ({
+        ...e, supplier: e.supplier || 'Fournisseur non renseigné', detail: e.reference, document: Boolean(e.peppol || e.mime),
+        href: e.peppol ? '/achats-peppol/factures/' + e.id
+          : vatEstimateEnabled ? '/tva-estimee/achats/' + e.id
+          : e.mime ? '/tva-estimee/achats/' + e.id + '/document' : '',
+      })),
+    ].sort((a,b) => b.day.localeCompare(a.day)); %>
+  <div class="chantier-expense-grid chantier-expense-heading" aria-hidden="true">
+    <span>Date</span><span>Fournisseur</span><span>Montant HTVA</span>
   </div>
+  <ul class="chantier-expense-list">
+    <% for (const e of items) { %>
+      <li>
+        <% if (e.href) { %><a class="chantier-expense-grid chantier-expense-row" href="<%= base + e.href %>" aria-label="<%= [
+          e.document ? 'Ouvrir la facture ou le justificatif' : 'Ouvrir la dépense',formatDate(e.day),e.supplier,e.detail,formatMoney(e.net_cents) + ' HTVA',
+        ].filter(Boolean).join(' · ') %>">
+        <% } else { %><div class="chantier-expense-grid chantier-expense-row"><% } %>
+          <time datetime="<%= e.day %>"><%= formatDate(e.day) %></time>
+          <span class="chantier-expense-supplier" title="<%= e.supplier %>"><%= e.supplier %></span>
+          <strong><%= formatMoney(e.net_cents) %></strong>
+        <% if (e.href) { %></a><% } else { %></div><% } %>
+      </li>
+    <% } %>
+  </ul>
+  <% } %>
 </section>
 <% if (!p.managed_state && !p.archived) { %>
 <details class="card chantier-webhook">
@@ -139,5 +163,5 @@
   <p class="hint">Clé privée pour ce chantier : conserve-la dans les secrets de Home Assistant. Ne partage pas de capture de cet écran ouvert.</p>
 </details>
 <% } %>
-<script src="<%= base %>/chantier.js" defer></script>
+<script src="<%= base %>/chantier.js?v=1.8.65" defer></script>
 <%- include('partials/foot') %>
