@@ -1,3 +1,9 @@
+## 1.8.66
+- Heures chantier : provenance et notes retirées de la liste sans effacer les données. Les réglages −/+ et le nombre de personnes sont centrés en hauteur sur chaque journée.
+- Paiements à rapprocher : touche le mouvement à gauche pour l’ouvrir, ou utilise le bouton Ventes Octopus à droite.
+- Les pastilles rouges de notification sont placées dans le coin supérieur droit, à l’écart du texte.
+- Le raccourci des paiements à rapprocher est retiré de Factures ; il reste sur l’accueil et dans Banque.
+
 ## 1.8.65
 - Fiche client plus compacte : coordonnées en premier, réglages TVA repliables, adresse plus courte et liens de navigation allégés.
 - Dépenses chantier : liste date, fournisseur et montant HTVA, chaque ligne conservant le lien vers la fiche ou le justificatif existant. Le bouton de suppression remonte en haut de la fiche de dépense.

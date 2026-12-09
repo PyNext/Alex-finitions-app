@@ -9,14 +9,15 @@
   <% if(!done && salesAvailable && receiptCount) { %><div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements/ventes-octopus">Rechercher les correspondances Octopus</a></div><% } %>
   <p class="hint">Les entrées viennent de Banque. Rien n’est lié automatiquement à une facture.</p>
   <% if(!rows.length) { %><p>Aucune entrée à afficher.</p><% } %>
-  <ul class="vat-rows">
+  <ul class="vat-rows bank-receipt-list">
   <% for(const row of rows) { %>
-    <li><div><strong><%= row.payee || row.label || 'Virement reçu' %></strong><small><%= formatDate(row.day) %> · <%= formatSignedMoney(row.cents) %></small>
-      <small><% if(row.sale_journal) { %>Vente Octopus · <%= row.sale_journal %>/<%= row.sale_sequence %><% } else if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small></div>
-      <div class="bank-receipt-row-actions">
-        <a class="btn secondary" href="<%= base %>/banque/encaissements/<%= row.id %>">Ouvrir</a>
-        <% if(!done && salesAvailable && !row.invoice_id && !row.category && !row.sale_journal) { %><%- include('partials/octopus-sales-link',{row}) %><% } %>
-      </div>
+    <li>
+      <a class="bank-receipt-row-detail" href="<%= base %>/banque/encaissements/<%= row.id %>">
+        <strong><%= row.payee || row.label || 'Virement reçu' %></strong>
+        <small class="bank-receipt-meta"><time datetime="<%= row.day %>"><%= formatDate(row.day) %></time> <span>· <%= formatSignedMoney(row.cents) %></span></small>
+        <small><% if(row.sale_journal) { %>Vente Octopus · <%= row.sale_journal %>/<%= row.sale_sequence %><% } else if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small>
+      </a>
+      <% if(!done && salesAvailable && !row.invoice_id && !row.category && !row.sale_journal) { %><%- include('partials/octopus-sales-link',{row}) %><% } %>
     </li>
   <% } %>
   </ul>

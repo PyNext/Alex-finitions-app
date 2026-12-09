@@ -22,14 +22,14 @@
   <ul class="vat-rows bank-work">
     <li><div><strong>Solde</strong><small>Recalculé à chaque import</small></div>
       <a class="btn secondary" href="<%= base %>/solde">Ouvrir le solde</a></li>
-    <li><div><strong>Frais fixes</strong> <%- include('partials/proposal-badge',{count:review.fixed,description:'propositions'}) %><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
+    <li><%- include('partials/proposal-badge',{count:review.fixed,description:'propositions'}) %><div><strong>Frais fixes</strong><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
       <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import">Voir les propositions</a></li>
-    <li><div><strong>Factures clients</strong> <%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
+    <li><%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %><div><strong>Factures clients</strong><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
       <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
     <li><div><strong>Justificatifs bancaires</strong><small>Factures d’achat et notes de crédit à rapprocher avec Octopus</small></div>
       <a class="btn secondary" href="<%= base %>/banque/justificatifs">Vérifier les documents</a></li>
     <% if(vatEstimateEnabled) { %>
-    <li><div><strong>TVA</strong> <%- include('partials/proposal-badge',{count:review.vat,description:'débits à contrôler'}) %><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
+    <li><%- include('partials/proposal-badge',{count:review.vat,description:'débits à contrôler'}) %><div><strong>TVA</strong><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
       <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
         <a href="<%= base %>/tva-estimee?periode=<%= p.from %>#controle"><%= p.label %> (<%= p.count %>)</a>
       <% } %></small><% } %></div>

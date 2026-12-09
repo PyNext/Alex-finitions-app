@@ -1,6 +1,5 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1></div>
-<div class="actions"><a class="btn secondary" href="<%= base %>/banque/encaissements">Paiements à rapprocher <%- include('partials/proposal-badge',{count:typeof receiptCount==='undefined'?0:receiptCount,description:'entrées à traiter'}) %></a></div>
 <%- include('partials/list-search', { path: '/factures', placeholder: 'Rechercher', options: filters, allLabel: 'Toutes', createUrl: '' }) %>
 <% if (!invoices.length) { %>
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>

@@ -58,9 +58,8 @@
   </section>
   <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et facturation">
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
-      <span class="mobile-menu-icon mobile-menu-icon-argent fixed-badge-icon"><%- include('partials/mobile-icon', { icon: 'argent' }) %>
-        <%- include('partials/proposal-badge', {count:finance.fixedProposals.unique,overlay:true,extraClass:'fixed-peppol-badge'}) %>
-      </span>
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'argent' }) %></span>
+      <%- include('partials/proposal-badge', {count:finance.fixedProposals.unique,extraClass:'fixed-peppol-badge',description:finance.fixedProposals.unique===1?'proposition de frais fixes':'propositions de frais fixes'}) %>
       <span><strong>Frais fixes</strong><small><%= finance.fixedProposals.unique ? finance.fixedProposals.unique + (finance.fixedProposals.unique===1 ? ' proposition' : ' propositions') : finance.fixedCount ? 'Moyenne mensuelle' : 'Aucun frais ajouté' %></small></span>
       <span class="mobile-home-fixed-total"><%= formatMoney(finance.fixedMonthly) %><small>par mois</small></span>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
@@ -88,7 +87,8 @@
     <% } %>
     <% if (finance.peppol || !vatEstimateEnabled) { %>
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %><%= finance.peppol ? '/achats-peppol' : '/tva-estimee' %>">
-      <span class="mobile-menu-icon mobile-menu-icon-argent proposal-badge-icon"><%- include('partials/mobile-icon', { icon: 'factures' }) %><%- include('partials/proposal-badge', {count:finance.projectProposals,overlay:true,description:'propositions de chantier'}) %></span>
+      <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
+      <%- include('partials/proposal-badge', {count:finance.projectProposals,description:'propositions de chantier'}) %>
       <% if(finance.peppol) { %>
       <span><strong>Achats Peppol</strong><small><%= finance.peppol.totals.count %> repris<% if(finance.peppol.issues) { %> · <%= finance.peppol.issues %> non repris<% } %></small></span>
       <span class="mobile-home-fixed-total"><%= formatMoney(finance.peppol.totals.gross) %><small>ce trimestre</small></span>

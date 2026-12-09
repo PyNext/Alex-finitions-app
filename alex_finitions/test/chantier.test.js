@@ -177,7 +177,9 @@ test('effectif du chantier : défaut des nouvelles journées et ajustement sans 
   assert.match(view,/aria-label="Retirer une personne"/);
   assert.match(view,/aria-label="Ajouter une personne"/);
   assert.match(view, /chantier-day-compact[\s\S]*?chantier-day-times">08:00 → 16:00 · <strong>8 h<\/strong>/);
-  assert.match(view, /chantier-day-meta"><span class="chantier-day-pause">Pause : 0 min <span>\(pause non déduite\)<\/span><\/span><span>Home Assistant/);
+  assert.match(view, /chantier-day-pause">Pause : 0 min <span>\(pause non déduite\)<\/span><\/p>[\s\S]*?chantier-crew-stepper/);
+  const hoursList=view.split('<div class="chantier-hours-list">')[1].split('</section>')[0];
+  assert.doesNotMatch(hoursList, /Home Assistant|Saisie manuelle/);
   const step={day,delta:'-1',expected:'3'};
   const adjusted=await page(uri+'/heures/effectif',step);
   assert.equal(adjusted.status,302);
@@ -239,7 +241,7 @@ test('corrections et dépenses : 8 h × 3 × 45 €, stock 100 € + 15 %, aucun
   assert.equal(e.quantity_milli, 2000);
   assert.equal(e.net_cents, 10000);
   const projectHtml = await (await page('/chantiers/' + id)).text();
-  assert.match(projectHtml, /chantier-day-saved-note">Pause vérifiée<\/p>/);
+  assert.doesNotMatch(projectHtml, /Pause vérifiée/);
   const expenseSection = projectHtml.split('<section class="card" id="depenses">')[1].split('</section>')[0];
   assert.match(expenseSection, /Date<\/span><span>Fournisseur<\/span><span>Montant HTVA/);
   assert.match(expenseSection, new RegExp('class="chantier-expense-grid chantier-expense-row" href="[^"]*/chantiers/' + id + '/depenses/' + e.id + '"'));

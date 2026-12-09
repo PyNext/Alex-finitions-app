@@ -83,6 +83,10 @@
         <div class="chantier-day-main">
           <a href="<%= base %>/chantiers/<%= p.id %>/heures?date=<%= d.day %>"><strong><time datetime="<%= d.day %>"><%= formatDate(d.day) %></time></strong></a>
           <p class="chantier-day-times"><%= clock(d.arrival) || '—' %> → <%= clock(d.departure) || '—' %><% if (d.departureDay !== d.day) { %> (<%= formatDate(d.departureDay) %>)<% } %> · <strong><%= Math.floor(minutes / 60) %> h<% if (minutes % 60) { %> <%= String(minutes % 60).padStart(2, '0') %><% } %></strong></p>
+          <p class="hint chantier-day-pause">Pause : <%= hourFormat.format(d.pause) %> min <span>(pause non déduite)</span></p>
+          <% if (d.arrival == null && d.departure != null) { %>
+            <p class="hint chantier-day-pause">À vérifier : sortie sans arrivée</p>
+          <% } %>
         </div>
         <form class="chantier-crew-stepper" method="post" action="<%= base %>/chantiers/<%= p.id %>/heures/effectif" aria-label="Effectif du <%= formatDate(d.day) %>">
           <input type="hidden" name="day" value="<%= d.day %>"><input type="hidden" name="expected" value="<%= d.people %>">
@@ -91,8 +95,6 @@
           <button type="submit" class="secondary" name="delta" value="1" aria-label="Ajouter une personne"<%= d.people>=99?' disabled':'' %>>+</button>
         </form>
       </div>
-      <p class="hint chantier-day-meta"><span class="chantier-day-pause">Pause : <%= hourFormat.format(d.pause) %> min <span>(pause non déduite)</span></span><span><%= d.provenance || 'Saisie manuelle' %></span></p>
-      <% if (d.note) { %><p class="hint chantier-day-saved-note"><%= d.note %></p><% } %>
     </article>
     <% } %>
   </div>

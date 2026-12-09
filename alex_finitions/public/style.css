@@ -970,7 +970,6 @@ body.login main {
   .mobile-home-shortcuts svg { width: 16px; height: 16px; color: var(--accent); }
   .mobile-home-section { margin: 0 0 9px; }
   .mobile-home-tasks { display: grid; gap: 7px; }
-  .mobile-home-reconcile > .proposal-badge { margin-left: auto; min-width: 27px; height: 27px; font-size: .75rem; }
   .mobile-home-section h2 { margin: 0 0 4px; font-size: .98rem; }
   .mobile-home-task {
     display: flex; align-items: center; min-height: 53px; gap: 8px; padding: 7px 9px;
@@ -1404,7 +1403,6 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .cash-month-rail { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 6px; overflow: hidden; }
 .cash-month-rail span { display: block; width: var(--cash-width); height: 100%; border-radius: inherit; }
 
-.proposal-badge-icon, .fixed-badge-icon { position: relative; }
 .proposal-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box;
@@ -1456,10 +1454,6 @@ input.price[name="line_price"]:focus::placeholder { color: transparent; opacity:
 .peppol-invoice-lines { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
 .peppol-invoice-lines li { display: grid; gap: .3rem; padding: .6rem 0; border-top: 1px solid rgba(112,122,93,.25); }
 
-a.mobile-money-coverage > .proposal-badge, a.mobile-money-unpaid > .proposal-badge { margin-left: auto; }
-a.mobile-money-coverage > .coverage-value + .proposal-badge,
-a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { margin-left: 0; }
-.peppol-purchase-meta > .proposal-badge { min-width: 20px; }
 
 .chantier-duplicate-alert {
   margin: .5rem 0 1rem;
@@ -1471,7 +1465,6 @@ a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { ma
 .chantier-duplicate-alert p { margin: .6rem 0; }
 .chantier-duplicate-alert .actions { gap: .75rem; }
 
-.bank-receipt-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bank-octopus-sales-link { min-height: 36px; font-size: .79rem; }
 
 .bank-sales-choice { display: flex; align-items: flex-start; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
@@ -1557,12 +1550,10 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .chantier-day-compact .chantier-day-times {
   margin: 0; font-size: .83rem; line-height: 1.25; font-variant-numeric: tabular-nums;
 }
-.chantier-day-compact .chantier-day-meta {
-  display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 2px;
+.chantier-day-compact .chantier-day-pause {
   margin: 2px 0 0; font-size: .73rem; line-height: 1.3;
 }
 .chantier-day-pause span { white-space: nowrap; }
-.chantier-day-compact .chantier-day-saved-note { margin: 2px 0 0; font-size: .73rem; line-height: 1.3; }
 .chantier-day-compact .chantier-crew-stepper { gap: 2px; }
 .chantier-day-compact .chantier-crew-value { min-width: 24px; height: 26px; font-size: .85rem; }
 
@@ -1595,3 +1586,33 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 }
 .chantier-hours-tools .chantier-date { margin-bottom: 4px; }
 .chantier-hours-picker input { padding-inline: 6px; font-size: 16px; }
+
+.vat-rows.bank-receipt-list > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center; gap: 6px; padding: 5px 0;
+}
+.bank-receipt-row-detail {
+  display: grid; align-content: center; gap: 1px; min-height: 44px;
+  min-width: 0; color: var(--ink); text-decoration: none; line-height: 1.25;
+}
+.bank-receipt-row-detail strong { color: var(--accent); font-size: .94rem; }
+.bank-receipt-row-detail:is(:hover, :focus-visible) strong { text-decoration: underline; }
+.bank-receipt-row-detail small { font-size: .75rem; }
+.bank-receipt-meta span { white-space: nowrap; }
+.bank-receipt-list .bank-octopus-sales-link {
+  min-height: 44px; padding: 5px 8px; max-width: 108px; font-size: .73rem; line-height: 1.2;
+}
+
+/* Reserve the corner for the count, not the middle of the label. */
+:is(a, h2, summary, .bank-work > li):has(> .proposal-badge:not(.proposal-badge-overlay):not([hidden])) {
+  position: relative;
+  padding-inline-end: 36px;
+}
+:is(a, h2, summary, .bank-work > li) > .proposal-badge:not(.proposal-badge-overlay) {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 4px;
+  margin: 0;
+  pointer-events: none;
+  z-index: 1;
+}

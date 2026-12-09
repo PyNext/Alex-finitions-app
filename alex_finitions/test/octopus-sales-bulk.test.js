@@ -111,7 +111,12 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   const post=(route,body,o=origin)=>fetch(origin+route,{method:'POST',redirect:'manual',headers:{origin:o},body:new URLSearchParams(body)});
   const html=async url=>(await fetch(origin+url)).text();
   const opts={year:'2026',journal:'1',before:cutoff};
-  assert.match(await html(root),/Rechercher les correspondances Octopus/);
+  const receipts=await html(root);
+  assert.match(receipts,/Rechercher les correspondances Octopus/);
+  assert.match(receipts,/À traiter <span class="proposal-badge" role="img" aria-label="3 entrées à traiter">3<\/span>/);
+  assert.ok(receipts.includes('class="bank-receipt-row-detail" href="'+root+'/'+by(1)+'"'));
+  assert.ok(receipts.includes('href="'+root+'/'+by(1)+'/ventes-octopus">Ventes Octopus</a>'));
+  assert.doesNotMatch(receipts, />Ouvrir<\/a>/);
   const preview=await (await post(search,opts)).text();
   assert.match(preview,/2 correspondances proposées/);
   assert.match(preview,/V1\/1/);

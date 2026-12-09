@@ -21,9 +21,9 @@
         <h2><%= section %></h2>
         <% for (const [label, url, icon] of items) { %>
           <a href="<%= base %><%= url %>" data-menu-link>
-            <span class="mobile-menu-icon mobile-menu-icon-<%= icon %> proposal-badge-icon"><%- include('partials/mobile-icon', { icon }) %>
-              <%- include('partials/proposal-badge', {count:proposalCounts[url]||0,overlay:true,description:'actions à traiter'}) %></span>
+            <span class="mobile-menu-icon mobile-menu-icon-<%= icon %>"><%- include('partials/mobile-icon', { icon }) %></span>
             <span><%= label %></span>
+            <%- include('partials/proposal-badge', {count:proposalCounts[url]||0,description:'actions à traiter'}) %>
           </a>
         <% } %>
       </section>

@@ -517,8 +517,8 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const overdue=await (await get('/factures?statut=retard')).text();
   assert.match(lateLink[0],new RegExp('proposal-badge-overlay[^>]*>'+lateLink[1]+'<'));
   assert.ok(Number(lateLink[1])>=1);
-  assert.match(overdue,/Paiements à rapprocher/);
-  assert.match(overdue,/aria-label="3 entrées à traiter"/);
+  assert.doesNotMatch(overdue,/Paiements à rapprocher/);
+  assert.doesNotMatch(overdue,/aria-label="3 entrées à traiter"/);
   const readChart=async()=> (await (await get('/')).text()).split('id="cash-history-mobile"')[1].split('</section>')[0];
   const beforeChart=await readChart();
   assert.ok(beforeChart.includes(formatMoney(day.slice(0,7)===today.slice(0,7)?16000:12000)));

@@ -76,12 +76,12 @@
         <div class="peppol-purchase-meta">
           <time datetime="<%= row.day %>"><%= formatDate(row.day) %></time>
           <span class="peppol-purchase-reference" title="<%= row.reference %>"><%= row.reference %></span>
-          <% if(proposed.has(row.id)) { %><%- include('partials/proposal-badge',{count:1,description:'achat à rattacher'}) %><% } %>
           <% if(row.project_id) { %><span>Liée à un chantier</span>
           <% } else if(row.direction==='purchase' && !row.credit && row.job_refs && row.job_refs!=='[]') { %><span title="Référence client ou chantier">Réf. : <%= JSON.parse(row.job_refs)[0] %></span><% } %>
           <% if(row.credit) { %><span><%= row.direction==='sale' ? 'Vente' : 'Achat' %></span><% } %>
         </div>
       </div>
+          <% if(proposed.has(row.id)) { %><%- include('partials/proposal-badge',{count:1,description:'achat à rattacher'}) %><% } %>
       <strong class="peppol-purchase-amount" aria-label="<%= amount %> TVAC"><%= amount %></strong>
     </a></div>
   <% } %>

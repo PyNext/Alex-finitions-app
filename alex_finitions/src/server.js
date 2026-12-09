@@ -1714,7 +1714,7 @@ app.get('/factures', (req, res) => {
       return {...invoice, credit, settledByCredit, late:!settledByCredit&&invoiceIsLate(invoice,today),total:totals.tvac};
     })
     .filter(invoice=>!filter||(filter==='retard'?invoice.late:filter==='validee'?invoice.status==='validee'&&!invoice.settledByCredit:invoice.status===filter));
-  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query,receiptCount:credits.bankCount() });
+  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query });
 });
 
 app.get('/factures/:id', (req, res) => {

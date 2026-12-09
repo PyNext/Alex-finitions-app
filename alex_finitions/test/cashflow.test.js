@@ -115,7 +115,8 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   const homeBefore=await(await get('/')).text();
   assert.doesNotMatch(homeBefore,/Nouveaux mouvements · mettre à jour|mise à jour du solde/);
   assert.match(await(await get('/banque')).text(),/<strong>Solde<\/strong><small>Recalculé à chaque import/);
-  assert.match(await(await get('/factures')).text(),/aria-label="1 entrées à traiter">1/);
+  assert.doesNotMatch(await(await get('/factures')).text(),/Paiements à rapprocher|aria-label="1 entrées à traiter"/);
+  assert.match(homeBefore,/aria-label="1 entrée à traiter">1/);
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],freshness);
   assert.match(homeBefore.match(/<div class="desktop-only vat-home-desktop">[\s\S]*?<\/div>/)[0],freshness);

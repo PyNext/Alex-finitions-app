@@ -73,7 +73,7 @@ test('Frais fixes : badge, décision manuelle, rejet des modifications anciennes
     headers:{origin},body:new URLSearchParams(body),redirect:'manual'});
   assert.doesNotMatch(await get('/'),/fixed-peppol-badge/);
   add(1,6900);
-  assert.match(await get('/'),/fixed-peppol-badge" aria-hidden="true">1/);
+  assert.match(await get('/'),/fixed-peppol-badge" role="img" aria-label="1 proposition de frais fixes">1/);
   const fixedPage=await get('/frais-fixes');
   assert.match(fixedPage,/Propositions Octopus/);
   assert.doesNotMatch(fixedPage,/Bilan mensuel des frais fixes|Marquer le bilan comme vérifié/);
