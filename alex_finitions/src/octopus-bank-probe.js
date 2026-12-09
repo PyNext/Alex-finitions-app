@@ -42,10 +42,19 @@ async function probeFinancialJournal({fetchImpl=globalThis.fetch,clientId,user,p
     for(const journalKey of keys) {
       step='écritures du journal '+journalKey;
       // The first read for a financial journal is an exercise-level snapshot per Octopus.
-      const rows=await get(base+'/financialdiversbookings/modified?'+new URLSearchParams({
-        bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
-      }),headers);
-      if(!Array.isArray(rows))throw Error('Écritures inconnues');
+      let rows;
+      try {
+        rows=await get(base+'/financialdiversbookings/modified?'+new URLSearchParams({
+          bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
+        }),headers);
+        if(!Array.isArray(rows))throw Error('Écritures inconnues');
+      } catch(e) {
+        // This endpoint documents 404 as "No bookings found". Continue with every
+        // other known financial journal, and never turn a denied read into a zero.
+        reports.push(e?.http===404 ? {journal:journalKey,state:'empty'} :
+          {journal:journalKey,state:'error',http:Number.isInteger(e?.http)?e.http:null});
+        continue;
+      }
       let last='',lastWithCoda='',count=0,coda=0;
       for(const row of rows) {
         const d=day(row?.documentDate);

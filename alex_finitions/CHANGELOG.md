@@ -1,3 +1,6 @@
+## 1.8.63
+- Test du journal bancaire Octopus : un journal sans écriture n’interrompt plus la lecture des autres journaux. Les refus restent affichés séparément.
+
 ## 1.8.62
 - Les montants issus de la banque affichent la date de leur dernier mouvement importé sur l’accueil, dans la trésorerie et dans Banque.
 - Connexion Octopus : test en lecture seule du journal financier et de la présence de détails CODA, sans import.
