@@ -903,6 +903,12 @@ body.login main {
   .client-directory-detail span { color: var(--muted); font-size: .82rem; }
 
   .batibot-menu :is(.top, .desktop-page-menu) { display: none; }
+  .batibot-menu .mobile-menu-profile { margin-bottom: 9px; }
+  .batibot-menu .mobile-menu-search { margin-bottom: 10px; }
+  .batibot-menu .mobile-menu-group { margin-bottom: 8px; }
+  .batibot-menu .mobile-menu-group > a { min-height: 44px; }
+  .batibot-menu .menu-logout { margin-top: 10px; }
+  .batibot-menu .menu-logout button { min-height: 44px; scroll-margin-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   .mobile-main-menu { display: block; }
   .mobile-menu-profile { display: flex; gap: 11px; align-items: center; margin: 0 0 13px; }
   .mobile-menu-profile h1 { font-size: 1.15rem; overflow-wrap: anywhere; }

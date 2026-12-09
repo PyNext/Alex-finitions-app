@@ -112,6 +112,8 @@ test('ingress ouvert, accès direct protégé, mot de passe limité', async () =
   assert.match(opened.text, /class="launch-splash" aria-hidden="true"/);
 
   const menu = await request(directBase, 'GET', '/menu', { cookie });
+  assert.match(menu.text, /<form method="post" action="\/logout" class="menu-logout">[\s\S]*?Déconnexion[\s\S]*?<\/main>\s*<nav class="tabbar"/);
+
   assert.equal(menu.status, 200);
   assert.match(menu.text, /Déconnexion/);
 

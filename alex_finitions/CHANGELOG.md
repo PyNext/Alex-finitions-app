@@ -1,3 +1,6 @@
+## 1.8.70
+- Menu sur mobile : lignes et espaces resserrés pour dégager le bouton Déconnexion au-dessus de la barre.
+
 ## 1.8.69
 - Menu sur mobile : la barre du bas et le bouton + restent accessibles, comme sur les autres pages.
 

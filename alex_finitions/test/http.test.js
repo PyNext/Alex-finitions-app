@@ -585,10 +585,13 @@ test('menu mobile : raccourcis vers les écrans existants et groupe À encaisser
   assert.ok(bar);
   assert.match(bar, />\s*Accueil[\s\S]*?>\s*Devis[\s\S]*?id="tab-create"[\s\S]*?>\s*Factures[\s\S]*?href="\/menu" class="on"\s+aria-current="page"/);
   assert.match(response.text, /<dialog id="quick-create"/);
+  assert.doesNotMatch(response.text, /class="menu-logout"/);
   const css=(await request('GET','/style.css')).text;
   assert.match(css, /body\.has-nav main \{ padding-bottom: 120px; \}/);
   assert.doesNotMatch(css, /\.batibot-menu[^{}]*\.tabbar[^{}]*\{[^{}]*display:\s*none/);
   assert.doesNotMatch(css, /\.batibot-menu[^{}]*main\s*\{[^{}]*padding-bottom:/);
+  assert.match(css, /\.batibot-menu \.mobile-menu-group > a \{ min-height: 44px; \}/);
+  assert.match(css, /\.batibot-menu \.menu-logout button \{ min-height: 44px; scroll-margin-bottom: calc\(92px/);
 
 });
 
