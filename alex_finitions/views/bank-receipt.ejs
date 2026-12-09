@@ -6,6 +6,11 @@
   <p><%= formatDate(row.day) %> · <strong><%= formatSignedMoney(row.cents) %></strong></p>
   <% if(row.sale_journal) { %>
     <p>Lié à l’ancienne vente Octopus <strong><%= row.sale_journal %>/<%= row.sale_sequence %></strong> du <%= formatDate(row.sale_day) %>.</p>
+    <% if(saleBalance && saleBalance.total>0) { %>
+      <p><strong><%= formatMoney(row.cents) %></strong> liés par ce virement.
+      Total rapproché dans Batibot : <%= formatMoney(saleBalance.linked) %> sur <%= formatMoney(saleBalance.total) %>.
+      <% if(saleBalance.linked<saleBalance.total) { %><strong><%= formatMoney(saleBalance.total-saleBalance.linked) %></strong> restent à rapprocher.<% } %></p>
+    <% } %>
     <details><summary>Corriger le rapprochement Octopus</summary>
       <form class="stack" method="post" action="<%= base %>/banque/encaissements/<%= row.id %>/annuler-vente-octopus">
         <label><input type="checkbox" name="confirm" value="oui" required> Remettre le paiement à traiter</label>

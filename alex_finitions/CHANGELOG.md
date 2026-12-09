@@ -1,3 +1,7 @@
+## 1.8.55
+- Banque : lier manuellement plusieurs virements à une vente Octopus et voir le montant restant à rapprocher, sans écrire dans Octopus.
+- Banque : sélectionner une vente Octopus en touchant toute sa carte. Toutes les ventes restant à rapprocher dans l’exercice apparaissent par montant croissant, tous journaux de ventes par défaut. Les ventes entièrement rapprochées sortent de la liste.
+
 ## 1.8.54
 - Banque : choisir une vente Octopus directement dans Batibot pour un paiement du même montant, sans ouvrir un autre onglet.
 - Banque : le lot propose aussi les noms proches lorsque le montant est identique et que le rapprochement est unique. Ces suggestions ne sont pas cochées automatiquement.

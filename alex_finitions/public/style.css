@@ -1465,3 +1465,17 @@ a.mobile-money-coverage > .proposal-badge + .mobile-home-chevron:last-child { ma
 .bank-sales-choice { display: flex; align-items: flex-start; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
 .bank-sales-choice input { width: auto; margin: 3px 0 0; }
 .bank-sales-choice small { color: var(--muted); }
+
+.bank-sale-fieldset { display: grid; gap: .55rem; margin: 0; padding: 0; min-width: 0; border: 0; }
+.bank-sale-fieldset legend { font-weight: 650; }
+.bank-sale-fieldset .hint { margin: .25rem 0; }
+label.bank-sale-selectable {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: center; gap: .65rem; min-height: 48px; margin: 0;
+  padding: .65rem; cursor: pointer; touch-action: manipulation;
+}
+.bank-sale-selectable span { overflow-wrap: anywhere; }
+.bank-sale-selectable input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent, #bba97e); }
+.bank-sale-selectable:has(input:checked) { border-color: var(--accent, #bba97e); box-shadow: inset 0 0 0 1px var(--accent, #bba97e); }
+.bank-sale-unavailable { padding-left: 2.55rem; }
+.bank-sale-unavailable strong { color: var(--muted); }

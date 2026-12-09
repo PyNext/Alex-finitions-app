@@ -40,11 +40,12 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false}) {
-  if(!positive(expectedDossier)||!positive(journal)||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
+async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false}) {
+  if(!positive(expectedDossier)||(!allJournals&&!positive(journal))||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
     return {error:'Choisis un exercice, un journal et une date de démarrage valides.'};
-  const call=async(path,headers={},method='GET',body)=>{
+  const call=async(path,headers={},method='GET',body,emptyOn404=false)=>{
     const res=await fetchImpl(REST+path,{method,body,redirect:'error',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json',...headers}});
+    if(res.status===404&&emptyOn404)return [];
     if(!res.ok) throw Error('Octopus a refusé la lecture ou la connexion (HTTP '+res.status+').');
     return readJson(res);
   };
@@ -58,26 +59,36 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
     const years=await call(base+'/bookyears',{dossierToken});
     const selected=Array.isArray(years)?years.filter(y=>dateOnly(y.startDate).startsWith(year+'-')&&positive(y.bookyearKey?.id)):[];
     if(selected.length!==1)return {error:'Impossible d’identifier un exercice Octopus unique pour cette année.'};
-    const bookyear=selected[0].bookyearKey.id,journalKey='V'+journal;
-    const raw=await call(base+'/buysellbookings/modified?'+new URLSearchParams({
-      bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
-    }),{dossierToken});
-    if(!Array.isArray(raw))return {error:'Octopus n’a pas renvoyé une liste de ventes exploitable.'};
+    const bookyear=selected[0].bookyearKey.id;
+    let journalKeys=['V'+journal];
+    if(allJournals) {
+      const journals=await call(base+'/bookyears/'+bookyear+'/journals',{dossierToken},'GET',undefined,true);
+      if(!Array.isArray(journals)||journals.some(j=>!j||typeof j.journalKey!=='string'||j.bookyearKey?.id!==bookyear))
+        return {error:'Octopus n’a pas renvoyé une liste de journaux exploitable.'};
+      journalKeys=[...new Set(journals.map(j=>j.journalKey).filter(key=>/^V[0-9]+$/.test(key)))];
+      if(journalKeys.length>16)return {error:'Trop de journaux Octopus pour une seule lecture. Choisis un journal précis.'};
+    }
     const sales=[];
-    for (const r of raw) {
-      if(!r||r.journalKey!==journalKey||r.bookyearKey?.id!==bookyear||!positive(r.documentSequenceNr))continue;
-      const day=dateOnly(r.documentDate), amount=typeof r.amount==='number'?r.amount:NaN;
-      const cents=Math.round(amount*100);
-      if(!isValidISODate(day)||day>=before||r.currencyCode!=='EUR'||!Number.isSafeInteger(cents)||cents<=0||Math.abs(cents-amount*100)>1e-5)continue;
-      const reference=String(r.reference||'').slice(0,180);
-      // The reference and comment sometimes repeat the same invoice number.
-      const refs=[reference,String(r.comment||'').slice(0,180)];
-      const hash=bankSalesReference(refs.join(' '));
-      const numberKeys=invoiceNumberKeys(refs.join(' '));
-      if(hash||includeUnreferenced) {
-        const sale={dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,cents,hash,numberKeys};
-        if(includeUnreferenced) sale.label=(refs[1].trim()||reference.trim()).slice(0,120);
-        sales.push(sale);
+    for(const journalKey of journalKeys) {
+      const raw=await call(base+'/buysellbookings/modified?'+new URLSearchParams({
+        bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
+      }),{dossierToken},'GET',undefined,allJournals);
+      if(!Array.isArray(raw))return {error:'Octopus n’a pas renvoyé une liste de ventes exploitable.'};
+      for (const r of raw) {
+        if(!r||r.journalKey!==journalKey||r.bookyearKey?.id!==bookyear||!positive(r.documentSequenceNr))continue;
+        const day=dateOnly(r.documentDate), amount=typeof r.amount==='number'?r.amount:NaN;
+        const cents=Math.round(amount*100);
+        if(!isValidISODate(day)||day>=before||r.currencyCode!=='EUR'||!Number.isSafeInteger(cents)||cents<=0||Math.abs(cents-amount*100)>1e-5)continue;
+        const reference=String(r.reference||'').slice(0,180);
+        // The reference and comment sometimes repeat the same invoice number.
+        const refs=[reference,String(r.comment||'').slice(0,180)];
+        const hash=bankSalesReference(refs.join(' '));
+        const numberKeys=invoiceNumberKeys(refs.join(' '));
+        if(hash||includeUnreferenced) {
+          const sale={dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,cents,hash,numberKeys};
+          if(includeUnreferenced) sale.label=(refs[1].trim()||reference.trim()).slice(0,120);
+          sales.push(sale);
+        }
       }
     }
     return {sales};

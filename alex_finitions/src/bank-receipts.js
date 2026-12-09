@@ -86,17 +86,17 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
   function renderManual(req,res,row,data={},status=200) {
     return render(req,noCache(res).status(status),'bank-sale-picker',{title:'Ventes Octopus',row,
       backUrl:req.query.depuis==='detail'?root+'/'+row.id:root,
-      errors:[],saved:false,sales:[],token:'',hasNext:false,page:1,year:Number(row.day.slice(0,4)),journal:1,
+      errors:[],saved:false,sales:[],token:'',hasNext:false,page:1,year:Number(row.day.slice(0,4)),journal:0,
       ...data,
     });
   }
   app.get(root+'/:id/ventes-octopus',async(req,res)=>{
     const row=credits.historicalRow(purchaseId(req.params.id));
     if(!row)return notFound(res);
-    const defaultYear=row.day.slice(0,4), rawYear=req.query.year??defaultYear, rawJournal=req.query.journal??'1';
+    const defaultYear=row.day.slice(0,4), rawYear=req.query.year??defaultYear, rawJournal=req.query.journal??'';
     const year=purchaseId(rawYear),journal=purchaseId(rawJournal);
     const opts={year,journal};
-    if(year<2000||year>2100||journal<1||journal>9999)
+    if(year<2000||year>2100||(rawJournal!==''&&!journal)||journal>9999)
       return renderManual(req,res,row,errorsFor({},'Indique un exercice et un journal de ventes valides.'),400);
     const c=salesConfig();
     if(!c) return renderManual(req,res,row,errorsFor(opts,'Batibot doit d’abord reconnaître ton dossier Octopus.'),409);
@@ -109,37 +109,49 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
         if(manualReadKey||scanning)return renderManual(req,res,row,errorsFor(opts,'Une autre lecture Octopus est en cours. Réessaie dans un instant.'),429);
         manualReadKey=cacheKey;
         try{
-          const result=await salesRead({...c,year,journal,before,includeUnreferenced:true});
+          const result=await salesRead({...c,year,journal,before,includeUnreferenced:true,allJournals:!journal});
           if(result.error)return renderManual(req,res,row,errorsFor(opts,result.error),502);
-          entry={sales:result.sales,expire:now()+60000};
+          entry={sales:result.sales,expire:now()+5*60000};
           if(journalCache.size>=8)journalCache.delete(journalCache.keys().next().value);
           journalCache.set(cacheKey,entry);
         }finally{manualReadKey='';}
       }
       const localNumbers=db.listInvoices().map(i=>i.number).filter(Boolean);
-      const local=new Set(localNumbers.flatMap(invoiceNumberKeys)),keys=credits.historicalKeys(),counts=new Map();
+      const local=new Set(localNumbers.flatMap(invoiceNumberKeys)),balances=credits.historicalBalances(),counts=new Map();
       for(const sale of entry.sales) {
         const key=historicalSaleKey(sale);
         counts.set(key,(counts.get(key)||0)+1);
       }
       const localPayment=Boolean(row.invoice_ref_hash&&localNumbers.some(n=>invoiceBankHash(n)===row.invoice_ref_hash));
       if(localPayment)return renderManual(req,res,row,errorsFor(opts,'Ce paiement référence déjà une facture Batibot. Rapproche-le depuis son détail.'),409);
+      const seen=new Set();
       const candidates=entry.sales.flatMap(sale=>{
         const key=historicalSaleKey(sale);
-        if(counts.get(key)!==1||keys.has(key)||sale.day>row.day||sale.numberKeys.some(n=>local.has(n)))return [];
-        return [{bank:row,sale,key,method:'manual'}];
+        if(seen.has(key))return [];
+        seen.add(key);
+        const balance=balances.get(key),alreadyLinked=balance?.linked??0;
+        const remaining=sale.cents-alreadyLinked;
+        const balanceChanged=Boolean(balance&&(balance.total!==sale.cents||balance.max_total!==sale.cents||balance.day!==sale.day||balance.last_day!==sale.day));
+        if(remaining<=0&&!balanceChanged)return [];
+        let unavailable='';
+        if(counts.get(key)!==1||balanceChanged) unavailable='Vente à vérifier';
+        else if(sale.numberKeys.some(n=>local.has(n)))unavailable='Facture déjà dans Batibot';
+        else if(sale.day>row.day)unavailable='Facture datée après le virement';
+        else if(remaining<row.cents)unavailable='Montant restant inférieur au virement';
+        return [{bank:row,sale,key,method:'manual',alreadyLinked,remaining,unavailable}];
       });
-      candidates.sort((a,b)=>Number(b.sale.cents===row.cents)-Number(a.sale.cents===row.cents)||b.sale.day.localeCompare(a.sale.day)||b.sale.sequence-a.sale.sequence);
-      const page=Math.min(Math.max(1,purchaseId(req.query.page)),Math.max(1,Math.ceil(candidates.length/manualSize)));
+      candidates.sort((a,b)=>a.sale.cents-b.sale.cents||b.sale.day.localeCompare(a.sale.day)||a.sale.sequence-b.sale.sequence);
+      const pageCount=Math.max(1,Math.ceil(candidates.length/manualSize));
+      const page=Math.min(Math.max(1,purchaseId(req.query.page)),pageCount);
       const sales=candidates.slice((page-1)*manualSize,page*manualSize);
-      const eligible=sales.filter(p=>p.sale.cents===row.cents);
+      const eligible=sales.filter(p=>!p.unavailable);
       for(const [key,p] of manualPreviews) if(p.expire<=now()) manualPreviews.delete(key);
       const token=eligible.length?randomBytes(32).toString('hex'):'';
       if(token){
         if(manualPreviews.size>=50)manualPreviews.delete(manualPreviews.keys().next().value);
         manualPreviews.set(token,{scope,items:eligible,bankId:row.id,expire:now()+5*60000});
       }
-      return renderManual(req,res,row,{...opts,sales,page,token,hasNext:page*manualSize<candidates.length});
+      return renderManual(req,res,row,{...opts,sales,page,pageCount,totalSales:candidates.length,token,hasNext:page<pageCount});
     } catch {
       return renderManual(req,res,row,errorsFor(opts,'Impossible de lire les ventes Octopus. Aucun lien n’a été créé.'),502);
     }
@@ -181,6 +193,7 @@ function installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit
     const depositState=octopusDeposit?.status(document);
     const depositDigest=depositState==='ready'?createHash('sha256').update(document.document).digest('hex'):'';
     return render(req,res.status(status),'bank-receipt',{octopusLink,depositState,depositDigest,
+      saleBalance:row.sale_key?credits.historicalBalances(row.sale_key):null,
       title:'Entrée bancaire',row,options,choice,amount,categories:credits.categories,
       errors:error?[error]:[],saved:req.query.ok==='1',backUrl:root,salesAvailable:Boolean(salesConfig()),
     });

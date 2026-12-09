@@ -5,6 +5,16 @@ const { summarize, percentOf, isValidISODate, todayISO } = require('./format');
 const { invoiceBankHash, invoiceNumberKeys } = require('./bank-references');
 const { readPurchaseVat } = require('./dashboard');
 
+const historicalSaleSchema=`(
+  bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
+  sale_key TEXT NOT NULL, journal TEXT NOT NULL, sequence INTEGER NOT NULL,
+  sale_day TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>0)
+)`;
+const hasLegacySaleConstraint=sql=>sql.prepare("PRAGMA index_list('bank_octopus_sale_matches')").all().some(i=>i.origin==='u');
+const saleBalanceSql=`SELECT os.sale_key,SUM(m.cents) AS linked,MIN(os.cents) AS total,MAX(os.cents) AS max_total,
+  MIN(os.sale_day) AS day,MAX(os.sale_day) AS last_day
+  FROM bank_octopus_sale_matches os JOIN cashflow_movements m ON m.id=os.bank_id`;
+
 function creditStore(file) {
   function withDb(fn) {
     const sql = new DatabaseSync(file);
@@ -32,13 +42,21 @@ function creditStore(file) {
           bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
           category TEXT NOT NULL,note TEXT NOT NULL,mime TEXT,document BLOB
         );
-        CREATE TABLE IF NOT EXISTS bank_octopus_sale_matches (
-          bank_id INTEGER PRIMARY KEY REFERENCES cashflow_movements(id) ON DELETE RESTRICT,
-          sale_key TEXT NOT NULL UNIQUE,
-          journal TEXT NOT NULL, sequence INTEGER NOT NULL,
-          sale_day TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>0)
-        );
+        CREATE TABLE IF NOT EXISTS bank_octopus_sale_matches ${historicalSaleSchema};
       `);
+      if (hasLegacySaleConstraint(sql)) {
+        sql.exec('BEGIN IMMEDIATE');
+        try {
+          if (hasLegacySaleConstraint(sql)) sql.exec(`
+            ALTER TABLE bank_octopus_sale_matches RENAME TO bank_octopus_sale_matches_legacy;
+            CREATE TABLE bank_octopus_sale_matches ${historicalSaleSchema};
+            INSERT INTO bank_octopus_sale_matches SELECT * FROM bank_octopus_sale_matches_legacy;
+            DROP TABLE bank_octopus_sale_matches_legacy;
+          `);
+          sql.exec('COMMIT');
+        } catch (error) { sql.exec('ROLLBACK'); throw error; }
+      }
+      sql.exec('CREATE INDEX IF NOT EXISTS bank_octopus_matches_sale ON bank_octopus_sale_matches(sale_key)');
       return fn(sql);
     } finally { sql.close(); }
   }
@@ -80,7 +98,7 @@ function creditStore(file) {
     LEFT JOIN bank_octopus_sale_matches os ON os.bank_id=m.id`;
   const eligible='m.cents>0 AND m.day<=?';
   const unexplained="os.bank_id IS NULL AND e.bank_id IS NULL AND (r.id IS NULL OR r.cents<m.cents)";
-  const columns="m.id,m.day,m.cents,m.payee,m.label,m.invoice_ref_hash,r.invoice_id,r.cents AS allocated,e.category,e.note,e.mime,os.journal AS sale_journal,os.sequence AS sale_sequence,os.sale_day";
+  const columns="m.id,m.day,m.cents,m.payee,m.label,m.invoice_ref_hash,r.invoice_id,r.cents AS allocated,e.category,e.note,e.mime,os.journal AS sale_journal,os.sequence AS sale_sequence,os.sale_day,os.sale_key,os.cents AS sale_total";
   function octopusPurchaseGuard(sql) {
     return sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='bank_octopus_reviews'").get()
       ? ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND br.invoice_id IS NOT NULL)' : '';
@@ -161,6 +179,11 @@ function creditStore(file) {
       return withDb(sql=>sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined} WHERE ${eligible}
         AND ${unexplained} AND r.bank_id IS NULL ${includeUnreferenced?'':"AND m.sales_ref_hash<>''"} ${octopusPurchaseGuard(sql)} ORDER BY m.day DESC,m.id DESC LIMIT 2001`).all(todayISO()));
     },
+    historicalBalances(key) {
+      return withDb(sql=>key
+        ? sql.prepare(saleBalanceSql+' WHERE os.sale_key=? GROUP BY os.sale_key').get(key)
+        : new Map(sql.prepare(saleBalanceSql+' GROUP BY os.sale_key').all().map(row=>[row.sale_key,row])));
+    },
     historicalKeys() {
       return withDb(sql=>new Set(sql.prepare('SELECT sale_key FROM bank_octopus_sale_matches').all().map(row=>row.sale_key)));
     },
@@ -173,12 +196,21 @@ function creditStore(file) {
         const localHashes=new Set(localRows.map(row=>invoiceBankHash(row.number)).filter(Boolean));
         const get=sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined}
           WHERE ${eligible} AND m.id=? AND os.bank_id IS NULL AND e.bank_id IS NULL AND r.bank_id IS NULL ${octopusPurchaseGuard(sql)}`);
-        const exists=sql.prepare('SELECT 1 FROM bank_octopus_sale_matches WHERE sale_key=?');
-        for(const {bank,sale,key,method} of proposals) {
+        const balanceFor=sql.prepare(saleBalanceSql+' WHERE os.sale_key=? GROUP BY os.sale_key');
+        for(const {bank,sale,key,method,alreadyLinked} of proposals) {
           const row=get.get(todayISO(),bank.id);
-          if(!row||row.signature!==bank.signature||(['manual','name'].includes(method)?(row.sales_ref_hash!==bank.sales_ref_hash||row.payee!==bank.payee):(!sale.hash||row.sales_ref_hash!==sale.hash))||row.cents!==sale.cents||row.day!==bank.day
-            ||row.day<sale.day||used.has(key)||ids.has(row.id)||exists.get(key)||sale.numberKeys.some(n=>localNumbers.has(n))
+          const isManual=method==='manual', byName=method==='name';
+          const balance=balanceFor.get(key);
+          const expectedRef=isManual||byName?bank.sales_ref_hash:sale.hash;
+          if(!row||row.signature!==bank.signature||row.sales_ref_hash!==expectedRef||
+            (isManual||byName?row.payee!==bank.payee:!sale.hash)||row.cents!==bank.cents||row.day!==bank.day
+            ||row.day<sale.day||used.has(key)||ids.has(row.id)||sale.numberKeys.some(n=>localNumbers.has(n))
             ||localHashes.has(row.invoice_ref_hash))return false;
+          if (isManual) {
+            const linked=balance?.linked??0;
+            if(alreadyLinked!==linked||linked+row.cents>sale.cents||
+              (balance&&(balance.total!==sale.cents||balance.max_total!==sale.cents||balance.day!==sale.day||balance.last_day!==sale.day)))return false;
+          } else if(balance||row.cents!==sale.cents) return false;
           used.add(key);ids.add(row.id);
         }
         const insert=sql.prepare('INSERT INTO bank_octopus_sale_matches VALUES (?,?,?,?,?,?)');
