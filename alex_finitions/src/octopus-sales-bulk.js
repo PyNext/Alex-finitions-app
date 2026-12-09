@@ -25,6 +25,7 @@ function similarName(a,b) {
 }
 const REST='https://service.inaras.be/octopus-rest-api/v1';
 const MAX_BYTES=6*1024*1024;
+const relationNames=new Map();
 const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647;
 const dateOnly=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(v)?v.slice(0,10):'';
 
@@ -40,11 +41,11 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false,includePurchases=false}) {
+async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false,includePurchases=false,nameAmounts=null}) {
   if(!positive(expectedDossier)||(!allJournals&&!positive(journal))||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
     return {error:'Choisis un exercice, un journal et une date de démarrage valides.'};
-  const call=async(path,headers={},method='GET',body,emptyOn404=false)=>{
-    const res=await fetchImpl(REST+path,{method,body,redirect:'error',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json',...headers}});
+  const call=async(path,headers={},method='GET',body,emptyOn404=false,timeout=10000)=>{
+    const res=await fetchImpl(REST+path,{method,body,redirect:'error',signal:AbortSignal.timeout(timeout),headers:{Accept:'application/json',...headers}});
     if(res.status===404&&emptyOn404)return [];
     if(!res.ok) throw Error('Octopus a refusé la lecture ou la connexion (HTTP '+res.status+').');
     return readJson(res);
@@ -87,8 +88,33 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
         if(hash||includeUnreferenced) {
           const sale={dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,cents,hash,numberKeys};
           if(includeUnreferenced) sale.label=(refs[1].trim()||reference.trim()).slice(0,120);
+          if(nameAmounts?.has(journalKey.startsWith('A')?-cents:cents)) {
+            const id=r.relationIdentificationServiceData?.relationKey?.id;
+            if(positive(id))sale.relationId=id;
+          }
           sales.push(sale);
         }
+      }
+    }
+    if(nameAmounts) {
+      const ids=[...new Set(sales.map(s=>s.relationId).filter(Boolean))];
+      // Targeted reads only. An unavailable name leaves an item for manual review.
+      for(let i=0;i<Math.min(ids.length,60);i+=6)await Promise.all(ids.slice(i,i+6).map(async id=>{
+        const key=expectedDossier+':'+id,cached=relationNames.get(key);
+        if(cached?.until>Date.now())return;
+        try{
+          const data=await call(base+'/relations?'+new URLSearchParams({relationId:String(id)}),{dossierToken},'GET',undefined,true,3000);
+          const exact=Array.isArray(data)?data.filter(r=>r?.relationIdentificationServiceData?.relationKey?.id===id):[];
+          const r=exact.length===1?exact[0]:null;
+          const name=r&&typeof r.name==='string'?[r.name,r.firstName].filter(s=>typeof s==='string'&&s.trim()).join(' ').trim().slice(0,120):'';
+          if(relationNames.size>=500)relationNames.delete(relationNames.keys().next().value);
+          relationNames.set(key,{name,until:Date.now()+3600000});
+        }catch{/* Leave the document unconfirmed. */}
+      }));
+      for(const doc of sales) {
+        const name=relationNames.get(expectedDossier+':'+doc.relationId);
+        if(name?.until>Date.now()&&name.name)doc.partyName=name.name;
+        delete doc.relationId;
       }
     }
     return includePurchases?{sales,journalKeys}:{sales};

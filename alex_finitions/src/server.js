@@ -677,7 +677,7 @@ const cashflow = installCashflowRoutes(app,{
 
 const bankOctopus=installBankOctopus(app,{file:path.join(dataDir,'app.db'),credits,store:peppolPurchases,config:peppolConfig,render,redirect});
 installBankReceiptRoutes(app,{credits,db,render,redirect,octopusDeposit,bankOctopus,salesConfig});
-installAccountingCheck(app,{file:path.join(dataDir,'app.db'),render,salesConfig});
+installAccountingCheck(app,{file:path.join(dataDir,'app.db'),render,salesConfig,credits});
 
 app.get('/frais-fixes', (req, res) => {
   const costs = fixedCostStore.listFixedCosts();

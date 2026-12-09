@@ -208,34 +208,42 @@ function creditStore(file) {
       if(!proposals.length || proposals.length>50) return false;
       return transaction(sql=>{
         const used=new Set(), ids=new Set();
-        const manual=proposals.some(p=>p.method==='manual')?historicalLocalIndex(sql):null;
+        const manual=proposals.some(p=>p.method==='manual'||(p.method==='audit'&&p.sale.journal.startsWith('V')))?historicalLocalIndex(sql):null;
         const localRows=sql.prepare('SELECT number FROM invoices WHERE number IS NOT NULL').all();
         const localNumbers=new Set(localRows.flatMap(row=>invoiceNumberKeys(row.number)));
         const localHashes=new Set(localRows.map(row=>invoiceBankHash(row.number)).filter(Boolean));
         const get=sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined}
           WHERE ${eligible} AND m.id=? AND os.bank_id IS NULL AND e.bank_id IS NULL AND r.bank_id IS NULL ${octopusPurchaseGuard(sql)}`);
+        const getAudit=sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined}
+          WHERE m.cents<>0 AND m.day<=? AND m.id=? AND os.bank_id IS NULL AND e.bank_id IS NULL AND r.bank_id IS NULL ${octopusPurchaseGuard(sql)}`);
         const balanceFor=sql.prepare(saleBalanceSql+' WHERE os.sale_key=? GROUP BY os.sale_key');
         for(const {bank,sale,key,method,alreadyLinked} of proposals) {
-          const row=get.get(todayISO(),bank.id);
-          const isManual=method==='manual', byName=method==='name';
+          const isManual=method==='manual', byName=method==='name',isAudit=method==='audit';
+          const row=(isAudit?getAudit:get).get(todayISO(),bank.id);
           const balance=balanceFor.get(key);
-          const expectedRef=isManual||byName?bank.sales_ref_hash:sale.hash;
+          const expectedRef=isManual||byName||isAudit?bank.sales_ref_hash:sale.hash;
           if(!row||row.signature!==bank.signature||row.sales_ref_hash!==expectedRef||
-            (isManual||byName?row.payee!==bank.payee:!sale.hash)||row.cents!==bank.cents||row.day!==bank.day
+            (isManual||byName||isAudit?row.payee!==bank.payee:!sale.hash)||row.cents!==bank.cents||row.day!==bank.day
             ||(!isManual&&row.day<sale.day)||used.has(key)||ids.has(row.id))return false;
-          if(isManual?localHistoricalInvoice(sale,manual)
+          if(isAudit){
+            if((row.cents>0?!sale.journal.startsWith('V'):!sale.journal.startsWith('A'))||
+              (row.cents>0&&(localHistoricalInvoice(sale,manual)||localHashes.has(row.invoice_ref_hash))))return false;
+          } else if(isManual?localHistoricalInvoice(sale,manual)
             :sale.numberKeys.some(n=>localNumbers.has(n))||localHashes.has(row.invoice_ref_hash))return false;
           if (isManual) {
             const linked=balance?.linked??0;
             if(alreadyLinked!==linked||linked+row.cents>sale.cents||
               (balance&&(balance.total!==sale.cents||balance.max_total!==sale.cents||balance.day!==sale.day||balance.last_day!==sale.day)))return false;
-          } else if(balance||row.cents!==sale.cents) return false;
+          } else if(balance||Math.abs(row.cents)!==sale.cents) return false;
           used.add(key);ids.add(row.id);
         }
         const insert=sql.prepare('INSERT INTO bank_octopus_sale_matches VALUES (?,?,?,?,?,?)');
         for(const {bank,sale,key} of proposals) insert.run(bank.id,key,sale.journal,sale.sequence,sale.day,sale.cents);
         return true;
       });
+    },
+    unlinkAccountingPurchase(id) {
+      return transaction(sql=>Boolean(sql.prepare("DELETE FROM bank_octopus_sale_matches WHERE bank_id=? AND journal GLOB 'A[0-9]*'").run(id).changes));
     },
     unlinkHistoricalSale(id) {
       return transaction(sql=>Boolean(sql.prepare('DELETE FROM bank_octopus_sale_matches WHERE bank_id=?').run(id).changes));

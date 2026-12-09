@@ -9,7 +9,7 @@
         <% for(const p of periods){ %><option value="<%= p.from %>" <%= p.from===period.from?'selected':'' %>><%= p.label %></option><% } %>
       </select>
     </label>
-    <p class="hint">Compare les mouvements du CSV aux journaux achats et ventes d’Octopus. Aucun rapprochement ni changement n’est enregistré.</p>
+    <p class="hint">Compare les mouvements du CSV aux journaux achats et ventes d’Octopus. La comparaison seule ne crée aucun lien.</p>
     <button type="submit">Comparer les extraits et Octopus</button>
   </form>
   <% } else { %>
@@ -23,25 +23,46 @@
   <% if(!report.journals.some(j=>j.startsWith('V'))) { %><p role="status">Aucun journal de ventes visible dans cet exercice. Les entrées ne sont pas déclarées sans facture.</p><% } %>
   <p><%= report.reviewed.length %> mouvements importés · <%= report.counts.A %> achats et <%= report.counts.V %> ventes lus dans le trimestre.</p>
   <p class="hint">Un mouvement sans correspondance ne prouve pas qu’une facture manque. Il peut s’agir d’un acompte, d’un virement interne ou d’un document pas encore comptabilisé.</p>
-  <% for(const [title,positive] of [['Sorties · Achats',false],['Entrées · Ventes',true]]) {
-    const rows=report.reviewed.filter(e=>(e.row.cents>0)===positive);
-    const pending=rows.filter(e=>!['linked','classified','found'].includes(e.status));
-    const covered=rows.length-pending.length;
+  <% if(report.linked) { %><p role="status"><%= report.linked %> rapprochement<%= report.linked===1?'':'s' %> enregistré<%= report.linked===1?'':'s' %> dans Batibot. Octopus n’a pas été modifié.</p><% } %>
+  <% const exactIds=new Set(report.exact.map(item=>item.bank.id));
+     const pending=report.reviewed.filter(e=>!['linked','classified'].includes(e.status)&&!exactIds.has(e.row.id));
+     for(const [tone,heading,items] of [
+       ['missing','Sans correspondance détectée',pending.filter(e=>e.status==='unfound')],
+       ['review','À vérifier',pending.filter(e=>e.status!=='unfound')],
+       ['exact','Correspondances exactes',report.exact.map(x=>({row:x.bank,doc:x.sale,status:'exact'}))],
+     ]) {
+       if(!items.length) continue;
   %>
-    <section>
-      <h3><%= title %></h3>
-      <p class="hint"><%= pending.length %> à vérifier · <%= covered %> repérés ou déjà traités</p>
-      <% if(pending.length) { %>
-      <ul class="vat-rows">
-        <% for(const {row,doc,status} of pending) { %><li><div>
-          <strong><%= row.payee || row.label || 'Mouvement bancaire' %> · <%= formatSignedMoney(row.cents) %></strong>
-          <small><%= formatDate(row.day) %> · <%= statusLabels[status] %></small>
-          <% if(doc) { %><small>Octopus <%= doc.journal %>/<%= doc.sequence %> · <%= formatDate(doc.day) %> · <%= formatMoney(doc.cents) %><%= doc.label?' · '+doc.label:'' %></small><% } %>
-        </div></li><% } %>
-      </ul>
+    <section class="stack accounting-group">
+      <h3><%= heading %> (<%= items.length %>)</h3>
+      <% if(tone==='exact') { %>
+      <form class="stack" method="post" action="<%= base %>/banque/verification-comptable/confirmer">
+        <input type="hidden" name="batch" value="<%= report.token %>">
+        <button type="submit"><%= items.length===1?'Lier la correspondance exacte':'Lier les '+items.length+' correspondances exactes' %></button>
+      </form>
       <% } %>
+      <ul class="accounting-results">
+        <% for(const {row,doc,status} of items) { %>
+        <li class="accounting-result accounting-result--<%= tone %>">
+          <strong><%= row.payee || row.label || 'Mouvement bancaire' %> · <%= formatSignedMoney(row.cents) %></strong>
+          <small><%= row.cents<0?'Sortie':'Entrée' %> · Banque : <%= formatDate(row.day) %> · <%= status==='exact'?'Nom et montant identiques':statusLabels[status] %></small>
+          <% if(doc) { %><small>Octopus <%= doc.journal %>/<%= doc.sequence %> · <%= formatDate(doc.day) %> · <%= formatMoney(doc.cents) %><%= doc.partyName||doc.label?' · '+(doc.partyName||doc.label):'' %></small><% } %>
+        </li>
+        <% } %>
+      </ul>
     </section>
   <% } %>
+  <% if(!pending.length&&!report.exact.length) { %><p>Plus aucun mouvement à vérifier dans ce résultat.</p><% } %>
+  <% const linkedPurchases=report.reviewed.filter(e=>e.row.linkedJournal?.startsWith('A')); %>
+  <% if(linkedPurchases.length) { %><details><summary>Achats déjà liés (<%= linkedPurchases.length %>)</summary>
+    <ul class="vat-rows"><% for(const {row} of linkedPurchases) { %><li><div>
+      <strong><%= row.payee || 'Paiement fournisseur' %> · <%= formatSignedMoney(row.cents) %></strong>
+      <small><%= row.linkedJournal %>/<%= row.linkedSequence %> · <%= formatDate(row.day) %></small>
+    </div><form method="post" action="<%= base %>/banque/verification-comptable/annuler">
+      <input type="hidden" name="id" value="<%= row.id %>">
+      <button type="submit" class="secondary">Retirer le lien</button>
+    </form></li><% } %></ul>
+  </details><% } %>
 </section>
 <% } %>
 <%- include('partials/foot') %>

@@ -1,3 +1,7 @@
+## 1.8.59
+- Vérification factures comptable : lignes sans correspondance en rouge en premier, cas incertains en orange, correspondances exactes en vert.
+- Vérification factures comptable : confirmation groupée des références uniques avec nom et montant identiques. Les rapprochements restent locaux à Batibot. Les cas ambigus et les paiements partiels restent à vérifier.
+
 ## 1.8.58
 - Accueil : « Vérification factures comptable » compare en lecture seule le CSV d’un trimestre aux écritures des journaux achats et ventes Octopus. Les correspondances possibles, écarts et mouvements sans correspondance restent à vérifier, sans écriture comptable.
 
