@@ -130,12 +130,14 @@ function percentOf(cents, percent) {
 
 function summarize(lines) {
   let htva = 0;
-  const base = { 6: 0, 21: 0 };
+  const base = { 0: 0, 6: 0, 21: 0 };
+  let reverse = false;
   for (const line of lines) {
     const type = line.line_type || line.type;
     if (type !== 'poste' || Number(line.is_optional) === 1) continue;
     const total = lineTotalCents(line.quantity_milli || 0, line.unit_price_cents || 0);
-    const rate = Number(line.vat_rate) === 6 ? 6 : 21;
+    const rate = line.vat_rate===0 || line.vat_rate==='0' ? 0 : Number(line.vat_rate) === 6 ? 6 : 21;
+    reverse ||= rate===0;
     htva += total;
     base[rate] += total;
   }
@@ -145,6 +147,7 @@ function summarize(lines) {
   const acompte = percentOf(tvac, 30);
   return {
     htva,
+    ...(reverse ? { base0: base[0] } : {}),
     base6: base[6],
     base21: base[21],
     vat6,

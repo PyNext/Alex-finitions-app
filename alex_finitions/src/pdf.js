@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const PDFDocument = require('pdfkit');
+const { REVERSE_VAT_NOTICE } = require('./reverse-vat');
 const { paymentReference } = require('./invoice');
 const {
   addDays,
@@ -90,7 +91,12 @@ function draw(doc, { quote, lines, settings, logoPath, invoice, credit }) {
       meta.push(['Date de la facture',formatDate(credit.originalDate)]);
     } else {
       meta.push(['Échéance', formatDate(quote.due_date)]);
-      meta.push(['Référence du devis', quote.quote_number]);
+      if (quote.quote_number) meta.push(['Référence du devis', quote.quote_number]);
+      if (quote.projectBill) {
+        const labels = {acompte:'Acompte',avancement:'Avancement',finale:'Finale'};
+        meta.push(['Type de facture',labels[quote.projectBill.kind]]);
+        if (quote.projectBill.period_from) meta.push(['Période',formatDate(quote.projectBill.period_from) + ' au ' + formatDate(quote.projectBill.period_to)]);
+      }
     }
   } else {
     if (quote.reference) meta.push(['Référence', quote.reference]);
@@ -181,15 +187,18 @@ function draw(doc, { quote, lines, settings, logoPath, invoice, credit }) {
   }
 
   const totals = summarize(lines);
+  const reverse = invoice && Object.hasOwn(totals,'base0');
   if (invoice) {
     if(credit) {
-      drawInvoiceTotals(doc,state,{...totals,vat6:credit.vat6,vat21:credit.vat21,tvac:totals.htva+credit.vat6+credit.vat21});
+      drawInvoiceTotals(doc,state,{...totals,vat6:credit.vat6,vat21:credit.vat21,tvac:totals.htva+credit.vat6+credit.vat21},true);
       drawWrappedSection(doc,state,'Motif de la note de crédit',credit.reason);
+      if (reverse) drawWrappedSection(doc,state,'Autoliquidation','Correction de la facture d’origine émise en autoliquidation.');
       if(credit.vat6+credit.vat21>0) drawWrappedSection(doc,state,'TVA','TVA à reverser à l’État dans la mesure où elle a été initialement déduite.');
     } else {
       drawInvoiceTotals(doc, state, totals);
       drawWrappedSection(doc, state, 'Communication de paiement', paymentReference(quote.number));
-      drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
+      if (reverse) drawWrappedSection(doc,state,'Autoliquidation :',REVERSE_VAT_NOTICE);
+      else drawWrappedSection(doc, state, 'Taux de TVA à 6 %', quote.reduced_vat_notice);
     }
   } else {
     drawQuoteTotals(doc, state, totals, summarizeOptions(lines));
@@ -428,7 +437,7 @@ function drawQuoteTable(doc, state, rows) {
 }
 
 function rowCells(row) {
-  const rate = Number(row.vat_rate) === 6 ? '6 %' : '21 %';
+  const rate = row.vat_rate===0 ? '—' : Number(row.vat_rate) === 6 ? '6 %' : '21 %';
   return [
     { text: String(row.number), align: 'center' },
     { text: row.description || '', align: 'left' },
@@ -472,8 +481,11 @@ function drawCells(doc, y, widths, cells, height, quoteStyle) {
   });
 }
 
-function drawInvoiceTotals(doc, state, totals) {
-  const rows = [
+function drawInvoiceTotals(doc, state, totals, credit = false) {
+  const rows = Object.hasOwn(totals,'base0') ? [
+    ['Base en autoliquidation', formatMoney(totals.base0), false],
+    [credit?'Total crédité':'Total à payer', formatMoney(totals.tvac), true],
+  ] : [
     ['Total HTVA', formatMoney(totals.htva), false],
     [`TVA 6 % sur ${formatMoney(totals.base6)}`, formatMoney(totals.vat6), false],
     [`TVA 21 % sur ${formatMoney(totals.base21)}`, formatMoney(totals.vat21), false],

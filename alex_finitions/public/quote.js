@@ -3,6 +3,7 @@
   if (!calc) return;
 
   const form = document.getElementById('quote-form');
+  const reverse = form?.dataset.vatRegime === 'reverse';
   const workspace = form && form.dataset.workspace === 'quote';
   const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette'];
 
@@ -18,13 +19,13 @@
 
   function recalc() {
     let htva = 0;
-    const base = { 6: 0, 21: 0 };
+    const base = { 0: 0, 6: 0, 21: 0 };
     const optionBase = { 6: 0, 21: 0 };
     let optionCount = 0;
     document.querySelectorAll('.line[data-type="poste"]').forEach(function (line) {
       const qty = calc.parseDecimal(line.querySelector('[name=line_qty]').value, 3);
       const price = calc.parseDecimal(line.querySelector('[name=line_price]').value, 2);
-      const vat = Number(line.querySelector('[name=line_vat]').value) === 6 ? 6 : 21;
+      const vat = reverse ? 0 : (Number(line.querySelector('[name=line_vat]').value) === 6 ? 6 : 21);
       const desc = line.querySelector('[name=line_description]').value.trim();
       const rawPrice = line.querySelector('[name=line_price]').value.trim();
       const total = !desc && !rawPrice
@@ -41,6 +42,10 @@
       htva += total;
       base[vat] += total;
     });
+    for (const rate of [0,6,21]) {
+      const deduction = Number(form?.dataset['deduction'+rate] || 0);
+      if (Number.isSafeInteger(deduction) && deduction < 0) { base[rate] += deduction; htva += deduction; }
+    }
     const vat6 = calc.divRound(base[6] * 6, 100);
     const vat21 = calc.divRound(base[21] * 21, 100);
     const tvac = htva + vat6 + vat21;
@@ -126,7 +131,8 @@
     UNITS.forEach(function (name) { unit.append(option(name, name, name === 'forfait')); });
     const vatSelect = document.createElement('select');
     vatSelect.name = 'line_vat';
-    vatSelect.append(option('6', '6 %', vat === '6'), option('21', '21 %', vat !== '6'));
+    if (reverse) vatSelect.append(option('0','Autoliquidation',true));
+    else vatSelect.append(option('6', '6 %', vat === '6'), option('21', '21 %', vat !== '6'));
     const price = document.createElement('input');
     price.name = 'line_price';
     price.className = 'price';

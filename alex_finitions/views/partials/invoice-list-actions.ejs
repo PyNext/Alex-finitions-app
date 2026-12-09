@@ -7,7 +7,7 @@
         <button class="danger" type="submit">Effacer</button>
       </form>
       <% } else { const reason = 'effacer-facture-' + invoice.id + (compact ? '-mobile' : '-table'); %>
-      <% if (invoice.credit && invoice.credit.base6 + invoice.credit.base21 > 0) { %><a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/note-de-credit">Créer une note de crédit</a><% } %>
+      <% if (invoice.credit && invoice.credit.base0 + invoice.credit.base6 + invoice.credit.base21 > 0) { %><a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/note-de-credit">Créer une note de crédit</a><% } %>
       <button class="danger" type="button" disabled aria-describedby="<%= reason %>">Effacer</button>
       <small class="hint" id="<%= reason %>">Facture numérotée</small>
       <% } %>

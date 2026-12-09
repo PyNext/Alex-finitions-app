@@ -39,7 +39,7 @@ function creditStore(file) {
         CREATE TABLE IF NOT EXISTS invoice_credit_notes (
           id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id),
           number TEXT NOT NULL UNIQUE, year INTEGER NOT NULL, seq INTEGER NOT NULL,
-          date TEXT NOT NULL, reason TEXT NOT NULL, base6 INTEGER NOT NULL, base21 INTEGER NOT NULL,
+          date TEXT NOT NULL, reason TEXT NOT NULL, base6 INTEGER NOT NULL, base21 INTEGER NOT NULL, base0 INTEGER NOT NULL DEFAULT 0,
           vat6 INTEGER NOT NULL, vat21 INTEGER NOT NULL, token TEXT NOT NULL UNIQUE,
           UNIQUE(year,seq));
         CREATE INDEX IF NOT EXISTS invoice_credit_notes_invoice ON invoice_credit_notes(invoice_id);
@@ -60,6 +60,9 @@ function creditStore(file) {
         );
         CREATE TABLE IF NOT EXISTS bank_octopus_sale_matches ${historicalSaleSchema};
       `);
+      if (!sql.prepare('PRAGMA table_info(invoice_credit_notes)').all().some(col=>col.name==='base0')) {
+        sql.exec('ALTER TABLE invoice_credit_notes ADD COLUMN base0 INTEGER NOT NULL DEFAULT 0');
+      }
       if (hasLegacySaleConstraint(sql)) {
         sql.exec('BEGIN IMMEDIATE');
         try {
@@ -85,7 +88,7 @@ function creditStore(file) {
   }
   function snapshot(sql, invoice, totals) {
     const notes = sql.prepare('SELECT * FROM invoice_credit_notes WHERE invoice_id=? ORDER BY id DESC').all(invoice.id)
-      .map(n => ({...n, tvac:n.base6+n.base21+n.vat6+n.vat21}));
+      .map(n => ({...n, tvac:n.base0+n.base6+n.base21+n.vat6+n.vat21}));
     const refunds = sql.prepare('SELECT id,date,cents FROM invoice_credit_refunds WHERE invoice_id=? ORDER BY date DESC,id DESC').all(invoice.id);
     const receipts=sql.prepare('SELECT * FROM invoice_receipts WHERE invoice_id=? ORDER BY date DESC,id DESC').all(invoice.id);
     const paid=receipts.length ? receipts.reduce((sum,r)=>({cents:sum.cents+r.cents,htva:sum.htva+r.htva}),{cents:0,htva:0})
@@ -93,10 +96,11 @@ function creditStore(file) {
       || { cents:totals.tvac, htva:totals.htva }) : { cents:0, htva:0 };
     const refunded = refunds.reduce((s,n) => s+n.cents,0);
     const credit = notes.reduce((s,n) => s+n.tvac,0);
+    const base0 = (totals.base0??0) - notes.reduce((s,n) => s+n.base0,0);
     const base6 = totals.base6 - notes.reduce((s,n) => s+n.base6,0);
     const base21 = totals.base21 - notes.reduce((s,n) => s+n.base21,0);
     const net = totals.tvac-credit;
-    return {notes,refunds,receipts,paid,credit,base6,base21,net,
+    return {notes,refunds,receipts,paid,credit,base0,base6,base21,net,
       due:Math.max(0,net-paid.cents+refunded), refundDue:Math.max(0,paid.cents-refunded-net)};
   }
   function originals(sql,id) {
@@ -120,7 +124,7 @@ function creditStore(file) {
       ? ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND br.invoice_id IS NOT NULL)' : '';
   }
   function enter(sql,invoice,s,day,cents,bank=null) {
-    const htva=s.net>0?Math.max(0,Math.round(cents*(s.base6+s.base21)/s.net)):0;
+    const htva=s.net>0?Math.max(0,Math.round(cents*(s.base0+s.base6+s.base21)/s.net)):0;
     sql.prepare('INSERT INTO invoice_receipts(invoice_id,bank_id,date,cents,htva) VALUES(?,?,?,?,?)').run(invoice.id,bank,day,cents,htva);
     if(cents===s.due){
       const last=s.receipts[0]?.date;
@@ -147,13 +151,14 @@ function creditStore(file) {
           return {error:'Choisis une date entre le dernier document et aujourd’hui.'};
         if(!reason||reason.length>300) return {error:'Indique un motif (300 caractères maximum).'};
         if(!['partial','full'].includes(mode)) return {error:'Choisis une correction partielle ou totale.'};
-        if(state.base6<0||state.base21<0) return {error:'Cette facture ne permet pas une correction automatique.'};
+        if(state.base0<0||state.base6<0||state.base21<0) return {error:'Cette facture ne permet pas une correction automatique.'};
         const read = value => readPurchaseVat(typeof value==='string'?value:'');
-        const a=read(body.base6), b=read(body.base21);
-        if(mode==='partial' && (a.error||b.error)) return {error:a.error||b.error};
+        const a=read(body.base6), b=read(body.base21), r=read(body.base0);
+        if(mode==='partial' && (a.error||b.error||r.error)) return {error:a.error||b.error||r.error};
+        const base0=mode==='full'?state.base0:(r.cents||0);
         const base6=mode==='full'?state.base6:(a.cents||0);
         const base21=mode==='full'?state.base21:(b.cents||0);
-        if(base6+base21<=0||base6>state.base6||base21>state.base21)
+        if(base0+base6+base21<=0||base0>state.base0||base6>state.base6||base21>state.base21)
           return {error:'Le crédit doit être positif et ne peut pas dépasser le montant restant à chaque taux de TVA.'};
         // Calcul cumulatif par taux : une correction complète annule la TVA d’origine au centime.
         const vat6=percentOf(state.base6,6)-percentOf(state.base6-base6,6);
@@ -164,8 +169,8 @@ function creditStore(file) {
         const seq=latest.seq+1;
         const number=`NC-${year}-${String(seq).padStart(3,'0')}`;
         const result=sql.prepare(`INSERT INTO invoice_credit_notes
-          (invoice_id,number,year,seq,date,reason,base6,base21,vat6,vat21,token) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-          .run(id,number,year,seq,date,reason,base6,base21,vat6,vat21,token);
+          (invoice_id,number,year,seq,date,reason,base0,base6,base21,vat6,vat21,token) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .run(id,number,year,seq,date,reason,base0,base6,base21,vat6,vat21,token);
         return {id:Number(result.lastInsertRowid)};
       });
     },

@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Créer une note de crédit</h1></div>
 <%- include('partials/alerts') %>
-<% if (credit.base6 + credit.base21 > 0) { %>
+<% if (credit.base0 + credit.base6 + credit.base21 > 0) { %>
 <form class="card stack" method="post" action="<%= base %>/factures/<%= invoice.id %>/note-de-credit">
   <p>Facture <strong><%= invoice.number %></strong> · <%= invoice.client_name %></p>
   <input type="hidden" name="token" value="<%= form.token %>">
@@ -13,8 +13,8 @@
       <option value="full" <%= form.mode==='full'?'selected':'' %>>Tout le montant restant de la facture</option>
     </select>
   </label>
-  <% for (const rate of [6,21]) { const key='base'+rate; if(credit[key]>0) { %>
-  <label>Montant HTVA à <%= rate %> % · max. <%= formatMoney(credit[key]) %>
+  <% for (const rate of [0,6,21]) { const key='base'+rate; if(credit[key]>0) { %>
+  <label>Montant HTVA <%= rate ? ('à '+rate+' %') : 'en autoliquidation' %> · max. <%= formatMoney(credit[key]) %>
     <input inputmode="decimal" name="<%= key %>" value="<%= form[key] || '' %>" placeholder="0,00">
   </label>
   <% } } %>

@@ -2,6 +2,8 @@
 
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isValidISODate } = require('./format');
+const { createProjectBilling, migrateInvoiceQuote } = require('./project-billing');
+const { migrateInvoiceLineRates } = require('./reverse-vat');
 
 const ZONE = 'Europe/Brussels';
 const RATE_CENTS = 4500;
@@ -154,19 +156,23 @@ function createChantierStore(sql, transaction) {
     CREATE INDEX IF NOT EXISTS idx_chantier_expense_photos ON chantier_expense_photos(expense_id);
   `);
 
+  migrateInvoiceQuote(sql, transaction);
+  migrateInvoiceLineRates(sql, transaction);
+  const archived = `EXISTS(SELECT 1 FROM invoices i WHERE i.quote_id=p.quote_id AND i.status IN ('validee','payee'))
+    OR EXISTS(SELECT 1 FROM chantier_bills b JOIN invoices i ON i.id=b.invoice_id
+      WHERE b.chantier_id=p.id AND b.kind='finale' AND i.status IN ('validee','payee'))`;
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
       c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state,
       COALESCE(crew.people, ${DEFAULT_PEOPLE}) AS default_people,
-      COALESCE(rate.rate_cents, ${RATE_CENTS}) AS rate_cents
+      COALESCE(rate.rate_cents, ${RATE_CENTS}) AS rate_cents,
+      CASE WHEN ${archived} THEN 1 ELSE 0 END AS archived
     FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id
     LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id
     LEFT JOIN chantier_crew_defaults crew ON crew.chantier_id=p.id
     LEFT JOIN chantier_labor_rates rate ON rate.chantier_id=p.id`;
   const managedSQL = `SELECT p.id, p.zone, p.address, p.quote_id, m.lat, m.lon, m.remote_id, m.attempted, m.sync_state,
-      CASE WHEN q.status = 'refuse' OR EXISTS (
-        SELECT 1 FROM invoices i WHERE i.quote_id = p.quote_id AND i.status IN ('validee','payee')
-      ) THEN 1 ELSE 0 END AS closed
-      FROM chantier_managed_zones m JOIN chantiers p ON p.id = m.chantier_id JOIN quotes q ON q.id = p.quote_id`;
+      CASE WHEN q.status = 'refuse' OR ${archived} THEN 1 ELSE 0 END AS closed
+      FROM chantier_managed_zones m JOIN chantiers p ON p.id = m.chantier_id LEFT JOIN quotes q ON q.id = p.quote_id`;
   function overnightExit(previous, current) {
     if (!previous || !current) return null;
     const enter = previous.events.at(-1);
@@ -234,7 +240,7 @@ function createChantierStore(sql, transaction) {
   function expense(id, expenseId) {
     return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? AND id = ?').get(id, expenseId);
   }
-  return {
+  const store = {
     list: () => sql.prepare(joined + ' ORDER BY p.id DESC').all(),
     get: (id) => sql.prepare(joined + ' WHERE p.id = ?').get(id),
     forClient: (id) => sql.prepare(joined + ' WHERE p.client_id = ? ORDER BY p.id DESC').all(id),
@@ -267,6 +273,8 @@ function createChantierStore(sql, transaction) {
       if (body.event !== 'enter' && body.event !== 'leave') return { status: 400, error: 'Utilise enter ou leave.' };
       const at = readEventTime(body.at, now);
       if (at == null) return { status: 400, error: 'Heure invalide ou future. Utilise ISO 8601 avec fuseau.' };
+      const project = sql.prepare(joined + ' WHERE p.id=?').get(id);
+      if (project?.archived) return { status: 409, error: 'Le pointage est arrêté pour ce chantier.' };
       const managed = sql.prepare(managedSQL + ' WHERE p.id = ?').get(id);
       if (managed && (managed.closed || managed.lat === null || managed.lon === null)) {
         return { status: 409, error: 'Le pointage est arrêté pour ce chantier.' };
@@ -349,6 +357,8 @@ function createChantierStore(sql, transaction) {
     },
     deleteExpense: (id, expenseId) => sql.prepare('DELETE FROM chantier_expenses WHERE chantier_id = ? AND id = ?').run(id, expenseId).changes,
   };
+  store.billing = createProjectBilling(sql, transaction, () => store);
+  return store;
 }
 
 function totals(days, expenses, rateCents = RATE_CENTS) {

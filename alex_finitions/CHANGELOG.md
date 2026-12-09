@@ -1,3 +1,7 @@
+## 1.8.61
+- Chantiers : factures d’acompte, d’avancement et finale sans devis. Les factures précédentes et références saisies manuellement sont déduites sur la finale. Le chantier reste consultable dans Anciens chantiers après validation de la finale.
+- Facturation chantier : option dédiée pour l’autoliquidation des travaux immobiliers, mention sur le PDF et déduction des factures antérieures sous le même régime.
+
 ## 1.8.60
 - Fiche chantier : touche le tarif horaire dans le récapitulatif pour le modifier sur ce chantier et recalculer la main-d’œuvre et le total HTVA.
 

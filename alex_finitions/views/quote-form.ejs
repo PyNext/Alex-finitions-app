@@ -1,4 +1,6 @@
 <%- include('partials/head') %>
+<% const jobBill = invoice && typeof projectBill!=='undefined' ? projectBill : null; %>
+<% const applied = jobBill && typeof deductions!=='undefined' ? deductions : null; %>
 <% const typeNames = { titre: 'Titre', sous_titre: 'Sous-titre', texte: 'Texte', poste: 'Poste' }; %>
 <% const UNITS = ['forfait', 'u', 'm²', 'm³', 'm', 'h', 'jour', 'kg', 'litre', 'sac', 'rouleau', 'palette']; %>
 <% if (!invoice && !clients.length) { %>
@@ -7,13 +9,15 @@
   <% } else if (canBill) { %><button type="submit" form="invoice-from-quote">Comptabiliser pour la facturation</button><% } %>
   <p class="empty">Ajoutez d’abord un <a href="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">client</a>.</p>
 <% } else { %>
-<form id="quote-form"<% if (!invoice) { %> data-workspace="quote"<% } %> method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
+<form id="quote-form"<% if (applied) { %> data-deduction0="<%= applied.base0 %>" data-deduction6="<%= applied.base6 %>" data-deduction21="<%= applied.base21 %>"<% } %><% if (jobBill?.reverse_vat) { %> data-vat-regime="reverse"<% } %><% if (!invoice) { %> data-workspace="quote"<% } %> method="post" action="<%= base %><%= invoice ? '/factures/' + invoice.id : (quote.id ? '/devis/' + quote.id : '/devis') %>">
   <% if (!invoice && typeof chantierRetour !== 'undefined' && chantierRetour) { %><input type="hidden" name="depuis_chantier" value="<%= chantierRetour %>"><% } %>
+  <% if(applied) { %><input type="hidden" name="project_stamp" value="<%= applied.stamp %>"><% } %>
   <button type="submit" name="action" value="save" hidden>Enregistrer</button>
   <div class="page-head">
     <div>
-      <h1><%= invoice ? 'Facture en brouillon' : (quote.number ? 'Devis ' + quote.number : 'Nouveau devis') %></h1>
-      <% if (invoice) { %><p class="hint">Devis : <a href="<%= base %>/devis/<%= invoice.quote_id %>"><%= invoice.quote_number %></a></p>
+      <h1><%= invoice ? (jobBill ? projectBillKinds[jobBill.kind] + ' · Brouillon' : 'Facture en brouillon') : (quote.number ? 'Devis ' + quote.number : 'Nouveau devis') %></h1>
+      <% if (jobBill) { %><p class="hint">Chantier : <a href="<%= base %>/chantiers/<%= jobBill.chantier_id %>"><%= jobBill.chantier_name %></a><% if(jobBill.period_from) { %> · <%= formatDate(jobBill.period_from) %> au <%= formatDate(jobBill.period_to) %><% } %></p>
+      <% } else if (invoice) { %><p class="hint">Devis : <a href="<%= base %>/devis/<%= invoice.quote_id %>"><%= invoice.quote_number %></a></p>
       <% } else { %>
         <% if (!quote.number) { %><p class="hint">Numéro à l’enregistrement : <%= nextNumber %></p><% } %>
         <% if (quote.sent_at) { %><p class="hint">Envoyé le <%= formatBrusselsDate(quote.sent_at) %> à <%= quote.sent_to %></p><% } %>
@@ -22,7 +26,7 @@
     <div class="actions">
       <% if (invoice) { %>
         <button type="submit" name="action" value="save">Enregistrer</button>
-        <button type="submit" name="action" value="validate" onclick="return confirm('Valider cette facture ? Elle ne pourra plus être modifiée.');">Valider la facture</button>
+        <button type="submit" name="action" value="validate" onclick="return confirm('<%= jobBill?.kind==='finale' ? 'Valider cette facture finale et archiver le chantier ?' : 'Valider cette facture ? Elle ne pourra plus être modifiée.' %>');">Valider la facture</button>
       <% } else { %>
         <button type="submit" name="action" value="pdf" class="secondary mobile-quote-pdf">PDF</button>
         <% if (quote.id) { %>
@@ -106,12 +110,13 @@
                   <% } %>
                 </select>
               </label>
-              <label>TVA
+              <% if (jobBill?.reverse_vat) { %><label>TVA<input readonly value="Autoliquidation"><input type="hidden" name="line_vat" value="0"></label>
+              <% } else { %><label>TVA
                 <select name="line_vat">
                   <option value="6" <%= line.vat === '6' ? 'selected' : '' %>>6 %</option>
                   <option value="21" <%= line.vat === '21' ? 'selected' : '' %>>21 %</option>
                 </select>
-              </label>
+              </label><% } %>
               <label>Prix U.
                 <input name="line_price" class="price" inputmode="decimal" placeholder="0,00 €" value="<%= line.price %>">
               </label>
@@ -132,13 +137,18 @@
       <% }) %>
     </section>
     <aside class="quote-side">
+      <% if (applied?.unsupported) { %><p class="notice" role="alert">La finale ne peut pas être validée ici : une facture antérieure est sans TVA et n’est pas identifiée comme une autoliquidation.</p><% } %>
+      <% if (applied?.rows.length) { %><section class="card stack"><h2>Déjà facturé, déduit du total</h2>
+        <% for(const row of applied.rows) { %><div><%= row.description %> · <strong><%= formatMoney(row.unit_price_cents) %> HTVA</strong> · <%= row.vat_rate ? ('TVA '+row.vat_rate+' %') : 'Autoliquidation' %></div><% } %>
+        <p class="hint">Les factures précédentes encore impayées restent à encaisser séparément.</p>
+      </section><% } %>
       <section class="card totals" id="devis-totals">
         <h2>Totaux</h2>
         <dl>
           <div><dt>Total HTVA</dt><dd id="sum-htva"><%= formatMoney(totals.htva) %></dd></div>
-          <div><dt>TVA 6 % <span class="hint">sur <span id="sum-base6"><%= formatMoney(totals.base6) %></span></span></dt><dd id="sum-vat6"><%= formatMoney(totals.vat6) %></dd></div>
-          <div><dt>TVA 21 % <span class="hint">sur <span id="sum-base21"><%= formatMoney(totals.base21) %></span></span></dt><dd id="sum-vat21"><%= formatMoney(totals.vat21) %></dd></div>
-          <div class="strong"><dt>Total TVAC</dt><dd id="sum-tvac"><%= formatMoney(totals.tvac) %></dd></div>
+          <% if (!jobBill?.reverse_vat) { %><div><dt>TVA 6 % <span class="hint">sur <span id="sum-base6"><%= formatMoney(totals.base6) %></span></span></dt><dd id="sum-vat6"><%= formatMoney(totals.vat6) %></dd></div>
+          <div><dt>TVA 21 % <span class="hint">sur <span id="sum-base21"><%= formatMoney(totals.base21) %></span></span></dt><dd id="sum-vat21"><%= formatMoney(totals.vat21) %></dd></div><% } %>
+          <div class="strong"><dt><%= jobBill?.reverse_vat ? 'Total à payer' : 'Total TVAC' %></dt><dd id="sum-tvac"><%= formatMoney(totals.tvac) %></dd></div>
           <% if (!invoice) { %><div class="strong"><dt>Acompte 30 %</dt><dd id="sum-acompte"><%= formatMoney(totals.acompte) %></dd></div><% } %>
         </dl>
         <% if (!invoice) { %>
@@ -162,7 +172,8 @@
           </select>
         </label>
         <% } %>
-        <label>Client
+        <% if (jobBill) { %><p><strong>Client :</strong> <%= invoice.client_name %></p><input type="hidden" name="client_id" value="snapshot">
+        <% } else { %><label>Client
           <select name="client_id" id="client_id" required data-nouveau="<%= base %>/clients/nouveau?retour=<%= encodeURIComponent(quote.id ? '/devis/' + quote.id : '/devis/nouveau') %>">
             <% if (invoice) { %>
               <option value="snapshot" data-jobsite="<%= invoice.jobsite_address %>" selected><%= invoice.client_name || '— Choisir —' %></option>
@@ -174,7 +185,7 @@
               <option value="<%= client.id %>" data-jobsite="<%= invoice ? client.jobsite_address : (client.billing_address || client.jobsite_address) %>" data-vat="<%= Number(client.default_vat_rate) === 6 ? 6 : 21 %>" <%= String(quote.client_id) === String(client.id) ? 'selected' : '' %>><%= client.name %></option>
             <% }) %>
           </select>
-        </label>
+        </label><% } %>
         <% if (invoice) { %>
         <div class="grid-2 date-pair">
           <label>Date de facture
@@ -184,12 +195,17 @@
             <input type="date" name="due_date" id="invoice-due-date" required value="<%= invoice.due_date %>">
           </label>
         </div>
+        <% if (jobBill?.reverse_vat) { %>
+          <p><strong>Autoliquidation</strong> · TVA client : <%= invoice.client_vat %></p>
+          <input type="hidden" name="default_vat_rate" value="21">
+          <label><input type="checkbox" name="reverse_confirm" value="oui"<%= invoice.reverseConfirmed ? ' checked' : '' %>> Je confirme qu’il s’agit de travaux immobiliers éligibles et que le client dépose des déclarations périodiques à la TVA.</label>
+        <% } else { %>
         <label>TVA par défaut
           <select name="default_vat_rate" id="default_vat_rate">
             <option value="6" <%= Number(invoice.default_vat_rate) === 6 ? 'selected' : '' %>>6 %</option>
             <option value="21" <%= Number(invoice.default_vat_rate) === 21 ? 'selected' : '' %>>21 %</option>
           </select>
-        </label>
+        </label><% } %>
         <% } else { %>
         <div class="grid-2 date-pair">
           <label>Date
@@ -264,14 +280,14 @@
   </section>
   <div class="quote-save">
     <a class="quote-mobile-total" href="#devis-totals" data-jump-to-totals>
-      Total TVAC <strong id="mobile-sum-tvac"><%= formatMoney(totals.tvac) %></strong>
+      <%= jobBill?.reverse_vat ? 'Total à payer' : 'Total TVAC' %> <strong id="mobile-sum-tvac"><%= formatMoney(totals.tvac) %></strong>
     </a>
     <button type="submit" name="action" value="save">Enregistrer</button>
   </div>
   <% } %>
 </form>
 <script src="<%= base %>/calc.js"></script>
-<script src="<%= base %>/quote.js?v=1.8.21"></script>
+<script src="<%= base %>/quote.js?v=1.8.61"></script>
 <% if (!invoice) { %><script type="module" src="<%= base %>/quote-preview.js?v=1.8.6"></script><% } %>
 <script src="<%= base %>/address.js?v=1.8.5" defer></script>
 <% } %>

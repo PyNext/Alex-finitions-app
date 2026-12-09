@@ -1,0 +1,45 @@
+<%- include('partials/head') %>
+<div class="page-head"><div><h1><%= priorMode ? 'Facture antérieure' : 'Créer une facture' %></h1><p><%= p.name %> · <%= p.client_name %></p></div></div>
+<% if (error) { %><p class="notice" role="alert"><%= error %></p><% } %>
+<% if (priorMode) { %>
+  <form method="post" class="card stack" action="<%= base %>/chantiers/<%= p.id %>/facturation/anterieure">
+    <p class="hint">Enregistre uniquement la référence d’une facture déjà émise. Aucun document ni numéro ne sera créé.</p>
+    <label>Type<select name="priorKind"><option value="acompte"<%= fields.priorKind==='acompte'?' selected':'' %>>Acompte</option><option value="avancement"<%= fields.priorKind==='avancement'?' selected':'' %>>Avancement</option></select></label>
+    <label>Numéro de la facture<input name="ref" maxlength="120" value="<%= fields.ref %>" required></label>
+    <label>Date<input name="date" type="date" max="<%= today %>" value="<%= fields.date %>" required></label>
+    <label>Montant HTVA<input name="amount" inputmode="decimal" value="<%= fields.amount %>" required></label>
+    <label>TVA de la facture<select name="vat" required>
+      <option value="">Choisir</option>
+      <% for(const v of ['6','21','reverse','0']) { %><option value="<%= v %>"<%= fields.vat===v?' selected':'' %>><%= v==='reverse'?'Autoliquidation (travaux immobiliers)':v==='0'?'Autre régime sans TVA':v+' %' %></option><% } %>
+    </select></label>
+    <p class="hint">Sélectionne le régime réellement indiqué sur la facture précédente. Une facture en autoliquidation se déduit sur une finale en autoliquidation.</p>
+    <button type="submit">Enregistrer la référence</button>
+  </form>
+<% } else if (draft) { %>
+  <section class="card stack"><p>Termine ou supprime le brouillon en cours avant de créer une autre facture.</p><a class="btn" href="<%= base %>/factures/<%= draft.invoice_id %>">Ouvrir le brouillon</a></section>
+<% } else { %>
+  <section class="card stack">
+    <nav class="actions" aria-label="Type de facture">
+      <% for (const [k,label] of Object.entries(kinds)) { %><a class="btn<%= kind===k?'':' secondary' %>"<% if (kind===k) { %> aria-current="page"<% } %> href="<%= base %>/chantiers/<%= p.id %>/facturation?type=<%= k %>"><%= label %></a><% } %>
+    </nav>
+    <form method="post" class="stack" action="<%= base %>/chantiers/<%= p.id %>/facturation">
+      <input type="hidden" name="kind" value="<%= kind %>">
+      <% if(kind==='acompte') { %>
+        <label>Montant HTVA de l’acompte<input name="amount" inputmode="decimal" value="<%= fields.amount %>" required></label>
+      <% } else if(kind==='avancement') { %>
+        <p>Facture uniquement les travaux de cette période. Aucun acompte n’est déduit.</p>
+        <div class="grid-2 date-pair"><label>Du<input name="from" type="date" max="<%= today %>" value="<%= fields.from %>" required></label>
+        <label>Au<input name="to" type="date" max="<%= today %>" value="<%= fields.to %>" required></label></div>
+        <% if(previous.some(b=>b.kind==='avancement')) { %><p class="notice">Un avancement antérieur a été saisi à la main. Choisis une période qui ne reprend pas les travaux de cette facture.</p><% } %>
+      <% } else { %>
+        <p>Reprend l’ensemble du chantier. Les factures d’acompte et d’avancement sont déduites dans le brouillon. Le chantier ne sera archivé qu’à la validation.</p>
+      <% } %>
+      <label>TVA des lignes proposées<select name="vat" required>
+        <option value="">Choisir</option>
+        <% for(const v of ['6','21','reverse']) { %><option value="<%= v %>"<%= fields.vat===v?' selected':'' %>><%= v==='reverse'?'Autoliquidation (travaux immobiliers)':v+' %' %></option><% } %>
+      </select></label>
+      <button type="submit">Préparer le brouillon</button>
+    </form>
+  </section>
+<% } %>
+<%- include('partials/foot') %>

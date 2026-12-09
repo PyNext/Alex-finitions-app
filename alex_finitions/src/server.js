@@ -15,6 +15,8 @@ const { purchaseStore, purchaseConfig, createPurchaseSync, installPurchasePages 
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
+const { REVERSE_VAT_NOTICE } = require('./reverse-vat');
+const { ProjectBillingError, KINDS: projectBillKinds } = require('./project-billing');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
 const { createZoneSync, connectSupervisor } = require('./ha-zones');
 const {installBankOctopus} = require('./bank-octopus');
@@ -335,19 +337,20 @@ function mobileBack(view, data) {
     case 'clients-list':
     case 'articles-list':
     case 'invoices-list': return '/menu';
-    case 'quote-form': return data.invoice ? '/factures' : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis';
+    case 'quote-form': return data.invoice ? (data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures') : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis';
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
-    case 'invoice-details': return '/factures';
+    case 'invoice-details': return data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures';
     case 'credit-note-form':
     case 'accounting-check':
     case 'bank-receipts':
     case 'bank-sales-bulk':
     case 'bank-sale-picker':
     case 'bank-receipt': return data.backUrl;
-    case 'chantiers-list': return data.fiche ? '/clients/' + data.fiche.id : '/menu';
+    case 'chantiers-list': return data.archived ? '/chantiers' : data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
-    case 'chantier-detail': return '/chantiers';
+    case 'chantier-detail': return data.p.archived ? '/chantiers?anciens=1' : '/chantiers';
+    case 'chantier-billing': return '/chantiers/' + data.p.id + '#facturation-chantier';
     case 'chantier-day': return '/chantiers/' + data.p.id + '#heures';
     case 'vat-demo': return '/tva-estimee?periode=' + data.period.from;
     case 'octopus-purchases':
@@ -1241,7 +1244,7 @@ function applyLineAction(lines, action, body, defaultVat) {
   return errors;
 }
 
-function linesToDb(formLines) {
+function linesToDb(formLines, reverse = false) {
   const errors = [];
   const dbLines = formLines.filter((line) => !lineIsEmpty(line)).map((line, index) => {
     const label = index + 1;
@@ -1262,12 +1265,12 @@ function linesToDb(formLines) {
     }
     const qty = parseDecimal(line.qty, 3);
     const price = parseDecimal(line.price, 2);
-    const vat = Number(line.vat);
+    const vat = reverse ? 0 : Number(line.vat);
     if (qty == null) errors.push(`Ligne ${label} : quantité invalide.`);
     else if (qty < 0) errors.push(`Ligne ${label} : la quantité ne peut pas être négative.`);
     if (price == null) errors.push(`Ligne ${label} : prix invalide.`);
     else if (price < 0) errors.push(`Ligne ${label} : le prix ne peut pas être négatif.`);
-    if (vat !== 6 && vat !== 21) errors.push(`Ligne ${label} : la TVA doit être 6 % ou 21 %.`);
+    if (!reverse && vat !== 6 && vat !== 21) errors.push(`Ligne ${label} : la TVA doit être 6 % ou 21 %.`);
     if (line.unit.length > 20) errors.push(`Ligne ${label} : unité trop longue.`);
     return {
       line_type: 'poste',
@@ -1275,7 +1278,7 @@ function linesToDb(formLines) {
       quantity_milli: qty == null || qty < 0 ? 0 : qty,
       unit: line.unit,
       unit_price_cents: price == null || price < 0 ? 0 : price,
-      vat_rate: vat === 6 ? 6 : 21,
+      vat_rate: reverse ? 0 : (vat === 6 ? 6 : 21),
       is_optional: line.optional ? 1 : 0,
     };
   }).filter(Boolean);
@@ -1340,7 +1343,7 @@ function formLinesFromDb(lines) {
     qty: line.line_type === 'poste' ? formatQtyInput(line.quantity_milli) : '',
     unit: line.unit || '',
     price: line.line_type === 'poste' ? formatFixed(line.unit_price_cents, 2) : '',
-    vat: String(line.vat_rate || 21),
+    vat: String(line.vat_rate ?? 21),
     optional: line.is_optional === 1,
   }));
 }
@@ -1366,14 +1369,14 @@ function quoteViewFromHeader(existing, header) {
   };
 }
 
-function decorateLines(formLines) {
+function decorateLines(formLines, allowNegative = false) {
   let number = 0;
   return formLines.map((line) => {
     const poste = line.type === 'poste';
     if (poste) number += 1;
     const qty = parseDecimal(line.qty, 3);
     const price = parseDecimal(line.price, 2);
-    const total = poste && qty != null && price != null && qty >= 0 && price >= 0
+    const total = poste && qty != null && price != null && qty >= 0 && (allowNegative || price >= 0)
       ? lineTotalCents(qty, price)
       : 0;
     return { ...line, number: poste ? number : null, totalLabel: formatMoney(total) };
@@ -1406,7 +1409,7 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
     pointJSON: gps ? JSON.stringify(gps) : '',
     siteDifferent, defaultAddress, shownAddress,
     billing: statusCode === 200 && quote.id ? db.invoiceForQuote(quote.id) : null,
-    canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte',
+    canBill: statusCode === 200 && Boolean(quote.id) && quote.status === 'accepte' && !db.chantiers().billing.blocksQuote(quote.id),
     quote,
     lines: decorateLines(formLines),
     totals,
@@ -1647,19 +1650,26 @@ app.get('/devis/:id/pdf', async (req, res, next) => {
 
 app.post('/devis/:id/facturer', (req, res) => {
   const date = todayISO();
-  const result = db.createInvoiceFromQuote(Number(req.params.id), date, addDays(date, 15));
+  const quoteId=Number(req.params.id);
+  if (Number.isSafeInteger(quoteId) && db.chantiers().billing.blocksQuote(quoteId)) {
+    return res.status(409).type('text/plain').send('Continue la facturation depuis la fiche chantier.');
+  }
+  const result = db.createInvoiceFromQuote(quoteId, date, addDays(date, 15));
   if (result.error === 'missing') return res.status(404).type('text/plain').send('Devis introuvable.');
   if (result.error) return res.status(409).type('text/plain').send('Seul un devis accepté peut être comptabilisé.');
   return redirect(req, res, `/factures/${result.id}`);
 });
 
 function renderInvoiceEdit(req, res, invoice, formLines, errors = [], statusCode = 200) {
+  const projectBill = db.chantiers().billing.info(invoice.id);
+  const deductions = projectBill?.kind === 'finale' ? db.chantiers().billing.deductions(projectBill.chantier_id) : null;
   return render(req, res.status(statusCode), 'quote-form', {
     title: 'Facture en brouillon',
     invoice,
     quote: invoice,
     lines: decorateLines(formLines),
-    totals: summarize(linesToDb(formLines).dbLines),
+    totals: summarize([...linesToDb(formLines, Boolean(projectBill?.reverse_vat)).dbLines,...(deductions?.rows||[])]),
+    projectBill, deductions, projectBillKinds,
     errors,
     saved: statusCode === 200 && req.query.ok === '1',
     clients: db.listClients(),
@@ -1671,8 +1681,8 @@ function renderInvoiceDetails(req, res, invoice, errors = [], statusCode = 200) 
   const lines = db.getInvoiceLines(invoice.id);
   return render(req, res.status(statusCode), 'invoice-details', {
     title: `Facture ${invoice.number}`,
-    invoice,
-    lines: decorateLines(formLinesFromDb(lines)),
+    invoice, projectBill:db.chantiers().billing.info(invoice.id), projectBillKinds, reverseVatNotice:REVERSE_VAT_NOTICE,
+    lines: decorateLines(formLinesFromDb(lines), true),
     totals: summarize(lines),
     credit: credits.snapshot(invoice,summarize(lines)),
     refundToken: crypto.randomUUID(),
@@ -1719,7 +1729,8 @@ app.get('/factures/:id', (req, res) => {
 app.post('/factures/:id/supprimer', (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return missingInvoice(res);
-  if (db.deleteDraftInvoice(id)) return redirect(req, res, '/factures');
+  const projectBill=db.chantiers().billing.info(id);
+  if (db.deleteDraftInvoice(id)) return redirect(req, res, projectBill?'/chantiers/'+projectBill.chantier_id+'#facturation-chantier':'/factures');
   if (!db.getInvoice(id)) return missingInvoice(res);
   return res.status(409).type('text/plain').send('Seule une facture en brouillon peut être effacée.');
 });
@@ -1728,6 +1739,8 @@ app.post('/factures/:id', (req, res) => {
   const current = db.getInvoice(Number(req.params.id));
   if (!current) return missingInvoice(res);
   if (current.status !== 'brouillon') return lockedInvoice(res);
+  const projectBill = db.chantiers().billing.info(current.id);
+  if (projectBill && req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
   const action = String(req.body.action || 'save');
   const errors = [];
   if (!/^(save|validate|add_(titre|sous_titre|texte|poste|article)|(up|down|delete):[0-9]+)$/.test(action)) {
@@ -1738,7 +1751,8 @@ app.post('/factures/:id', (req, res) => {
     date: String(req.body.date || '').trim(),
     due_date: String(req.body.due_date || '').trim(),
     jobsite_address: cleanText(req.body.jobsite_address),
-    default_vat_rate: Number(req.body.default_vat_rate),
+    default_vat_rate: projectBill?.reverse_vat ? 21 : Number(req.body.default_vat_rate),
+    reverseConfirmed: req.body.reverse_confirm === 'oui',
   };
   if (!isValidISODate(invoice.date)) errors.push('Indiquez une date de facture valide.');
   if (!isValidISODate(invoice.due_date)) errors.push('Indiquez une date d’échéance valide.');
@@ -1747,7 +1761,8 @@ app.post('/factures/:id', (req, res) => {
   }
   if (![6, 21].includes(invoice.default_vat_rate)) errors.push('La TVA par défaut doit être 6 % ou 21 %.');
   if (invoice.jobsite_address.length > 1000) errors.push('L’adresse du chantier est trop longue.');
-  if (req.body.client_id !== 'snapshot') {
+  if (projectBill && req.body.client_id !== 'snapshot') errors.push('Le client doit rester celui du chantier.');
+  if (!projectBill && req.body.client_id !== 'snapshot') {
     const client = clientById(req.body.client_id);
     if (!client) errors.push('Choisissez un client.');
     else Object.assign(invoice, {
@@ -1762,7 +1777,8 @@ app.post('/factures/:id', (req, res) => {
   if (!invoice.client_name.trim()) errors.push('Choisissez un client.');
   const formLines = parseFormLines(req.body);
   const actionErrors = applyLineAction(formLines, action, req.body, invoice.default_vat_rate);
-  const { errors: lineErrors, dbLines } = linesToDb(formLines);
+  if (projectBill?.reverse_vat) for (const line of formLines) if (line.type==='poste') line.vat='0';
+  const { errors: lineErrors, dbLines } = linesToDb(formLines, Boolean(projectBill?.reverse_vat));
   errors.push(...actionErrors, ...lineErrors);
   if (action === 'validate' && !dbLines.some((line) => line.line_type === 'poste')) {
     errors.push('Ajoutez au moins un poste avant de valider la facture.');
@@ -1774,9 +1790,17 @@ app.post('/factures/:id', (req, res) => {
   const final = action === 'validate' ? {
     company: companyForInvoice(db.getSettings()),
     logo: fs.readFileSync(currentLogoPath()),
+    projectStamp: typeof req.body.project_stamp==='string' ? req.body.project_stamp : '',
     notice: dbLines.some((line) => line.line_type === 'poste' && line.vat_rate === 6) ? (current.reduced_vat_notice || REDUCED_VAT_NOTICE) : '',
   } : null;
-  if (!db.saveInvoice(invoice.id, invoice, dbLines, final)) return lockedInvoice(res);
+  try {
+    const saved=projectBill && final ? db.chantiers().billing.saveFinal(invoice,dbLines,final)
+      : db.saveInvoice(invoice.id,invoice,dbLines,final);
+    if (!saved) return lockedInvoice(res);
+  } catch(e) {
+    if (!(e instanceof ProjectBillingError)) throw e;
+    return renderInvoiceEdit(req,res,invoice,formLines,[e.message],409);
+  }
   if (final) void zoneSync?.kick();
   return redirect(req, res, `/factures/${invoice.id}${final ? '' : '?ok=1'}`);
 });
@@ -1842,7 +1866,7 @@ app.get('/factures/:id/notes-de-credit/:noteId/pdf',async(req,res,next)=>{
   try {
     const pdf=await renderPdf({
       quote:{...invoice,number:note.number,date:note.date}, invoice:true, credit:{...note,original:invoice.number,originalDate:invoice.date},
-      lines:[6,21].filter(rate=>note['base'+rate]>0).map(rate=>({line_type:'poste',description:'Montant crédité à '+rate+' %',quantity_milli:1000,unit:'forfait',unit_price_cents:note['base'+rate],vat_rate:rate})),
+      lines:[0,6,21].filter(rate=>note['base'+rate]>0).map(rate=>({line_type:'poste',description:rate ? 'Montant crédité à '+rate+' %' : 'Montant crédité en autoliquidation',quantity_milli:1000,unit:'forfait',unit_price_cents:note['base'+rate],vat_rate:rate})),
       settings:JSON.parse(invoice.company_snapshot),logoPath:invoice.logo_snapshot?Buffer.from(invoice.logo_snapshot):null,
     });
     res.set({'Cache-Control':'no-store','Content-Type':'application/pdf','Content-Disposition':`inline; filename="note-de-credit-${note.number}.pdf"`});
@@ -1856,7 +1880,7 @@ app.get('/factures/:id/pdf', async (req, res, next) => {
   if (!invoice.number) return res.status(409).type('text/plain').send('Validez la facture avant de créer le PDF.');
   try {
     const pdf = await renderPdf({
-      quote: invoice,
+      quote: { ...invoice, projectBill:db.chantiers().billing.info(invoice.id) },
       invoice: true,
       lines: db.getInvoiceLines(invoice.id),
       settings: JSON.parse(invoice.company_snapshot),

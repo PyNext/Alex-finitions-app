@@ -8,6 +8,7 @@ const { defaultSite } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, MARGIN, STOCK } = require('./chantier');
 
+const { KINDS, ProjectBillingError } = require('./project-billing');
 const { projectInvoiceKey, uniqueProjectPurchases } = require('./project-invoice-key');
 const store = db.chantiers;
 const text = (value) => typeof value === 'string' ? value.trim() : '';
@@ -45,13 +46,15 @@ function registerWebhook(app) {
 
 function registerChantierPages(app, { render, redirect, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
-    title: 'Chantiers', projects: store().list(), fiche: null, proposalCount:projectProposalCount(),
+    title: req.query.anciens === '1' ? 'Anciens chantiers' : 'Chantiers',
+    archived: req.query.anciens === '1', projects: store().list().filter(p => Boolean(p.archived) === (req.query.anciens === '1')),
+    fiche: null, proposalCount:req.query.anciens === '1' ? 0 : projectProposalCount(),
   }));
   app.get('/clients/:id/chantiers', (req, res) => {
     const client = db.getClient(numId(req.params.id));
     if (!client) return missing(res, 'Client');
     return render(req, res, 'chantiers-list', {
-      title: 'Chantiers de ' + client.name, projects: store().forClient(client.id), fiche: client,
+      title: 'Chantiers de ' + client.name, projects: store().forClient(client.id), fiche: client, archived:false,
     });
   });
   const createForm = (req, res, fields, errors = []) => {
@@ -125,6 +128,8 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
         : req.query.equipe==='retenter' ? 'L’effectif a changé. Vérifie le nombre affiché et réessaie.' : '',
       rateError, rateInput: rateInput ?? formatFixed(p.rate_cents, 2), rateSaved: req.query.tarif === 'ok',
       margin: MARGIN, formatQtyInput, saved: req.query.ok === '1',
+      billing: db.chantiers().billing.history(p.id), previousBills: db.chantiers().billing.manual(p.id), billingKinds:KINDS,
+      quoteBill: p.quote_id ? db.invoiceForQuote(p.quote_id) : null,
     });
   }
   app.get('/chantiers/:id', project, (req, res) => detail(req, res));
@@ -136,6 +141,86 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
       return detail(req, res.status(400), 'Indique un tarif entre 0 et 9 999,99 € HTVA/h.', raw.slice(0, 7));
     }
     return redirect(req, res, root(p) + '?tarif=ok#titre-synthese');
+  });
+  function billingForm(req,res,input={},error='') {
+    const p=req.chantier, billing=db.chantiers().billing;
+    const history=billing.history(p.id), draft=history.find(i=>i.status==='brouillon');
+    const previous=billing.manual(p.id);
+    const kind=Object.hasOwn(KINDS,input.kind) ? input.kind : 'avancement';
+    const lastEnd=history.filter(i=>i.period_to).map(i=>i.period_to).sort().at(-1);
+    const costs=uniqueProjectPurchases(store().expenses(p.id),projectPurchases(p.id));
+    const dates=[...store().days(p.id).map(d=>d.day),...store().expenses(p.id).map(e=>e.day),...costs.map(e=>e.day)].sort();
+    const start=lastEnd ? adjacentDay(lastEnd,1) : dates[0] || dayKey();
+    return render(req,res.status(error?400:200),'chantier-billing',{
+      title:'Créer une facture',p,kind,kinds:KINDS,draft,previous,
+      priorMode:input.priorMode || false, error, today:dayKey(),
+      fields:{from:start,to:dayKey(),vat:'',amount:'',ref:'',date:dayKey(),priorKind:'acompte',...input},
+    });
+  }
+  app.get('/chantiers/:id/facturation', project, (req,res)=>{
+    const p=req.chantier;
+    if (p.archived || (p.quote_id && db.invoiceForQuote(p.quote_id))) return redirect(req,res,root(p));
+    return billingForm(req,res,{kind:text(req.query.type),priorMode:req.query.anterieure==='1'});
+  });
+  const billedAmount = value => /^\d{1,6}(?:[,.]\d{1,2})?$/.test(value) ? parseDecimal(value,2) : null;
+  const poste = (description,cents,vat) => ({line_type:'poste',description,unit:'forfait',quantity_milli:1000,unit_price_cents:cents,vat_rate:vat});
+  app.post('/chantiers/:id/facturation', project, (req,res)=>{
+    if (req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
+    const p=req.chantier, body=req.body||{};
+    const input={kind:text(body.kind),vat:text(body.vat),amount:text(body.amount).slice(0,20),
+      from:text(body.from),to:text(body.to)};
+    const {kind,from,to}=input, reverse=input.vat==='reverse', vat=reverse?0:Number(input.vat);
+    try {
+      if (!Object.hasOwn(KINDS,kind)||!['6','21','reverse'].includes(input.vat)) throw new ProjectBillingError('Choisis le type de facture et vérifie le régime de TVA.');
+      const amount=billedAmount(input.amount);
+      if (kind==='acompte' && !(amount>0)) throw new ProjectBillingError('Indique le montant HTVA de l’acompte.');
+      if (kind==='avancement' && (!validDay(from)||!validDay(to)||to<from)) throw new ProjectBillingError('Choisis une période valide, jusqu’à aujourd’hui.');
+      const date=dayKey();
+      const id=db.chantiers().billing.create(p.id,{kind,vat,reverse,date,due:adjacentDay(date,15),from:kind==='avancement'?from:null,to:kind==='avancement'?to:null}, project=>{
+        if(kind==='acompte') return [poste('Acompte sur travaux · '+project.name,amount,vat)];
+        const inPeriod=x=>kind!=='avancement'||(x.day>=from&&x.day<=to);
+        const days=store().days(p.id).filter(inPeriod);
+        const local=store().expenses(p.id);
+        const remote=uniqueProjectPurchases(local,projectPurchases(p.id));
+        const values=totals(days,[...local,...remote].filter(inPeriod),p.rate_cents);
+        const result=[];
+        if (values.labor) result.push(poste('Main-d’œuvre · '+hourFormat.format(values.hours)+' h × '+formatMoney(p.rate_cents)+'/h',values.labor,vat));
+        if (values.materials+values.margin>0) result.push(poste('Matériaux (marge incluse)',values.materials+values.margin,vat));
+        return result;
+      });
+      return redirect(req,res,'/factures/'+id);
+    } catch (e) {
+      if (!(e instanceof ProjectBillingError)) throw e;
+      return billingForm(req,res,input,e.message);
+    }
+  });
+  app.post('/chantiers/:id/facturation/anterieure', project, (req,res)=>{
+    if (req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
+    const p=req.chantier, body=req.body||{};
+    const input={priorMode:true,priorKind:text(body.priorKind),ref:text(body.ref).slice(0,121),
+      date:text(body.date),amount:text(body.amount).slice(0,20),vat:text(body.vat)};
+    const amount=billedAmount(input.amount);
+    try {
+      if (!['acompte','avancement'].includes(input.priorKind)||!validDay(input.date)||
+          !input.ref||input.ref.length>120||!(amount>0)||!['0','6','21','reverse'].includes(input.vat)) {
+        throw new ProjectBillingError('Renseigne la référence, la date, le montant HTVA et le taux de la facture déjà émise.');
+      }
+      db.chantiers().billing.addPrior(p.id,{kind:input.priorKind,ref:input.ref,date:input.date,base:amount,vat:input.vat==='reverse'?0:Number(input.vat),reverse:input.vat==='reverse'});
+      return redirect(req,res,root(p)+'#facturation-chantier');
+    } catch(e) {
+      if (!(e instanceof ProjectBillingError)) throw e;
+      return billingForm(req,res,input,e.message);
+    }
+  });
+  app.post('/chantiers/:id/facturation/anterieure/:prior/supprimer', project, (req,res)=>{
+    if (req.get('sec-fetch-site')==='cross-site') return res.sendStatus(403);
+    try {
+      if (!db.chantiers().billing.removePrior(req.chantier.id,numId(req.params.prior))) return missing(res,'Référence');
+      return redirect(req,res,root(req.chantier)+'#facturation-chantier');
+    } catch(e) {
+      if (!(e instanceof ProjectBillingError)) throw e;
+      return res.status(409).type('text').send(e.message);
+    }
   });
   const formDay = (req, res, key, values, revision, errors = [], status = 400) => render(req, res.status(errors.length ? status : 200), 'chantier-day', {
     title: 'Modifier la journée', p: req.chantier, key, values, revision, errors,
