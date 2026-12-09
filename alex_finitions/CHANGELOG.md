@@ -1,3 +1,8 @@
+## 1.8.67
+- Menu : les paiements à rapprocher n’affichent plus de pastille sur Factures. La pastille reste sur Banque et le raccourci de l’accueil.
+- Banque : choix de fichier regroupés, trois textes explicatifs retirés et suivi bancaire en lignes cliquables.
+- Menu Documents Octopus : lecture des journaux d’achats et de ventes hors Peppol, onglet Peppol et accès aux autres fichiers dans le portail.
+
 ## 1.8.66
 - Heures chantier : provenance et notes retirées de la liste sans effacer les données. Les réglages −/+ et le nombre de personnes sont centrés en hauteur sur chaque journée.
 - Paiements à rapprocher : touche le mouvement à gauche pour l’ouvrir, ou utilise le bouton Ventes Octopus à droite.

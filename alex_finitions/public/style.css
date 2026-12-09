@@ -994,6 +994,8 @@ body.login main {
   .mobile-money {
     background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 8px 10px 4px;
   }
+  .mobile-money-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .mobile-money-head .bank-as-of { text-align: right; }
   .mobile-money-coverage > summary, .mobile-money-unpaid {
     display: flex; align-items: center; gap: 7px; min-height: 44px;
     color: var(--ink); text-decoration: none; cursor: pointer; list-style: none;
@@ -1604,11 +1606,11 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 }
 
 /* Reserve the corner for the count, not the middle of the label. */
-:is(a, h2, summary, .bank-work > li):has(> .proposal-badge:not(.proposal-badge-overlay):not([hidden])) {
+:is(a, h2, summary):has(> .proposal-badge:not(.proposal-badge-overlay):not([hidden])) {
   position: relative;
   padding-inline-end: 36px;
 }
-:is(a, h2, summary, .bank-work > li) > .proposal-badge:not(.proposal-badge-overlay) {
+:is(a, h2, summary) > .proposal-badge:not(.proposal-badge-overlay) {
   position: absolute;
   inset-block-start: 3px;
   inset-inline-end: 4px;
@@ -1616,3 +1618,30 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
   pointer-events: none;
   z-index: 1;
 }
+
+.bank-import-sources { display: grid; gap: 7px; }
+.bank-import-sources [data-drive-status]:empty,
+.bank-import-sources [data-folder-status]:empty { display: none; }
+.bank-import-sources :is([data-drive-pick], [data-folder-open]) { width: 100%; }
+.bank-work { margin: 0; padding: 0; list-style: none; }
+.bank-work li { border-top: 1px solid var(--line); }
+.bank-followup-link {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center;
+  min-height: 51px; gap: 6px; padding: 6px 6px 6px 0; text-decoration: none; color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bank-followup-link > span:first-child { min-width: 0; }
+.bank-followup-link small { display: block; color: var(--muted); font-size: .74rem; }
+.bank-followup-link:is(:hover, :focus-visible) strong { text-decoration: underline; }
+.bank-followup-chevron { color: var(--muted); font-size: 1.15rem; }
+.bank-vat-periods { margin-top: 6px; font-size: .79rem; }
+
+.octopus-documents .hint { margin: 8px 0; }
+.octopus-documents-list { list-style: none; padding: 0; margin: 4px 0; }
+.octopus-documents-list > li {
+  border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0,1fr) max-content;
+  align-items: center; gap: 8px; padding: 6px 0; min-height: 44px; overflow-wrap: anywhere;
+}
+.octopus-documents-list > li div:last-child { text-align: right; }
+.octopus-documents-list strong { font-size: .85rem; }
+.octopus-documents-list small { display: block; font-size: .74rem; color: var(--muted); }

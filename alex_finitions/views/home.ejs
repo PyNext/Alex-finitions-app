@@ -42,19 +42,22 @@
     </a>
   </section>
   <section class="mobile-home-section mobile-money" aria-labelledby="mobile-money-title">
-    <h2 id="mobile-money-title">Argent</h2>
+    <header class="mobile-money-head">
+      <h2 id="mobile-money-title">Argent</h2>
+      <%- include('partials/bank-as-of', { day:finance.bankThrough }) %>
+    </header>
     <% const coverage = finance.coverage; const cash = finance.cashflow;
        const fallback = !cash.count && cash.period.view === 'mois';
        const value = cash.mixed ? null : cash.count ? cash.net : fallback && coverage.hasFixed ? coverage.cents : null; %>
     <a class="mobile-money-coverage" href="<%= base %>/solde">
-      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small><% if(value!==null && cash.to) { %><%- include('partials/bank-as-of', { day:cash.to }) %><% } %></span>
+      <span><strong><%= fallback ? 'Solde estimé du mois' : cash.period.title %></strong><small><%= cash.mixed ? 'Plusieurs comptes · voir détail' : cash.count ? cash.period.label : fallback && coverage.hasFixed ? 'Estimation Batibot · importer un CSV' : 'Importer un CSV' %></small></span>
       <% if(value !== null) { %><strong class="coverage-value<%= value < 0 ? ' coverage-negative' : '' %>"><%= value > 0 ? '+' : '' %><%= formatMoney(value) %></strong><% } %>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
     <a class="mobile-money-unpaid" href="<%= base %>/factures?statut=validee">
       <span>À encaisser</span><strong><%= formatMoney(finance.unpaidTotal) %></strong><span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
-    <%- include('partials/cashflow-chart', { chart: finance.cashflowHistory, chartId: 'cash-history-mobile' }) %>
+    <%- include('partials/cashflow-chart', { chart: finance.cashflowHistory, chartId: 'cash-history-mobile', hideBankDates: true }) %>
   </section>
   <section class="mobile-home-section mobile-home-costs" aria-label="Frais fixes et facturation">
     <a class="mobile-home-task mobile-home-fixed" href="<%= base %>/frais-fixes">
@@ -86,12 +89,11 @@
     <% } %>
     <% } %>
     <% if (finance.peppol || !vatEstimateEnabled) { %>
-    <a class="mobile-home-task mobile-home-fixed" href="<%= base %><%= finance.peppol ? '/achats-peppol' : '/tva-estimee' %>">
+    <a class="mobile-home-task mobile-home-fixed" href="<%= base %><%= finance.peppol ? '/documents-octopus' : '/tva-estimee' %>">
       <span class="mobile-menu-icon mobile-menu-icon-argent"><%- include('partials/mobile-icon', { icon: 'factures' }) %></span>
       <%- include('partials/proposal-badge', {count:finance.projectProposals,description:'propositions de chantier'}) %>
       <% if(finance.peppol) { %>
-      <span><strong>Achats Peppol</strong><small><%= finance.peppol.totals.count %> repris<% if(finance.peppol.issues) { %> · <%= finance.peppol.issues %> non repris<% } %></small></span>
-      <span class="mobile-home-fixed-total"><%= formatMoney(finance.peppol.totals.gross) %><small>ce trimestre</small></span>
+      <span><strong>Documents Octopus</strong><small>Achats, ventes et Peppol</small></span>
       <% } else { %><span><strong>Peppol</strong><small>En attente de la connexion Peppol</small></span><% } %>
       <span class="mobile-home-chevron" aria-hidden="true">›</span>
     </a>
@@ -105,7 +107,7 @@
 <div class="desktop-only desktop-home-title desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
-<div class="desktop-only vat-home-desktop"><% if(finance.fixedProposals.unique) { %><a class="btn secondary" href="<%= base %>/frais-fixes" aria-label="Frais fixes : <%= finance.fixedProposals.unique %> à vérifier">Frais fixes <span class="proposal-badge"><%= finance.fixedProposals.unique %></span></a><% } %><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/achats-peppol">Achats Peppol · <%= finance.peppol.totals.count %> repris <%- include('partials/proposal-badge',{count:finance.projectProposals,description:'propositions de chantier'}) %></a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
+<div class="desktop-only vat-home-desktop"><% if(finance.fixedProposals.unique) { %><a class="btn secondary" href="<%= base %>/frais-fixes" aria-label="Frais fixes : <%= finance.fixedProposals.unique %> à vérifier">Frais fixes <span class="proposal-badge"><%= finance.fixedProposals.unique %></span></a><% } %><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/documents-octopus">Documents Octopus <%- include('partials/proposal-badge',{count:finance.projectProposals,description:'propositions de chantier'}) %></a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
 <a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %><% if(!finance.cashflow.mixed && finance.cashflow.to) { %> <%- include('partials/bank-as-of', { day:finance.cashflow.to }) %><% } %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>
 <% if (finance.vatReminder) { %><a class="btn secondary" href="<%= base %>/tva-estimee?periode=<%= finance.vatReminder.from %>#controle">Contrôle TVA · <%= finance.vatReminder.label %></a><% } %></div>

@@ -13,7 +13,7 @@
   <nav aria-label="Menu Batibot" id="mobile-menu-groups">
     <% for (const [section, items] of [
       ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers']]],
-      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent'], ['Achats Peppol', '/achats-peppol', 'factures']]],
+      ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent'], ['Documents Octopus', '/documents-octopus', 'factures']]],
       ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
       ['Compte', [['Profil et réglages', '/reglages', 'compte'], ['Connexion Octopus', '/connexion-octopus', 'compte']]],
     ]) { %>
@@ -36,7 +36,7 @@
   <nav class="menu-list" aria-label="Menu">
     <a href="<%= base %>/chantiers">Chantiers</a>
     <a href="<%= base %>/factures">Factures</a>
-    <% for(const [label,url] of [['Banque','/banque'],['Frais fixes','/frais-fixes'],['Achats Peppol','/achats-peppol']]) { %>
+    <% for(const [label,url] of [['Banque','/banque'],['Frais fixes','/frais-fixes'],['Documents Octopus','/documents-octopus']]) { %>
     <a href="<%= base + url %>"><%= label %> <%- include('partials/proposal-badge',{count:proposalCounts[url]||0,description:'actions à traiter'}) %></a>
     <% } %>
     <a href="<%= base %>/articles">Articles</a>

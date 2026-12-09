@@ -93,7 +93,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
     f.append('statements',new Blob([csv(...amounts.map(([d,a,opts])=>row(bankDay(d),a,opts)))]),name);
     return post('/banque/import',f);
   };
-  assert.match(await(await get('/')).text(),new RegExp(ingress+'/solde'));
+  const initialHome=await(await get('/')).text();
+  assert.match(initialHome,new RegExp(ingress+'/solde'));
+  assert.doesNotMatch(initialHome,/Banque à jour au/);
   const initialBalance=await(await get('/solde')).text();
   assert.match(initialBalance,/Aucun mouvement affiché/);
   assert.doesNotMatch(initialBalance,/Banque à jour au/);
@@ -118,7 +120,10 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.doesNotMatch(await(await get('/factures')).text(),/Paiements à rapprocher|aria-label="1 entrées à traiter"/);
   assert.match(homeBefore,/aria-label="1 entrée à traiter">1/);
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
-  assert.match(homeBefore.split('id="cash-history-mobile"')[0],freshness);
+  const moneyCard=homeBefore.split('<section class="mobile-home-section mobile-money"')[1].split('</section>')[0];
+  const moneyHead=moneyCard.split('<header class="mobile-money-head">')[1].split('</header>')[0];
+  assert.match(moneyHead,freshness);
+  assert.equal((moneyCard.match(/Banque à jour au/g)||[]).length,1);
   assert.match(homeBefore.match(/<div class="desktop-only vat-home-desktop">[\s\S]*?<\/div>/)[0],freshness);
   assert.doesNotMatch(homeBefore.match(/<a class="mobile-money-unpaid"[\s\S]*?<\/a>/)[0],/Banque à jour au/);
   const chartBefore=homeBefore.split('id="cash-history-mobile"')[1].split('</section>')[0];
@@ -162,7 +167,10 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.doesNotMatch(recap,/mise à jour en attente|nouveau mouvement/);
   assert.match(recap,/1 proposition à vérifier/);
   assert.match(recap,/2 débits à contrôler/);
-  assert.match(recap,/Plus tard/);
+  assert.doesNotMatch(recap,/Plus tard|indique la date du dernier mouvement|Batibot conserve localement|Le solde se recalcule à l’import/);
+  for (const route of ['/solde','/frais-fixes/import','/banque/encaissements','/banque/justificatifs']) {
+    assert.ok(recap.includes('class="bank-followup-link" href="'+ingress+route+'"'));
+  }
   assert.match(await(await get('/banque')).text(),/1 proposition à vérifier/);
   const fees=await(await get('/frais-fixes/import')).text();
   const firstCard=fees.match(/<section class="card stack">([\s\S]*?)<\/section>/)?.[1];
@@ -170,7 +178,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.match(fees,/Logiciel Annuel Démo[\s\S]*?Jour bancaire/);
   const proposal=/name="proposal" value="([^"]+)"/.exec(fees)[1];
   assert.equal((await post('/frais-fixes/import/ignorer',new URLSearchParams({proposal}))).status,200);
-  assert.match(await(await get('/banque')).text(),/0 propositions à vérifier/);
+  assert.match(await(await get('/banque')).text(),/Aucune proposition à vérifier/);
   assert.doesNotMatch(await(await get('/frais-fixes/import')).text(),/name="proposal"/);
   assert.equal(db.listFixedCosts().find(c=>c.title==='Logiciel Annuel Démo').bank_day, undefined);
   assert.equal(db.listFixedCosts().find(c=>c.title==='Logiciel Annuel Démo').amount_cents,5500);
@@ -187,7 +195,7 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.doesNotMatch(quarterVat,/>Mettre à jour\s*</);
   const pastHash=/name="hash" value="([a-f0-9]{64})"/.exec(quarterVat)[1];
   assert.equal((await post('/tva-estimee/banque/classer',new URLSearchParams({period:prior,hash:pastHash,action:'not_purchase'}))).status,302);
-  assert.match(await(await get('/banque')).text(),/0 débits à contrôler/);
+  assert.match(await(await get('/banque')).text(),/Aucun débit à contrôler/);
 
   assert.match(await(await get('/solde?vue=trimestre&periode='+prior)).text(),/-55,00\s+€/);
 

@@ -510,6 +510,12 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const home=await (await get('/')).text();
   assert.match(home,/Devis à envoyer[\s\S]*class="mobile-home-task mobile-home-reconcile" href="\/banque\/encaissements"[\s\S]*aria-label="3 entrées à traiter"/);
   assert.doesNotMatch(home.split('id="mobile-money-title"')[1].split('</section>')[0],/Paiements à rapprocher/);
+  const menu=await (await get('/menu')).text();
+  const menuInvoices=menu.match(/<a href="\/factures" data-menu-link>[\s\S]*?<\/a>/)?.[0];
+  const menuBank=menu.match(/<a href="\/banque" data-menu-link>[\s\S]*?<\/a>/)?.[0];
+  assert.ok(menuInvoices && menuBank);
+  assert.doesNotMatch(menuInvoices,/proposal-badge/);
+  assert.match(menuBank,/aria-label="3 actions à traiter">3/);
   const lateLink=home.match(/<a [^>]+aria-label="Factures en retard : (\d+)"[^>]*>[\s\S]*?<\/a>/);
   assert.ok(lateLink);
   // Invoice tests can leave other late invoices; compare with the filtered list,

@@ -28,7 +28,7 @@
                   <% } %>
                 </div>
                 <% if(month.count) { %>
-                  <%- include('bank-as-of', { day:month.last }) %>
+                  <% if(typeof hideBankDates === 'undefined' || !hideBankDates) { %><%- include('bank-as-of', { day:month.last }) %><% } %>
                   <dl>
                     <% for(const [label,cents,kind] of [['Entrées',month.entries,'entry'],['Sorties',month.exits,'exit']]) { %>
                       <div>

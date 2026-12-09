@@ -1,0 +1,47 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Documents Octopus</h1></div>
+<section class="card octopus-documents">
+  <% const href=(quarter,type,n=1)=>base+'/documents-octopus?trimestre='+quarter+'&type='+type+(n>1?'&page='+n:''); %>
+  <div class="peppol-period-heading">
+    <nav class="peppol-period-navigation" aria-label="Trimestre">
+      <% if(previous>='2000-01-01') { %><a class="btn secondary" href="<%= href(previous,mode) %>" aria-label="Trimestre précédent">‹</a><% } %>
+      <h2><%= period.label %></h2>
+      <% if(next) { %><a class="btn secondary" href="<%= href(next,mode) %>" aria-label="Trimestre suivant">›</a><% } %>
+    </nav>
+    <% if(period.from!==current.from) { %><a href="<%= href(current.from,mode) %>">Trimestre en cours</a><% } %>
+  </div>
+  <nav class="peppol-tabs" aria-label="Documents">
+    <% for(const [type,label] of Object.entries(modes)) { %>
+      <a class="btn <%= mode===type?'peppol-tab-selected':'secondary' %>" href="<%= href(period.from,type) %>"<% if(mode===type) { %> aria-current="page"<% } %>><%= label %></a>
+    <% } %>
+    <a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= period.from %>">Peppol</a>
+  </nav>
+  <p class="hint">Journaux comptables : achats et ventes, même hors Peppol. Consultation uniquement.</p>
+  <% if(error) { %><p role="status" class="notice"><%= error %></p><% } %>
+  <% if(data?.inventoryErrors?.length) { %><p role="status" class="notice">Lecture partielle : <%= data.inventoryErrors.join(', ') %> non lus.</p><% } %>
+  <% if(data && !data.journalKeys.length) { %><p class="empty">Aucun journal d’achat ou de vente accessible.</p>
+  <% } else if(data && !rows.length) { %><p class="empty">Aucune écriture accessible pour cette sélection.</p>
+  <% } %>
+  <% if(rows.length) { const shown=rows.slice((page-1)*countLimit,page*countLimit); %>
+    <ul class="octopus-documents-list">
+      <% for(const row of shown) { %><li>
+        <div><strong><%= row.partyName || row.reference || 'Écriture Octopus' %></strong>
+          <small><%= row.reference && row.partyName ? row.reference+' · ' : '' %><%= row.journal.startsWith('A')?'Achat':'Vente' %> · <%= row.journal %>/<%= row.sequence %></small>
+        </div>
+        <div><strong><%= formatOctopusAmount(row) %></strong><small><%= formatDate(row.day) %></small></div>
+      </li><% } %>
+    </ul>
+    <% if(page>1||page*countLimit<rows.length) { %>
+      <nav class="actions" aria-label="Pagination">
+        <% if(page>1) { %><a class="btn secondary" href="<%= href(period.from,mode,page-1) %>">Précédent</a><% } %>
+        <% if(page*countLimit<rows.length) { %><a class="btn secondary" href="<%= href(period.from,mode,page+1) %>">Suivant</a><% } %>
+      </nav>
+    <% } %>
+  <% } %>
+</section>
+<section class="card octopus-documents">
+  <h2>Fichiers et autres documents</h2>
+  <p class="hint">Pour un PDF joint hors Peppol ou un autre fichier du dossier, ouvre les documents dans Octopus.</p>
+  <a class="btn secondary" href="<%= portal %>" target="_blank" rel="noopener noreferrer">Ouvrir les documents Octopus</a>
+</section>
+<%- include('partials/foot') %>

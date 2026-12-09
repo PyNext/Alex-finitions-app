@@ -2,40 +2,48 @@
 <div class="page-head"><h1>Banque</h1></div>
 <%- include('partials/alerts') %>
 <% if (message) { %><p class="notice cash-notice" role="status"><%= message %>.</p><% } %>
-<section class="card stack">
+<section class="card stack bank-import-card">
   <h2>Importer un CSV Belfius</h2>
   <%- include('partials/bank-as-of', { day:bank.last }) %>
   <% if (bank.count) { %><p class="hint"><%= bank.count %> mouvement<%= bank.count===1?'':'s' %> importé<%= bank.count===1?'':'s' %> · du <%= formatDate(bank.first) %> au <%= formatDate(bank.last) %>.</p><% } %>
   <form method="post" class="stack" enctype="multipart/form-data" action="<%= base %>/banque/import">
-    <label>Historique Belfius (CSV)
-      <input type="file" name="statements" accept=".csv,text/csv" multiple required>
-    </label>
-    <%- include('partials/drive-file',{maxBytes:1048576,driveFormat:'csv'}) %>
-    <p class="hint">« Banque à jour au » indique la date du dernier mouvement importé, pas la date de téléchargement. Importe jusqu’à cinq fichiers d’un seul compte à la fois. Les mouvements sont rangés à leur date bancaire et les doublons sont ignorés.</p>
-    <div><button type="submit">Importer le CSV</button></div>
+    <div class="bank-import-sources">
+      <label>Fichier CSV sur cet appareil
+        <input type="file" name="statements" accept=".csv,text/csv" multiple required>
+      </label>
+      <%- include('partials/drive-file',{maxBytes:1048576,driveFormat:'csv'}) %>
+    </div>
+    <button type="submit">Importer le CSV</button>
   </form>
-  <p class="hint">Batibot conserve localement les dates, montants et indices utiles (libellé et code pays si disponible), pas le CSV ni l’IBAN en clair. Importer ne modifie ni tes factures ni ta TVA.</p>
 </section>
-<section class="card stack vat-page-section" id="a-traiter">
-  <h2>À traiter</h2>
-  <p class="hint">Le solde se recalcule à l’import. Les propositions et les rapprochements sont prêts à consulter, mais rien n’est validé à ta place.</p>
-  <ul class="vat-rows bank-work">
-    <li><div><strong>Solde</strong><small>Recalculé à chaque import</small></div>
-      <a class="btn secondary" href="<%= base %>/solde">Ouvrir le solde</a></li>
-    <li><%- include('partials/proposal-badge',{count:review.fixed,description:'propositions'}) %><div><strong>Frais fixes</strong><small><%= review.fixed %> proposition<%= review.fixed===1?'':'s' %> à vérifier</small></div>
-      <a class="btn <%= review.fixed?'':'secondary' %>" href="<%= base %>/frais-fixes/import">Voir les propositions</a></li>
-    <li><%- include('partials/proposal-badge',{count:receiptCount,description:'entrées à traiter'}) %><div><strong>Factures clients</strong><small><%= receiptCount %> entrée<%= receiptCount===1?'':'s' %> à traiter</small></div>
-      <a class="btn <%= receiptCount?'':'secondary' %>" href="<%= base %>/banque/encaissements">Rapprocher les paiements</a></li>
-    <li><div><strong>Justificatifs bancaires</strong><small>Factures d’achat et notes de crédit à rapprocher avec Octopus</small></div>
-      <a class="btn secondary" href="<%= base %>/banque/justificatifs">Vérifier les documents</a></li>
-    <% if(vatEstimateEnabled) { %>
-    <li><%- include('partials/proposal-badge',{count:review.vat,description:'débits à contrôler'}) %><div><strong>TVA</strong><small><%= review.vat %> débit<%= review.vat===1?'':'s' %> à contrôler · trimestre en cours et précédent</small>
-      <% if(review.vatItems.length>1) { %><small><% for(const p of review.vatItems) { %>
-        <a href="<%= base %>/tva-estimee?periode=<%= p.from %>#controle"><%= p.label %> (<%= p.count %>)</a>
-      <% } %></small><% } %></div>
-      <a class="btn <%= review.vat?'':'secondary' %>" href="<%= base %>/tva-estimee<%= review.vatItems.length ? '?periode='+review.vatItems[0].from : '' %>#controle">Voir le contrôle TVA</a></li>
+<section class="card bank-followup" id="a-traiter" aria-labelledby="titre-suivi-banque">
+  <h2 id="titre-suivi-banque">Suivi bancaire</h2>
+  <% const bankLinks = [
+    {href:'/solde', title:'Solde', note:'Recalculé à chaque import'},
+    {href:'/frais-fixes/import', title:'Frais fixes', count:review.fixed, badge:'propositions de frais fixes',
+      note:review.fixed ? review.fixed+' proposition'+(review.fixed===1?'':'s')+' à vérifier' : 'Aucune proposition à vérifier'},
+    {href:'/banque/encaissements', title:'Rapprocher les paiements', count:receiptCount, badge:'entrées à traiter',
+      note:receiptCount ? 'Encaissements clients à traiter' : 'Aucun paiement à traiter'},
+    {href:'/banque/justificatifs', title:'Justificatifs bancaires', note:'Factures d’achat et notes de crédit'},
+  ];
+  if(vatEstimateEnabled)bankLinks.push({
+    href:'/tva-estimee'+(review.vatItems.length ? '?periode='+review.vatItems[0].from : '')+'#controle',
+    title:'Contrôle TVA', count:review.vat, badge:'débits à contrôler',
+    note:review.vat ? review.vat+' débit'+(review.vat===1?'':'s')+' à contrôler' : 'Aucun débit à contrôler',
+  }); %>
+  <ul class="bank-work">
+    <% for(const item of bankLinks) { %>
+      <li><a class="bank-followup-link" href="<%= base + item.href %>">
+        <span><strong><%= item.title %></strong><small><%= item.note %></small></span>
+        <span class="bank-followup-chevron" aria-hidden="true">›</span>
+        <%- include('partials/proposal-badge',{count:item.count||0,description:item.badge}) %>
+      </a></li>
     <% } %>
   </ul>
-  <div><a class="btn secondary" href="<%= base %>/menu">Plus tard</a></div>
+  <% if(vatEstimateEnabled && review.vatItems.length>1) { %>
+    <nav class="actions bank-vat-periods" aria-label="Périodes TVA"><% for(const p of review.vatItems) { %>
+      <a href="<%= base %>/tva-estimee?periode=<%= p.from %>#controle"><%= p.label %> (<%= p.count %>)</a>
+    <% } %></nav>
+  <% } %>
 </section>
 <%- include('partials/foot') %>

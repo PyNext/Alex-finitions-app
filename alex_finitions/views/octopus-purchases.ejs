@@ -1,5 +1,6 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Documents Peppol</h1>
+  <a class="btn secondary" href="<%= base %>/documents-octopus?trimestre=<%= period.from %>">Documents Octopus</a>
   <% if(category==='achats') { %><a class="btn secondary" href="<%= base %>/achats-hors-peppol/deposer">Déposer une facture hors Peppol</a><% } %>
 </div>
 <% if (typeof projectAttached !== 'undefined' && projectAttached) { %>

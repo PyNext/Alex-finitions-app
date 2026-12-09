@@ -191,7 +191,7 @@ test('Accueil et Achats Peppol : ligne compacte, sans validation ni changement d
   assert.match(summary,/Exemple fournisseur/);
   assert.match(summary,/TVA facturée/);
   assert.match(summary,/Configuration Octopus incomplète/);
-  assert.match(await(await fetch(base+'/')).text(),/Achats Peppol/);
+  assert.match(await(await fetch(base+'/')).text(),/Documents Octopus/);
   const action=base+'/achats-peppol/1/verifier';
   assert.match(summary,/1 document/);
   assert.match(summary,/aria-label="Retour" href="\/"/);

@@ -9,6 +9,7 @@ const { configuration: octopusConfiguration, registerOctopus } = require('./octo
 const {installDriveImportFolder} = require('./drive-import-folder');
 const {installOctopusDeposit} = require('./octopus-deposit');
 const { installPurchaseFiles, fileLabel } = require('./octopus-purchase-files');
+const {installOctopusDocuments}=require('./octopus-documents');
 const { createFixedPeppolReview } = require('./fixed-cost-peppol');
 const { mailbox, createPeppolMail } = require('./ha-peppol-mail');
 const { purchaseStore, purchaseConfig, createPurchaseSync, installPurchasePages } = require('./octopus-purchases');
@@ -358,7 +359,8 @@ function mobileBack(view, data) {
     case 'vat-paused':
     case 'cashflow': return '/';
     case 'bank-import':
-    case 'octopus': return '/menu';
+    case 'octopus':
+    case 'octopus-documents': return '/menu';
     case 'vat-inbox': return '/';
     case 'octopus-deposit': return '/achats-peppol';
     case 'octopus-purchase-file': return '/achats-peppol?trimestre='+data.back+'&type='+data.category;
@@ -440,6 +442,7 @@ const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig
 const peppolMail = createPeppolMail({username:octopusMailbox,connect:()=>connectSupervisor(process.env.SUPERVISOR_TOKEN),
   onSignal:peppolSync.signal});
 installPurchasePages(app,{render,store:peppolPurchases,config:peppolConfig,sync:peppolSync,mailListening:peppolMail.listening,fileLabel,projects:()=>db.chantiers().list()});
+installOctopusDocuments(app,{salesConfig,render});
 installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redirect,pdfJsPath,projects:()=>db.chantiers().list()});
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
@@ -636,6 +639,7 @@ app.get('/', (req, res) => {
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,
       cashflow: cashflow.home(req,today),
+      bankThrough: cashflow.bankOverview().last,
       cashflowHistory: cashflow.history(today),
       vatReminder: vatEstimateEnabled ? vatRegister.reminder(today) : null,
       pendingPurchases: vatEstimateEnabled ? vatRegister.pendingCount() : 0,
@@ -860,7 +864,7 @@ app.get('/menu', (req, res) => {
   const proposalCounts={
     '/frais-fixes':fixedProposalCounts(fixedCostStore.listFixedCosts(),today,bank).unique,
     '/banque':bank.count+receipts,
-    '/factures':receipts, '/achats-peppol':peppolProjectCount(today),
+    '/documents-octopus':peppolProjectCount(today),
   };
   render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company),proposalCounts });
 });

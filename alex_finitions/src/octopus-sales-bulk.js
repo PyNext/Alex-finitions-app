@@ -41,7 +41,7 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false,includePurchases=false,nameAmounts=null}) {
+async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false,allJournals=false,includePurchases=false,nameAmounts=null,inventoryFrom=null}) {
   if(!positive(expectedDossier)||(!allJournals&&!positive(journal))||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
     return {error:'Choisis un exercice, un journal et une date de démarrage valides.'};
   const call=async(path,headers={},method='GET',body,emptyOn404=false,timeout=10000)=>{
@@ -69,16 +69,33 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
       journalKeys=[...new Set(journals.map(j=>j.journalKey).filter(key=>(includePurchases?/^[AV][0-9]+$/:/^V[0-9]+$/).test(key)))];
       if(journalKeys.length>16)return {error:'Trop de journaux Octopus pour une seule lecture. Choisis un journal précis.'};
     }
-    const sales=[];
+    const sales=[], inventoryErrors=[];
     for(const journalKey of journalKeys) {
-      const raw=await call(base+'/buysellbookings/modified?'+new URLSearchParams({
-        bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
-      }),{dossierToken},'GET',undefined,allJournals);
-      if(!Array.isArray(raw))return {error:'Octopus n’a pas renvoyé une liste de ventes exploitable.'};
+      let raw;
+      try {
+        raw=await call(base+'/buysellbookings/modified?'+new URLSearchParams({
+          bookyearId:String(bookyear),journalKey,modifiedTimeStamp:'1980-01-01 00:00:00.000',
+        }),{dossierToken},'GET',undefined,allJournals);
+        if(!Array.isArray(raw))throw Error('Liste Octopus non exploitable.');
+      } catch(error) {
+        if(!inventoryFrom)throw error;
+        inventoryErrors.push(journalKey);
+        continue;
+      }
       for (const r of raw) {
         if(!r||r.journalKey!==journalKey||r.bookyearKey?.id!==bookyear||!positive(r.documentSequenceNr))continue;
         const day=dateOnly(r.documentDate), amount=typeof r.amount==='number'?r.amount:NaN;
         const cents=Math.round(amount*100);
+        if(inventoryFrom) {
+          if(!isValidISODate(day)||day<inventoryFrom||day>=before)continue;
+          const id=r.relationIdentificationServiceData?.relationKey?.id;
+          sales.push({dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,
+            reference:typeof r.reference==='string'?r.reference.trim().slice(0,120):'',
+            currency:typeof r.currencyCode==='string'&&/^[A-Z]{3}$/.test(r.currencyCode)?r.currencyCode:'',
+            inventoryAmount:Number.isFinite(amount)&&Math.abs(amount)<=999999999 ? amount : null,
+            relationId:positive(id)?id:null});
+          continue;
+        }
         if(!isValidISODate(day)||day>=before||r.currencyCode!=='EUR'||!Number.isSafeInteger(cents)||cents<=0||Math.abs(cents-amount*100)>1e-5)continue;
         const reference=String(r.reference||'').slice(0,180);
         // The reference and comment sometimes repeat the same invoice number.
@@ -96,7 +113,7 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
         }
       }
     }
-    if(nameAmounts) {
+    if(nameAmounts||inventoryFrom) {
       const ids=[...new Set(sales.map(s=>s.relationId).filter(Boolean))];
       // Targeted reads only. An unavailable name leaves an item for manual review.
       for(let i=0;i<Math.min(ids.length,60);i+=6)await Promise.all(ids.slice(i,i+6).map(async id=>{
@@ -117,7 +134,7 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
         delete doc.relationId;
       }
     }
-    return includePurchases?{sales,journalKeys}:{sales};
+    return inventoryFrom?{sales,journalKeys,inventoryErrors}:includePurchases?{sales,journalKeys}:{sales};
   } catch(e) {
     return {error:/^Octopus a refusé la lecture/.test(e?.message||'')?e.message:'Impossible de lire la liste des anciennes ventes Octopus.'};
   }
