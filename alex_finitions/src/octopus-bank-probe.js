@@ -1,11 +1,12 @@
 'use strict';
 
 const { isValidISODate }=require('./format');
+const {previewCoda}=require('./coda-preview');
 const REST='https://service.inaras.be/octopus-rest-api/v1';
 const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647;
 const day=value=>typeof value==='string'?value.slice(0,10):'';
 
-async function probeFinancialJournal({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,today}) {
+async function probeFinancialJournal({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,today,bankRows}) {
   if(!positive(expectedDossier)||!isValidISODate(today))return {status:'bank-no-dossier'};
   let step='connexion';
   const limit=6*1024*1024;
@@ -56,14 +57,28 @@ async function probeFinancialJournal({fetchImpl=globalThis.fetch,clientId,user,p
         continue;
       }
       let last='',lastWithCoda='',count=0,coda=0;
+      const verifiedRows=[];
       for(const row of rows) {
         const d=day(row?.documentDate);
         if(row?.bookyearKey?.id!==bookyear||row.journalKey!==journalKey||!isValidISODate(d)||d>today||!Array.isArray(row.bookingLines))continue;
         count++; if(d>last)last=d;
+        if(bankRows)verifiedRows.push(row);
         if(row.bookingLines.some(l=>positive(l?.codaInfo?.codaVersion?.codaVersion)&&Array.isArray(l.codaInfo.codaMoveLineData)
           &&l.codaInfo.codaMoveLineData.some(s=>typeof s==='string'&&s.trim()))) { coda++; if(d>lastWithCoda)lastWithCoda=d; }
       }
-      reports.push({journal:journalKey,last,lastWithCoda,count,coda});
+      const report={journal:journalKey,last,lastWithCoda,count,coda};
+      if(bankRows&&coda) {
+        try {
+          const info=await get(base+'/bookyears/'+bookyear+'/journals/F/'+journalKey.slice(1),headers);
+          const key=info?.commonJournalServiceData?.journalKeyServiceData;
+          if(key?.bookyearKey?.id!==bookyear||key?.journalTypeCode!=='F'
+            ||key.sequenceNumber!==Number(journalKey.slice(1)))throw Error('Journal non vérifié');
+          report.preview=previewCoda(verifiedRows,bankRows,{
+            iban:info?.bankAccountServiceData?.bankAccountIban,currency:info?.currency,today,
+          });
+        } catch {report.preview={state:'account-unverified'};}
+      }
+      reports.push(report);
     }
     return {status:'bank-ready',reports};
   } catch(e) { return {status:'bank-error',step,http:Number.isInteger(e?.http)?e.http:null}; }

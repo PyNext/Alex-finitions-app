@@ -433,7 +433,7 @@ const salesConfig=()=>{
   const dossier=company&&peppolPurchases.sync(company)?.dossier;
   return dossier&&credentials?{...credentials,expectedDossier:dossier}:null;
 };
-registerOctopus(app,{config:octopusConfig,requireDirect:ingressMode,render,salesConfig});
+registerOctopus(app,{config:octopusConfig,requireDirect:ingressMode,render,salesConfig,bankRows:(from,to)=>cashflow.bankRows(from,to)});
 const fixedPeppol = createFixedPeppolReview({costs:fixedCostStore,purchases:peppolPurchases,config:peppolConfig});
 const octopusMailbox = mailbox(addonOptions,process.env.SUPERVISOR_TOKEN);
 const peppolSync = createPurchaseSync({store:peppolPurchases,config:peppolConfig,mailEnabled:Boolean(octopusMailbox)});

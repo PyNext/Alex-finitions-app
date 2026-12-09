@@ -1,3 +1,6 @@
+## 1.8.64
+- Test du journal bancaire : vérifie que le compte correspond au CSV Belfius, compare les dates et montants signés des mouvements CODA lisibles et compte ceux au-delà du dernier CSV. Aucun import ni changement de solde.
+
 ## 1.8.63
 - Test du journal bancaire Octopus : un journal sans écriture n’interrompt plus la lecture des autres journaux. Les refus restent affichés séparément.
 

@@ -8,7 +8,16 @@
         <% if(j.state==='empty') { %>Aucune écriture renvoyée par Octopus.
         <% } else if(j.state==='error') { %>Lecture non confirmée<%= j.http ? ' (HTTP '+j.http+')' : '' %>.
         <% } else { %><%= j.count %> écriture(s)<% if(j.last) { %>, la plus récente datée du <%= formatDate(j.last) %><% } %>. <%= j.coda %> avec détails CODA<% if(j.lastWithCoda) { %>, dernier au <%= formatDate(j.lastWithCoda) %><% } %>.
-        <% } %></p><% } %>
+        <% } %></p>
+        <% if(j.preview?.state==='compared') { const c=j.preview; %>
+          <p>Dernier mouvement CSV du compte : <%= formatDate(c.lastCsv) %><% if(c.lastCoda) { %> · dernier mouvement CODA lisible : <%= formatDate(c.lastCoda) %><% } %>.</p>
+          <p><%= c.matched %> correspondance(s) unique(s) par date et montant signé · <%= c.newer %> mouvement(s) CODA après le dernier CSV · <%= c.ambiguous %> sans correspondance unique dans le CSV · <%= c.unread %> détail(s) écarté(s).</p>
+        <% } else if(j.preview?.state==='no-csv') { %>
+          <p>Aucun mouvement CSV du même compte pour cet exercice. Comparaison non effectuée.</p>
+        <% } else if(j.preview?.state==='account-unverified') { %>
+          <p>Le compte en euros de ce journal n’a pas pu être vérifié. Comparaison non effectuée.</p>
+        <% } %>
+      <% } %>
       <p>Les détails éventuels sont joints aux écritures d’Octopus. Ce n’est ni le fichier CODA complet, ni un import bancaire.</p>
     <% } else { %><p role="status"><%= ({
       'bank-no-dossier':'La connexion n’a pas identifié le dossier Octopus.',

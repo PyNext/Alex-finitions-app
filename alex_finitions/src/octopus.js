@@ -43,7 +43,7 @@ function getCookie(req, name) {
   return tokenPattern.test(value) ? value : '';
 }
 
-function registerOctopus(app, { config, render, requireDirect = false, salesConfig=()=>null, fetchImpl = globalThis.fetch, now = Date.now }) {
+function registerOctopus(app, { config, render, requireDirect = false, salesConfig=()=>null, bankRows, fetchImpl = globalThis.fetch, now = Date.now }) {
   const pending = new Map();
   const results = new Map();
   const forms = new Map();
@@ -199,7 +199,11 @@ function registerOctopus(app, { config, render, requireDirect = false, salesConf
     if(directBusy||recentDirectAttempts.length>=5) return result(res,{status:'direct-limited'});
     recentDirectAttempts.push(at);
     directBusy=true;
-    try{return result(res,await probeFinancialJournal({fetchImpl,...saved,today:todayISO(new Date(at))}));}
+    try {
+      const today=todayISO(new Date(at));
+      const rows=bankRows?.(today.slice(0,4)+'-01-01',today);
+      return result(res,await probeFinancialJournal({fetchImpl,...saved,today,bankRows:rows}));
+    }
     finally{directBusy=false;}
   });
   function clearPreview(req, res) {

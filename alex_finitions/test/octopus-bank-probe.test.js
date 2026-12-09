@@ -7,7 +7,7 @@ const {probeFinancialJournal}=require('../src/octopus-bank-probe');
 const args={clientId:'fixture',user:'fixture',password:'fixture',expectedDossier:37,today:'2026-12-09'};
 const y={id:5};
 
-function fixture({journal='F1',status=200,emptyFirst=false}={}) {
+function fixture({journal='F1',status=200,emptyFirst=false,detail=false}={}) {
   const calls=[];
   const data=[
     ['/authentication','POST',200,{token:'test-token'}],
@@ -20,6 +20,10 @@ function fixture({journal='F1',status=200,emptyFirst=false}={}) {
       {bookyearKey:y,journalKey:'F1',documentDate:'2026-12-04',bookingLines:[{amount:-31}]},
       {bookyearKey:y,journalKey:'D1',documentDate:'2026-12-09',bookingLines:[]},
     ]],
+    ...(detail?[['/dossiers/37/bookyears/5/journals/F/1','GET',200,{
+      commonJournalServiceData:{journalKeyServiceData:{bookyearKey:y,journalTypeCode:'F',sequenceNumber:1}},
+      bankAccountServiceData:{bankAccountIban:'BE68539007547034'},currency:'EUR',
+    }]]:[]),
   ];
   return {calls,fetchImpl:async(url,options)=>{
     const [leg,method,code,payload]=data[calls.length];
@@ -49,5 +53,13 @@ test('un journal qui renvoie 404 n’empêche pas la lecture du journal Belfius 
     {journal:'F2',state:'empty'},
     {journal:'F1',last:'2026-12-04',lastWithCoda:'2026-12-03',count:2,coda:1},
   ]});
+  assert.deepEqual(calls,['POST','POST','GET','GET','GET','GET']);
+});
+
+test('le test de comparaison vérifie le journal et ne retourne ni IBAN ni données brutes',async()=>{
+  const {calls,fetchImpl}=fixture({detail:true});
+  const result=await probeFinancialJournal({...args,fetchImpl,bankRows:[]});
+  assert.deepEqual(result.reports[0].preview,{state:'no-csv'});
+  assert.equal(JSON.stringify(result).includes('BE68539007547034'),false);
   assert.deepEqual(calls,['POST','POST','GET','GET','GET','GET']);
 });
