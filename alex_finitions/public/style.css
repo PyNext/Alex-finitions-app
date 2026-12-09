@@ -902,8 +902,7 @@ body.login main {
   .client-directory-detail > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .client-directory-detail span { color: var(--muted); font-size: .82rem; }
 
-  .batibot-menu :is(.top, .tabbar, .desktop-page-menu) { display: none; }
-  .batibot-menu.has-nav main { padding-bottom: 30px; }
+  .batibot-menu :is(.top, .desktop-page-menu) { display: none; }
   .mobile-main-menu { display: block; }
   .mobile-menu-profile { display: flex; gap: 11px; align-items: center; margin: 0 0 13px; }
   .mobile-menu-profile h1 { font-size: 1.15rem; overflow-wrap: anywhere; }

@@ -581,6 +581,15 @@ test('menu mobile : raccourcis vers les écrans existants et groupe À encaisser
   assert.match(response.text, /Ma bibliothèque/);
   assert.match(response.text, /mobile-menu-icon-compte/);
   assert.doesNotMatch(response.text, /Toutes les commandes/);
+  const bar=response.text.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(bar);
+  assert.match(bar, />\s*Accueil[\s\S]*?>\s*Devis[\s\S]*?id="tab-create"[\s\S]*?>\s*Factures[\s\S]*?href="\/menu" class="on"\s+aria-current="page"/);
+  assert.match(response.text, /<dialog id="quick-create"/);
+  const css=(await request('GET','/style.css')).text;
+  assert.match(css, /body\.has-nav main \{ padding-bottom: 120px; \}/);
+  assert.doesNotMatch(css, /\.batibot-menu[^{}]*\.tabbar[^{}]*\{[^{}]*display:\s*none/);
+  assert.doesNotMatch(css, /\.batibot-menu[^{}]*main\s*\{[^{}]*padding-bottom:/);
+
 });
 
 test('profil mobile : photo indépendante du logo et retour possible aux initiales', async () => {

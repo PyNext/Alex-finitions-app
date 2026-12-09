@@ -1,3 +1,6 @@
+## 1.8.69
+- Menu sur mobile : la barre du bas et le bouton + restent accessibles, comme sur les autres pages.
+
 ## 1.8.68
 - Documents Octopus : les journaux et les documents Peppol sont réunis, sans doubler les correspondances certaines. Liste distincte des fichiers signalés à l’import Octopus quand elle est accessible.
 - Banque : les pastilles du suivi bancaire sont à gauche des flèches et centrées en hauteur.
