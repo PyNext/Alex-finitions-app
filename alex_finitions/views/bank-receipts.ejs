@@ -15,7 +15,7 @@
       <small><% if(row.sale_journal) { %>Vente Octopus · <%= row.sale_journal %>/<%= row.sale_sequence %><% } else if(row.category) { %><%= categories[row.category] %><% } else if(row.invoice_id) { %><%= row.allocated===row.cents?'Paiement lié':'Reste à expliquer : '+formatMoney(row.cents-row.allocated) %><% } else if(row.suggestion) { %>Référence trouvée : facture <%= row.suggestion %><% } else { %>À expliquer<% } %></small></div>
       <div class="bank-receipt-row-actions">
         <a class="btn secondary" href="<%= base %>/banque/encaissements/<%= row.id %>">Ouvrir</a>
-        <% if(!done) { %><%- include('partials/octopus-sales-link') %><% } %>
+        <% if(!done && salesAvailable && !row.invoice_id && !row.category && !row.sale_journal) { %><%- include('partials/octopus-sales-link',{row}) %><% } %>
       </div>
     </li>
   <% } %>

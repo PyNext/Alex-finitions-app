@@ -341,6 +341,7 @@ function mobileBack(view, data) {
     case 'credit-note-form':
     case 'bank-receipts':
     case 'bank-sales-bulk':
+    case 'bank-sale-picker':
     case 'bank-receipt': return data.backUrl;
     case 'chantiers-list': return data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';

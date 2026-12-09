@@ -24,7 +24,7 @@
     </details><% } %>
   <% } %>
   <% if(!row.sale_journal && (row.allocated||0)<row.cents){ %><div>Reste à expliquer : <strong><%= formatMoney(row.cents-(row.allocated||0)) %></strong></div>
-    <% if(!row.category) { %><div class="actions"><%- include('partials/octopus-sales-link') %></div><% } %>
+    <% if(!row.category && !row.invoice_id && salesAvailable) { %><div class="actions"><%- include('partials/octopus-sales-link',{fromDetail:true}) %></div><% } %>
   <% } %>
 </section>
 <% if(options.length){ %>

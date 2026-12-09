@@ -1,0 +1,41 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Ventes Octopus</h1></div>
+<%- include('partials/alerts') %>
+<section class="card stack">
+  <% const action=base+'/banque/encaissements/'+row.id+'/ventes-octopus'; const fromDetail=backUrl.endsWith('/'+row.id); %>
+  <div><strong><%= row.payee || row.label || 'Virement reçu' %></strong><br>
+    <small>Banque : <%= formatDate(row.day) %> · <%= formatMoney(row.cents) %></small></div>
+  <details><summary>Exercice <%= year %> · Journal V<%= journal %></summary>
+    <form class="stack" method="get" action="<%= action %>">
+      <% if(fromDetail){ %><input type="hidden" name="depuis" value="detail"><% } %>
+      <label>Exercice<input name="year" type="number" min="2000" max="2100" required value="<%= year %>"></label>
+      <label>Numéro du journal V<input name="journal" type="number" min="1" max="9999" required value="<%= journal %>"></label>
+      <button type="submit" class="secondary">Afficher les ventes</button>
+    </form>
+  </details>
+  <% if(!sales.length && !errors.length) { %>
+    <p>Aucune vente disponible à la date du virement dans ce journal.</p>
+  <% } else if(sales.length) { %>
+    <form class="stack" method="post" action="<%= action %>/confirmer<%= fromDetail?'?depuis=detail':'' %>">
+      <input type="hidden" name="batch" value="<%= token %>">
+      <p class="hint">Les montants identiques sont en haut. Choisis la facture qui correspond au virement.</p>
+      <% for(const item of sales) { const sale=item.sale; const exact=sale.cents===row.cents; %>
+        <label class="bank-sales-choice">
+          <input type="radio" name="vente" value="<%= item.key %>" <%= exact?'required':'disabled' %>>
+          <span><strong><%= sale.label || 'Vente Octopus' %> · <%= formatMoney(sale.cents) %></strong><br>
+            <small><%= sale.journal %>/<%= sale.sequence %> · <%= formatDate(sale.day) %><%= exact?' · Montant identique':' · Montant différent' %></small></span>
+        </label>
+      <% } %>
+      <% if(token) { %><button type="submit">Confirmer le rapprochement</button><% } else { %>
+        <p>Aucune vente de ce montant sur cette page. Les paiements partiels ne sont pas pris en charge ici.</p>
+      <% } %>
+    </form>
+  <% } %>
+  <% if(page>1||hasNext){ const filters='?year='+year+'&journal='+journal+(fromDetail?'&depuis=detail':''); %>
+    <nav class="actions" aria-label="Pagination">
+      <% if(page>1){ %><a class="btn secondary" href="<%= filters %>&amp;page=<%= page-1 %>">Précédent</a><% } %>
+      <% if(hasNext){ %><a class="btn secondary" href="<%= filters %>&amp;page=<%= page+1 %>">Suivant</a><% } %>
+    </nav>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

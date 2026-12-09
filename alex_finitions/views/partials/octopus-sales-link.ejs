@@ -1,1 +1,1 @@
-<a class="btn secondary bank-octopus-sales-link" href="https://portal.octopus.be/portal/clients/invoices" target="_blank" rel="noopener noreferrer" aria-label="Vérifier dans Octopus (nouvel onglet)">Vérifier dans Octopus <span aria-hidden="true">↗</span></a>
+<a class="btn secondary bank-octopus-sales-link" href="<%= base %>/banque/encaissements/<%= row.id %>/ventes-octopus<%= typeof fromDetail!=='undefined' && fromDetail?'?depuis=detail':'' %>">Ventes Octopus</a>

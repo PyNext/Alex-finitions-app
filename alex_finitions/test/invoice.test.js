@@ -526,14 +526,15 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   assert.match(bank,/\+40,00\s+€/);
   assert.match(bank,/\+100,00\s+€/);
   assert.match(bank,/Référence trouvée : facture/);
-  const octopusSalesLink=/href="https:\/\/portal\.octopus\.be\/portal\/clients\/invoices" target="_blank" rel="noopener noreferrer"/g;
-  assert.equal([...bank.matchAll(octopusSalesLink)].length,3);
+  const octopusSalesLink=/href="\/banque\/encaissements\/\d+\/ventes-octopus[^"]*"/g;
+  // No Octopus credentials are configured in these invoice-only tests.
+  assert.equal([...bank.matchAll(octopusSalesLink)].length,0);
   const items=[...new Set(Array.from(bank.matchAll(/href="(\/banque\/encaissements\/\d+)"/g),m=>m[1]))].reverse();
   assert.equal(items.length,3);
   assert.equal(db.getInvoice(id).status,'validee');
   const pendingPayment=await(await get(items[0])).text();
   assert.match(pendingPayment,/Paiement partiel/);
-  assert.equal([...pendingPayment.matchAll(octopusSalesLink)].length,1);
+  assert.equal([...pendingPayment.matchAll(octopusSalesLink)].length,0);
   const total=summarize(db.getInvoiceLines(id)).tvac;
   const first={invoice_id:String(id),expected_due:String(total)};
   assert.equal((await post(items[0]+'/lier',first)).status,302);

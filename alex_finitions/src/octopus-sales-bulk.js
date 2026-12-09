@@ -2,6 +2,27 @@
 
 const { bankSalesReference, invoiceNumberKeys, invoiceBankHash }=require('./bank-references');
 const { isValidISODate }=require('./format');
+const ignoredNames=new Set('monsieur madame client clients assujetti assujettis divers facture factures invoice paiement acompte solde virement communication reference srl sprl sa asbl bv nv sas sasu sc se ltd compagnie'.split(' '));
+function nameParts(value) {
+  return String(value||'').slice(0,200).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+    .match(/[a-z]+/g)?.filter(word=>word.length>=4&&!ignoredNames.has(word))||[];
+}
+function oneEdit(a,b) {
+  if(Math.abs(a.length-b.length)>1)return false;
+  if(a.length>b.length)[a,b]=[b,a];
+  let i=0,j=0,edits=0;
+  while(i<a.length&&j<b.length) {
+    if(a[i]===b[j]){i++;j++;continue;}
+    if(++edits>1)return false;
+    if(a.length===b.length)i++;
+    j++;
+  }
+  return edits+(b.length-j)<=1;
+}
+function similarName(a,b) {
+  const x=nameParts(a),y=nameParts(b);
+  return x.some(i=>y.some(j=>i===j||(i.length>=5&&j.length>=5&&oneEdit(i,j))));
+}
 const REST='https://service.inaras.be/octopus-rest-api/v1';
 const MAX_BYTES=6*1024*1024;
 const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647;
@@ -19,7 +40,7 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before}) {
+async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,password,expectedDossier,year,journal,before,includeUnreferenced=false}) {
   if(!positive(expectedDossier)||!positive(journal)||!Number.isInteger(year)||year<2000||year>2100||!isValidISODate(before))
     return {error:'Choisis un exercice, un journal et une date de démarrage valides.'};
   const call=async(path,headers={},method='GET',body)=>{
@@ -53,7 +74,11 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
       const refs=[reference,String(r.comment||'').slice(0,180)];
       const hash=bankSalesReference(refs.join(' '));
       const numberKeys=invoiceNumberKeys(refs.join(' '));
-      if(hash)sales.push({dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,cents,hash,numberKeys});
+      if(hash||includeUnreferenced) {
+        const sale={dossier:expectedDossier,bookyear,journal:journalKey,sequence:r.documentSequenceNr,day,cents,hash,numberKeys};
+        if(includeUnreferenced) sale.label=(refs[1].trim()||reference.trim()).slice(0,120);
+        sales.push(sale);
+      }
     }
     return {sales};
   } catch(e) {
@@ -61,24 +86,47 @@ async function listHistoricalSales({fetchImpl=globalThis.fetch,clientId,user,pas
   }
 }
 
-function proposeHistoricalSales(rows,sales,localNumbers,priorKeys) {
+const historicalSaleKey=s=>[s.dossier,s.bookyear,s.journal,s.sequence].join(':');
+
+function proposeHistoricalSales(rows,sales,localNumbers,priorKeys,{names=false}={}) {
   const local=new Set(localNumbers.flatMap(invoiceNumberKeys));
-  const keyed=s=>[s.dossier,s.bookyear,s.journal,s.sequence].join(':');
   const add=(map,key,row)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(row);};
   const byBank=new Map(),bySale=new Map(),ids=new Map();
   for(const row of rows) if(row.sales_ref_hash) add(byBank,row.sales_ref_hash,row);
-  for(const sale of sales){add(bySale,sale.hash,sale);add(ids,keyed(sale),sale);}
+  for(const sale of sales){if(sale.hash)add(bySale,sale.hash,sale);add(ids,historicalSaleKey(sale),sale);}
   const proposals=[];
   for(const [hash,entries] of byBank) {
     const choices=bySale.get(hash);
     if(entries.length!==1||choices?.length!==1)continue;
     const [row]=entries,[sale]=choices;
-    const key=keyed(sale);
+    const key=historicalSaleKey(sale);
     if(ids.get(key).length!==1||priorKeys.has(key)||sale.numberKeys.some(n=>local.has(n))||row.cents!==sale.cents||row.day<sale.day)continue;
     if(row.invoice_ref_hash&&localNumbers.some(n=>invoiceBankHash(n)===row.invoice_ref_hash))continue;
     proposals.push({bank:row,sale,key});
   }
+  if(names) {
+    const usedRows=new Set(proposals.map(p=>p.bank.id)), usedSales=new Set(proposals.map(p=>p.key));
+    const bankMatches=new Map(),saleMatches=new Map(),amounts=new Map();
+    for(const sale of sales) {
+      const key=historicalSaleKey(sale);
+      if(usedSales.has(key)||ids.get(key).length!==1||priorKeys.has(key)||sale.numberKeys.some(n=>local.has(n))||!sale.label
+        ||(sale.hash&&byBank.has(sale.hash)))continue;
+      add(amounts,sale.cents,sale);
+    }
+    for(const bank of rows) {
+      if(usedRows.has(bank.id)||bySale.has(bank.sales_ref_hash)||
+        (bank.invoice_ref_hash&&localNumbers.some(n=>invoiceBankHash(n)===bank.invoice_ref_hash)))continue;
+      for(const sale of amounts.get(bank.cents)||[]) {
+        if(bank.day<sale.day||!similarName(bank.payee,sale.label))continue;
+        const key=historicalSaleKey(sale),candidate={bank,sale,key,method:'name'};
+        add(bankMatches,bank.id,candidate);
+        add(saleMatches,key,candidate);
+      }
+    }
+    for(const choices of bankMatches.values())
+      if(choices.length===1&&saleMatches.get(choices[0].key).length===1) proposals.push(choices[0]);
+  }
   return proposals;
 }
 
-module.exports={listHistoricalSales,proposeHistoricalSales};
+module.exports={listHistoricalSales,proposeHistoricalSales,historicalSaleKey};

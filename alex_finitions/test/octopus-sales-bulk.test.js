@@ -78,7 +78,7 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   let now=Date.now();
   const sales=[makeSale(1,10000,'2026-1'),makeSale(2,10000,'2026-2'),makeSale(3,9900,'2026-3')];
   installBankReceiptRoutes(app,{credits,db:{listInvoices:()=>[]},now:()=>now,salesConfig:()=>({expectedDossier:dossier}),
-    salesRead:async input=>{assert.equal(input.before,cutoff);return {sales};},
+    salesRead:async input=>{if(!input.includeUnreferenced)assert.equal(input.before,cutoff);return {sales:input.includeUnreferenced?[...sales,{...makeSale(4,10000,''),label:'Client Démo'}]:sales};},
     render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),formatSignedMoney:String,drivePicker:null,...data}),
     redirect:(_req,res,to)=>res.redirect(to)});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -113,4 +113,42 @@ test('lot : aperçu sans écriture, refus du changement, confirmation atomique e
   assert.equal(bank.summary(period).entries,30000);
   assert.equal((await post(root+'/'+by(1)+'/annuler-vente-octopus',{confirm:'oui'})).status,302);
   assert.equal(credits.bankCount(),2);
+  con.prepare("UPDATE cashflow_movements SET sales_ref_hash='' WHERE id=?").run(by(1));
+  const target=root+'/'+by(1)+'/ventes-octopus';
+  assert.match(await html(root),new RegExp(target));
+  const manual=await html(target);
+  assert.match(manual,/Ventes Octopus/);
+  assert.doesNotMatch(manual,/verifier dans Octopus/i);
+  assert.match(manual,/name="vente" value="37:5:V1:1" required/);
+  assert.match(manual,/name="vente" value="37:5:V1:3" disabled/);
+  assert.doesNotMatch(manual,/name="vente"[^>]+checked/);
+  const manualToken=manual.match(/name="batch" value="([a-f0-9]+)"/)[1];
+  assert.equal(credits.historicalKeys().size,0);
+  assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:1'},'https://extérieur.example')).status,403);
+  assert.equal((await post(root+'/'+by(3)+'/ventes-octopus/confirmer',{batch:manualToken,vente:'37:5:V1:1'})).status,409);
+  assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:3'})).status,409);
+  assert.equal((await post(target+'/confirmer',{batch:manualToken,vente:'37:5:V1:2'})).status,302);
+  assert.equal(credits.bankDetail(by(1)).sale_sequence,2);
+  assert.equal(bank.summary(period).entries,30000);
+  const later=await post(root+'/'+by(1)+'/annuler-vente-octopus',{confirm:'oui'});
+  assert.equal(later.status,302);
+  now+=31000;
+  const namePreview=await (await post(search,{...opts,names:'oui'})).text();
+  assert.match(namePreview,/Nom et montant à vérifier · Client Démo/);
+  assert.match(namePreview,new RegExp('name="selected" value="'+by(1)+'" >'));
+  assert.equal(credits.historicalKeys().size,0);
+});
+
+
+test('nom et montant : propose une faute simple, distingue le montant et protège les cas ambigus',()=>{
+  const row=(id,payee,cents=10000,day='2026-04-08')=>({id,cents,day,payee});
+  const sale=(seq,label,cents=10000,day=date)=>({...makeSale(seq,cents,'',day),label});
+  const sales=[sale(4,'M. Vignoble Q.'),sale(5,'M. Loze E.',12000),sale(6,'Matthieu Delport',12000)];
+  const rows=[row(1,'VIGNOBLÉ QUENTIN'),row(2,'Loze - CHARLEZ',12000),row(3,'Delporte Matthieu',12000),row(4,'Vignoblé',9900)];
+  const suggest=(bank,docs)=>proposeHistoricalSales(bank,docs,[],new Set(),{names:true});
+  assert.deepEqual(suggest(rows,sales).map(i=>[i.bank.id,i.sale.sequence,i.method]),[[1,4,'name'],[2,5,'name'],[3,6,'name']]);
+  assert.deepEqual(suggest([rows[0]],[sales[0],sale(7,'Vignoble QC')]),[]);
+  assert.deepEqual(suggest([rows[0],row(8,'VIGNOBLE')],[sales[0]]),[]);
+  assert.deepEqual(suggest([row(1,'Client divers')],[sale(4,'Clients divers')]),[]);
+  assert.deepEqual(suggest([rows[0]],[sale(4,'Vignoble',10000,'2026-04-09')]),[]);
 });

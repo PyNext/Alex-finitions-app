@@ -153,9 +153,13 @@ function creditStore(file) {
       return withDb(sql=>sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND '+(done?'NOT ('+unexplained+')':unexplained)+' ORDER BY m.day DESC,m.id DESC LIMIT 51 OFFSET ?').all(todayISO(),offset));
     },
     bankDetail(id) { return withDb(sql=>sql.prepare('SELECT '+columns+' '+joined+' WHERE '+eligible+' AND m.id=?').get(todayISO(),id)); },
-    historicalRows() {
+    historicalRow(id) {
       return withDb(sql=>sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined} WHERE ${eligible}
-        AND ${unexplained} AND r.bank_id IS NULL AND m.sales_ref_hash<>'' ${octopusPurchaseGuard(sql)} ORDER BY m.day DESC,m.id DESC LIMIT 2001`).all(todayISO()));
+        AND ${unexplained} AND r.bank_id IS NULL AND m.id=? ${octopusPurchaseGuard(sql)}`).get(todayISO(),id));
+    },
+    historicalRows({includeUnreferenced=false}={}) {
+      return withDb(sql=>sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined} WHERE ${eligible}
+        AND ${unexplained} AND r.bank_id IS NULL ${includeUnreferenced?'':"AND m.sales_ref_hash<>''"} ${octopusPurchaseGuard(sql)} ORDER BY m.day DESC,m.id DESC LIMIT 2001`).all(todayISO()));
     },
     historicalKeys() {
       return withDb(sql=>new Set(sql.prepare('SELECT sale_key FROM bank_octopus_sale_matches').all().map(row=>row.sale_key)));
@@ -170,9 +174,9 @@ function creditStore(file) {
         const get=sql.prepare(`SELECT ${columns},m.sales_ref_hash,m.signature ${joined}
           WHERE ${eligible} AND m.id=? AND os.bank_id IS NULL AND e.bank_id IS NULL AND r.bank_id IS NULL ${octopusPurchaseGuard(sql)}`);
         const exists=sql.prepare('SELECT 1 FROM bank_octopus_sale_matches WHERE sale_key=?');
-        for(const {bank,sale,key} of proposals) {
+        for(const {bank,sale,key,method} of proposals) {
           const row=get.get(todayISO(),bank.id);
-          if(!row||row.signature!==bank.signature||row.sales_ref_hash!==sale.hash||row.cents!==sale.cents||row.day!==bank.day
+          if(!row||row.signature!==bank.signature||(['manual','name'].includes(method)?(row.sales_ref_hash!==bank.sales_ref_hash||row.payee!==bank.payee):(!sale.hash||row.sales_ref_hash!==sale.hash))||row.cents!==sale.cents||row.day!==bank.day
             ||row.day<sale.day||used.has(key)||ids.has(row.id)||exists.get(key)||sale.numberKeys.some(n=>localNumbers.has(n))
             ||localHashes.has(row.invoice_ref_hash))return false;
           used.add(key);ids.add(row.id);

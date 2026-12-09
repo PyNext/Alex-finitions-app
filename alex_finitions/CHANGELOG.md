@@ -1,3 +1,7 @@
+## 1.8.54
+- Banque : choisir une vente Octopus directement dans Batibot pour un paiement du même montant, sans ouvrir un autre onglet.
+- Banque : le lot propose aussi les noms proches lorsque le montant est identique et que le rapprochement est unique. Ces suggestions ne sont pas cochées automatiquement.
+
 ## 1.8.53
 - Banque : recherche en lecture seule des ventes historiques Octopus, puis confirmation groupée des références uniques avec montant exact. Les liens ne modifient ni Octopus ni la trésorerie.
 - Banque : les paiements à traiter ouvrent la liste des ventes Octopus dans un nouvel onglet, sans transmission de données bancaires ni rapprochement automatique.
