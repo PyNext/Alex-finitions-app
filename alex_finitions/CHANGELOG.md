@@ -1,3 +1,7 @@
+## 1.8.75
+
+- Ajoute « Relancer » aux factures en retard avec un solde à payer. Le brouillon reprend le solde restant et la communication de paiement. Aucun envoi automatique.
+
 ## 1.8.74
 
 - Place la roue de réglages sans cadre à côté des titres Devis et Factures.

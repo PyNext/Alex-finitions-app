@@ -355,6 +355,7 @@ function mobileBack(view, data) {
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures';
+    case 'invoice-reminder':
     case 'credit-note-form':
     case 'accounting-check':
     case 'bank-receipts':
@@ -1798,6 +1799,31 @@ app.get('/factures/:id', (req, res) => {
     return renderInvoiceEdit(req, res, invoice, formLinesFromDb(db.getInvoiceLines(invoice.id)));
   }
   return renderInvoiceDetails(req, res, invoice);
+});
+
+app.get('/factures/:id/relancer', (req,res)=>{
+  res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});
+  const invoice=db.getInvoice(Number(req.params.id));
+  if(!invoice)return missingInvoice(res);
+  const backUrl='/factures/'+invoice.id;
+  const credit=credits.snapshot(invoice,summarize(db.getInvoiceLines(invoice.id)));
+  if(!invoice.number||!invoiceIsLate(invoice,todayISO())||credit.due<=0)
+    return render(req,res.status(409),'invoice-reminder',{title:'Relancer une facture',invoice,backUrl,reminder:null});
+  const email=String(invoice.client_email||'').trim();
+  const recipient=/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?\.[A-Z]{2,63}$/iu.test(email)&&email.length<=254 ? email : '';
+  const subject='Rappel de paiement : facture '+invoice.number;
+  const company=String(db.getSettings().company_name||'').replace(/\s+/gu,' ').trim();
+  const body=[
+    'Bonjour,','',
+    'Sauf erreur de ma part, il reste '+formatMoney(credit.due)+' à régler sur la facture '+invoice.number+
+      ', arrivée à échéance le '+formatDate(invoice.due_date)+'.','',
+    'La communication du paiement est : '+paymentReference(invoice.number)+'.',
+    'Si le paiement a déjà été effectué, merci de ne pas tenir compte de ce rappel.','',
+    'Bien à vous,',company,
+  ].join('\r\n');
+  const compose='mailto:'+encodeURIComponent(recipient).replace('%40','@')+
+    '?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  return render(req,res,'invoice-reminder',{title:'Relancer une facture',invoice,backUrl,reminder:{recipient,subject,body,compose,due:credit.due}});
 });
 
 app.post('/factures/:id/supprimer', (req, res) => {

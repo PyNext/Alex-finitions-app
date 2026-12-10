@@ -7,6 +7,9 @@
   <div class="actions">
     <a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
     <a class="btn secondary" href="<%= base %>/factures">Factures</a>
+    <% if (invoice.number && invoice.status === 'validee' && credit.due > 0 && invoice.due_date && invoice.due_date < today) { %>
+      <a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/relancer">Relancer</a>
+    <% } %>
     <% if (credit.base0 + credit.base6 + credit.base21 > 0) { %><a class="btn secondary" href="<%= base %>/factures/<%= invoice.id %>/note-de-credit">Créer une note de crédit</a><% } %>
   </div>
 </div>

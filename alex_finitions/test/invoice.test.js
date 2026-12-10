@@ -301,7 +301,17 @@ test('bureau : recherche sans accents, filtres d’échéance et tableau de bord
   assert.match(html, /Tableau de bord/);
   assert.match(html, /href="\/factures\?statut=retard"/);
 
+  const reminderLink=draftRoute+'/relancer';
+  assert.match(await (await get(draftRoute)).text(),new RegExp('href="'+reminderLink+'">Relancer'));
+  const reminder=await get(reminderLink);
+  assert.equal(reminder.status,200);
+  assert.match(reminder.headers.get('cache-control'),/no-store/);
+  const reminderHtml=await reminder.text();
+  assert.match(reminderHtml,/mailto:test@example\.com\?subject=.*&amp;body=/);
+  assert.match(reminderHtml,/Reste à payer[^]*130,20\s*€/);
+  assert.equal((await post(reminderLink)).status,404);
   assert.equal((await post('/factures/' + draftId + '/payer', { paid_on: todayISO() })).status, 302);
+  assert.equal((await get(reminderLink)).status,409);
   assert.match(await (await get('/factures?statut=retard&q=emeline')).text(),
     /Aucune facture ne correspond/);
   assert.match(await (await get('/factures?statut=payee&q=emeline')).text(), /Rénovation d’Émeline/);
@@ -495,10 +505,12 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const route=await draft(quote());
   const today=todayISO();
   const day=addDays(today,-1);
-  assert.equal((await post(route,form({action:'validate',date:day,due_date:addDays(today,15)}))).status,302);
+  assert.equal((await get(route+'/relancer')).status,409);
+  assert.equal((await post(route,form({action:'validate',date:day,due_date:day}))).status,302);
   const id=Number(route.split('/').at(-1)), invoice=db.getInvoice(id);
   const other=await draft(quote());
-  assert.equal((await post(other,form({action:'validate',date:day,due_date:day}))).status,302);
+  assert.equal((await post(other,form({action:'validate',date:day,due_date:today}))).status,302);
+  assert.equal((await get(other+'/relancer')).status,409);
   const column="Compte;Date de comptabilisation;Numéro d'extrait;Numéro de transaction;Nom contrepartie;Transaction;Montant;Devise;Communications";
   const csv=[column,
     ['BE00000000000000',day,1,1,'Client Premier','Virement','40,00','EUR','Facture '+invoice.number].join(';'),
@@ -555,6 +567,11 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   const due=total-4000;
   let invoicePage=await(await get(route)).text();
   assert.ok(invoicePage.includes(formatMoney(due)));
+  const partialReminder=await get(route+'/relancer');
+  assert.equal(partialReminder.status,200);
+  const partialHtml=await partialReminder.text();
+  assert.ok(partialHtml.includes(formatMoney(due)));
+  assert.ok(!partialHtml.includes(formatMoney(total)));
   assert.match(invoicePage,/Paiements reçus/);
   assert.equal((await post(items[1]+'/lier',first)).status,400);
   const second={...first,expected_due:String(due)};

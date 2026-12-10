@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Relancer la facture <%= invoice.number || '' %></h1></div>
+<% if (reminder) { %>
+<section class="card stack">
+  <p><strong>Reste à payer :</strong> <%= formatMoney(reminder.due) %></p>
+  <div><strong>Destinataire :</strong> <%= reminder.recipient || 'À compléter dans ta messagerie' %></div>
+  <div><strong>Objet :</strong> <%= reminder.subject %></div>
+  <label>Message préparé
+    <textarea readonly rows="9"><%= reminder.body %></textarea>
+  </label>
+  <p class="hint">Vérifie que le paiement n’est pas arrivé depuis le dernier relevé. Rien n’est envoyé depuis Batibot.</p>
+  <div class="actions">
+    <a class="btn" href="<%= reminder.compose %>">Ouvrir dans ma messagerie</a>
+    <a class="btn secondary" href="<%= base + backUrl %>">Retour à la facture</a>
+  </div>
+</section>
+<% } else { %>
+<p class="notice" role="status">Cette facture ne peut pas être relancée : elle n’est pas en retard ou il ne reste rien à payer.</p>
+<a class="btn secondary" href="<%= base + backUrl %>">Retour à la facture</a>
+<% } %>
+<%- include('partials/foot') %>
