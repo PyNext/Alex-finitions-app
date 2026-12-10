@@ -53,7 +53,7 @@ test('devis fictif : roue Réglages, PDF valide, aperçu et deux pièces jointes
     {line_type:'poste',description:'Chantier fictif',quantity_milli:1000,unit:'u',unit_price_cents:1000000,vat_rate:21},
     {line_type:'poste',description:'Option non retenue',quantity_milli:1000,unit:'u',unit_price_cents:400000,vat_rate:21,is_optional:1},
   ]);
-  assert.match(await(await request('/devis')).text(),/aria-label="Réglages des devis"/);
+  assert.match(await(await request('/devis')).text(), /class="document-title-row"><h1>[^]*?Devis<\/h1>\s*<a class="document-settings-link" href="[^"]+\/devis\/reglages" aria-label="Réglages des devis"/);
   assert.match(await(await request(cfg)).text(),/Aucun PDF ajouté/);
   assert.equal((await request(cfg+'/conditions.pdf')).status,404);
   assert.equal((await upload(Buffer.from('faux PDF'))).status,400);
@@ -141,7 +141,7 @@ test('réglages des factures : enregistre un nouveau délai, conserve les autres
 
 test('la roue Factures et le menu Réglages ouvrent le même écran, avec le bon retour',async()=>{
   const listing=await(await request('/factures')).text();
-  assert.match(listing,/href="[^"]+\/reglages\/factures\?depuis=factures" aria-label="Réglages des factures"/);
+  assert.match(listing,/class="document-title-row"><h1>[^]*?Factures[^]*?<\/h1>\s*<a class="document-settings-link" href="[^"]+\/reglages\/factures\?depuis=factures" aria-label="Réglages des factures"/);
   const fromList=await(await request('/reglages/factures?depuis=factures')).text();
   const fromSettings=await(await request('/reglages/factures')).text();
   assert.match(fromList,/aria-label="Retour" href="[^"]+\/factures"/);

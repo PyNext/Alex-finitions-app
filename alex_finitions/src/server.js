@@ -675,7 +675,7 @@ app.get('/', (req, res) => {
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      fixedProposals, receiptsPending, projectProposals,
+      fixedProposals, projectProposals,
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,

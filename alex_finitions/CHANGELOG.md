@@ -1,3 +1,8 @@
+## 1.8.74
+
+- Place la roue de réglages sans cadre à côté des titres Devis et Factures.
+- Supprime le raccourci de rapprochement en double sur l’accueil. Les paiements restent visibles dans « À faire ».
+
 ## 1.8.73
 
 - Ajoute un essai de signature sur un devis fictif avec aperçu PDF et conditions générales.

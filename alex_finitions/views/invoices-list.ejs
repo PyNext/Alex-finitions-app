@@ -1,6 +1,7 @@
 <%- include('partials/head') %>
-<div class="page-head desktop-page-title"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1>
-  <div class="actions"><%- include('partials/document-settings-link', {url:'/reglages/factures?depuis=factures',label:'Réglages des factures'}) %></div>
+<div class="page-head desktop-page-title"><div class="document-title-row"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1>
+    <%- include('partials/document-settings-link', {url:'/reglages/factures?depuis=factures',label:'Réglages des factures'}) %>
+  </div>
 </div>
 <%- include('partials/list-search', { path: '/factures', placeholder: 'Rechercher', options: filters, allLabel: 'Toutes', createUrl: '' }) %>
 <% if (!invoices.length) { %>

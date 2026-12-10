@@ -509,10 +509,12 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
     const body=new FormData();body.append('statements',new Blob([csv],{type:'text/csv'}),'test.csv');
     return fetch(base+'/banque/import',{method:'POST',body,redirect:'manual'});
   }
-  assert.doesNotMatch(await (await get('/')).text(), /mobile-home-reconcile/);
+  assert.doesNotMatch(await (await get('/a-faire')).text(), /Paiements à rapprocher/);
   let r=await importCsv();assert.equal(r.status,200);assert.match(await r.text(),/3 entrées à traiter/);
   const home=await (await get('/')).text();
-  assert.match(home,/Devis à envoyer[\s\S]*class="mobile-home-task mobile-home-reconcile" href="\/banque\/encaissements"[\s\S]*aria-label="3 entrées à traiter"/);
+  assert.match(home,/todo-shortcut" href="\/a-faire"/);
+  assert.doesNotMatch(home,/Paiements à rapprocher|href="\/banque\/encaissements"/);
+  assert.match(await (await get('/a-faire')).text(), /href="\/banque\/encaissements"[\s\S]*Paiements à rapprocher[\s\S]*aria-label="3 actions à traiter"/);
   assert.doesNotMatch(home.split('id="mobile-money-title"')[1].split('</section>')[0],/Paiements à rapprocher/);
   const menu=await (await get('/menu')).text();
   const menuInvoices=menu.match(/<a href="\/factures" data-menu-link>[\s\S]*?<\/a>/)?.[0];
@@ -585,10 +587,10 @@ test('CSV Banque : deux virements rapprochés, une facture réglée, trop-perçu
   assert.equal(bankStore.summary(all).entries,16000);
   assert.equal(await readChart(),beforeChart);
   assert.equal((await post('/solde/effacer',{period:period.from,view:'trimestre',confirm:'1'})).status,409);
-  assert.match(await (await get('/')).text(),/mobile-home-reconcile[\s\S]*aria-label="1 entrée à traiter"/);
+  assert.match(await (await get('/a-faire')).text(),/Paiements à rapprocher[\s\S]*aria-label="1 action à traiter"/);
   const ownTransfer=new FormData(); ownTransfer.append('category','virement');
   assert.equal((await fetch(base+items[2]+'/classer',{method:'POST',body:ownTransfer,redirect:'manual'})).status,302);
-  assert.doesNotMatch(await (await get('/')).text(),/mobile-home-reconcile|Paiements à rapprocher/);
+  assert.doesNotMatch(await (await get('/a-faire')).text(),/Paiements à rapprocher/);
 });
 
 test('une note de crédit du trimestre rend visible la limite de la TVA estimée',async()=>{

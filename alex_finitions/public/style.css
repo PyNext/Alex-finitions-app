@@ -1691,10 +1691,12 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
   .agenda-editor-dates {grid-template-columns:1fr}
   .agenda-slot {grid-template-columns:1fr;gap:.1rem}
 }
-.document-settings-link.btn {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.45rem}
+.document-title-row {display:flex;align-items:center;gap:0;min-width:0}
+.document-settings-link {display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;color:inherit;text-decoration:none}
+.document-settings-link:hover {color:var(--accent)}
 .document-settings-link svg {width:23px;height:23px}
 @media (max-width: 760px) {
-  .quote-page-actions > .quote-desktop-new.btn {display:none}
+  .page-head .quote-page-actions {display:none}
 }
 .settings-hub {display:grid;gap:.55rem;max-width:660px}
 .settings-hub-row.card {margin:0;display:grid;grid-template-columns:42px minmax(0,1fr) 12px;align-items:center;gap:.65rem;min-height:60px;text-decoration:none}

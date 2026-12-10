@@ -118,7 +118,9 @@ test('parcours Ingress : carte et import, réimport, détail par mois et remise 
   assert.doesNotMatch(homeBefore,/Nouveaux mouvements · mettre à jour|mise à jour du solde/);
   assert.match(await(await get('/banque')).text(),/<strong>Solde<\/strong><small>Recalculé à chaque import/);
   assert.doesNotMatch(await(await get('/factures')).text(),/Paiements à rapprocher|aria-label="1 entrées à traiter"/);
-  assert.match(homeBefore,/aria-label="1 entrée à traiter">1/);
+  assert.doesNotMatch(homeBefore,/Paiements à rapprocher/);
+  assert.match(homeBefore,/aria-label="1 action à traiter">1/);
+  assert.match(await(await get('/a-faire')).text(), /Paiements à rapprocher[\s\S]*aria-label="1 action à traiter">1/);
   assert.match(homeBefore.split('id="cash-history-mobile"')[0],/\+118,00\s+€/);
   const moneyCard=homeBefore.split('<section class="mobile-home-section mobile-money"')[1].split('</section>')[0];
   const moneyHead=moneyCard.split('<header class="mobile-money-head">')[1].split('</header>')[0];

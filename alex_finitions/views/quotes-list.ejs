@@ -1,8 +1,9 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title">
-  <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Devis</h1>
-  <div class="actions quote-page-actions">
+  <div class="document-title-row"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Devis</h1>
     <%- include('partials/document-settings-link', {url:'/devis/reglages',label:'Réglages des devis'}) %>
+  </div>
+  <div class="actions quote-page-actions">
     <a class="btn quote-desktop-new" href="<%= base %>/devis/nouveau">Nouveau devis</a>
   </div>
 </div>
