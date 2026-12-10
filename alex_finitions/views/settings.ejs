@@ -1,22 +1,11 @@
 <%- include('partials/head') %>
-<div class="page-head desktop-page-title">
-  <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 2h4l1 3 3 1 3 2-1 4 1 4-3 2-3 1-1 3h-4l-1-3-3-1-3-2 1-4-1-4 3-2 3-1zm5 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0z"/></svg></span><span class="desktop-hide">Réglages</span><span class="desktop-only desktop-title-extra">Paramètres</span></h1>
-</div>
-<div class="desktop-settings-layout">
-  <nav class="desktop-only desktop-settings-nav" aria-label="Catégories des paramètres">
-    <strong>Général</strong>
-    <a href="#societe">Société</a>
-    <strong>Modèles</strong>
-    <a href="#logo-document">Logo des documents</a>
-    <strong>Avancé</strong>
-    <a href="#email-configuration">E-mails</a>
-  </nav>
-  <div class="desktop-settings-body">
+<div class="page-head"><h1><%= title %></h1></div>
 <%- include('partials/alerts') %>
 <% if (notice) { %><p class="saved" role="status"><%= notice %></p><% } %>
 <% if (typeof mailError !== 'undefined' && mailError === 'no-password') { %>
   <p class="errors">Le mot de passe d’application Gmail n’est pas renseigné.</p>
 <% } %>
+<% if (settingsSection === 'profil') { %>
 <section id="photo-profil" class="card mobile-profile-settings">
   <h2>Photo de profil</h2>
   <% if (profileMessage) { %><p role="alert" class="errors"><%= profileMessage %></p><% } %>
@@ -45,7 +34,7 @@
   <% } %>
 </section>
 <form method="post" action="<%= base %>/reglages" enctype="multipart/form-data" id="societe" class="card stack">
-  <h2 class="desktop-only">Informations générales</h2>
+  <h2>Coordonnées de la société</h2>
   <label>Raison sociale
     <input name="company_name" required value="<%= settings.company_name %>">
   </label>
@@ -91,8 +80,8 @@
     <% } %>
   </div>
 </form>
+<% } else { %>
 <form method="post" action="<%= base %>/reglages/email" id="email-configuration" class="card stack">
-  <h2>Email</h2>
   <p class="hint">Envoi via Gmail (smtp.gmail.com). Utilisez un mot de passe d’application, pas le mot de passe du compte.</p>
   <label>Adresse Gmail
     <input name="smtp_user" type="email" required value="<%= settings.smtp_user %>" autocomplete="off">
@@ -109,6 +98,5 @@
     <button type="submit" name="action" value="test" class="secondary">Tester l’envoi</button>
   </div>
 </form>
-  </div>
-</div>
+<% } %>
 <%- include('partials/foot') %>

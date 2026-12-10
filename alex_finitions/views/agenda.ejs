@@ -1,0 +1,34 @@
+<%- include('partials/head') %>
+<section class="agenda-page" aria-labelledby="agenda-title">
+  <header class="page-head agenda-head">
+    <h1 id="agenda-title">Agenda</h1>
+    <a class="btn" href="<%= base %>/agenda/nouveau?semaine=<%= start %>">+ Planifier</a>
+  </header>
+  <div class="agenda-period card">
+    <% if (prev) { %><a class="btn secondary" href="<%= base %>/agenda?semaine=<%= prev %>" aria-label="Semaine précédente">‹</a><% } else { %><span></span><% } %>
+    <div><strong><%= weekLabel %></strong><br><a href="<%= base %>/agenda">Cette semaine</a></div>
+    <% if (next) { %><a class="btn secondary" href="<%= base %>/agenda?semaine=<%= next %>" aria-label="Semaine suivante">›</a><% } else { %><span></span><% } %>
+  </div>
+  <% if (saved || removed) { %><p class="notice" role="status"><%= saved ? 'Créneau enregistré.' : 'Créneau retiré. Le chantier n’a pas été modifié.' %></p><% } %>
+  <ol class="agenda-week">
+    <% for (const d of days) { %>
+      <li class="card agenda-day<%= d.today ? ' agenda-today' : '' %>">
+        <h2><%= d.label %><% if (d.today) { %><small>Aujourd’hui</small><% } %></h2>
+        <% for (const part of d.groups) { %>
+          <div class="agenda-part">
+            <% if (d.groups.length > 1) { %><h3><%= part.label %></h3><% } %>
+            <% if (!part.slots.length) { %><a class="agenda-free" href="<%= base %>/agenda/nouveau?semaine=<%= start %>&amp;jour=<%= d.day %><%= part.label === 'Matin' ? '&demi=0' : part.label === 'Après-midi' ? '&demi=1' : '' %>" aria-label="Planifier le <%= d.label %>, <%= part.label.toLowerCase() %>">+ Libre</a><% } %>
+            <% if (part.slots.length > 1) { %><p class="agenda-overlap">Chevauchement</p><% } %>
+            <% for (const slot of part.slots) { %>
+              <a class="agenda-slot agenda-<%= slot.status %>" href="<%= base %>/agenda/<%= slot.id %>/modifier?semaine=<%= start %>">
+                <strong><%= slot.name %></strong>
+                <span><%= statuses[slot.status] %> · <%= duration(slot) %></span>
+              </a>
+            <% } %>
+          </div>
+        <% } %>
+      </li>
+    <% } %>
+  </ol>
+</section>
+<%- include('partials/foot') %>

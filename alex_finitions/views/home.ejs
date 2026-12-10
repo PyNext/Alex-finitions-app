@@ -2,7 +2,7 @@
 <div class="mobile-home">
   <%- include('partials/plan-lines', { planClass: 'page-blueprint' }) %>
   <header class="mobile-home-profile">
-    <a class="mobile-home-avatar" href="<%= base %>/reglages#photo-profil" aria-label="Modifier la photo de profil">
+    <a class="mobile-home-avatar" href="<%= base %>/reglages/profil#photo-profil" aria-label="Modifier la photo de profil">
       <% if (hasProfilePhoto) { %><img src="<%= base %>/photo-profil" alt=""><% } else { %><span aria-hidden="true"><%= profileInitials %></span><% } %>
     </a>
     <div>

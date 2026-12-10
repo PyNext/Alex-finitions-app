@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Réglages</h1></div>
+<nav class="settings-hub" aria-label="Catégories des réglages">
+  <% for (const [label,desc,url,icon] of [
+    ['Profil et société','Photo, coordonnées et logo','/reglages/profil','compte'],
+    ['E-mail','Expéditeur et envoi des messages','/reglages/email','email'],
+    ['Devis','Conditions générales','/devis/reglages?depuis=reglages','devis'],
+    ['Factures','Délai de paiement par défaut','/reglages/factures','factures'],
+    ['Connexion comptable','Octopus','/connexion-octopus','connexion'],
+  ]) { %>
+  <a class="card settings-hub-row" href="<%= base + url %>">
+    <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon',{icon}) %></span>
+    <span><strong><%= label %></strong><small><%= desc %></small></span><span aria-hidden="true">›</span>
+  </a>
+  <% } %>
+</nav>
+<%- include('partials/foot') %>

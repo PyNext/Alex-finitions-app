@@ -1,7 +1,10 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Devis</h1>
-  <a class="btn" href="<%= base %>/devis/nouveau">Nouveau devis</a>
+  <div class="actions quote-page-actions">
+    <%- include('partials/document-settings-link', {url:'/devis/reglages',label:'Réglages des devis'}) %>
+    <a class="btn quote-desktop-new" href="<%= base %>/devis/nouveau">Nouveau devis</a>
+  </div>
 </div>
 <%- include('partials/list-search', { path: '/devis', placeholder: 'Rechercher', options: STATUSES, allLabel: 'Tous', createUrl: '/devis/nouveau' }) %>
 <% if (!quotes.length) { %>

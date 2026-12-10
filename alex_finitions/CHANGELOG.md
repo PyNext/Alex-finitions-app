@@ -1,3 +1,9 @@
+## 1.8.72
+- Agenda des chantiers : vue semaine, demi-journées, créneaux provisoires ou confirmés, et signalement des chevauchements.
+- Réglages : accès distincts au profil, à l’e-mail, aux devis, aux factures et à la connexion comptable Octopus.
+- Devis : importer un PDF de conditions générales ou coller le texte. L’annexe PDF est jointe aux e-mails envoyés depuis Batibot.
+- Factures : raccourci vers le délai de paiement des nouvelles factures. Le bouton Mise en page reste inactif pour les devis et les factures.
+
 ## 1.8.70
 - Menu sur mobile : lignes et espaces resserrés pour dégager le bouton Déconnexion au-dessus de la barre.
 

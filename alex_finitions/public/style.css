@@ -1656,3 +1656,55 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .octopus-document-linked > a { color: inherit; text-decoration: none; }
 .octopus-document-linked > a:is(:hover,:focus-visible) strong:first-child { text-decoration: underline; }
 .octopus-import-names { overflow-wrap: anywhere; }
+
+/* Planning des chantiers */
+.agenda-head {display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.agenda-period {display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:.6rem;text-align:center;margin-bottom:.75rem}
+.agenda-period .btn {padding:0;min-height:44px;display:grid;place-items:center;font-size:1.55rem}
+.agenda-period a:not(.btn) {font-size:.83rem;text-decoration:underline}
+.agenda-week {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;list-style:none;padding:0}
+.agenda-day.card {padding:.6rem;min-width:0;margin:0}
+.agenda-day h2 {margin:0 0 .45rem;font-size:.90rem;text-transform:capitalize}
+.agenda-today {outline:1px solid #337f66}
+.agenda-day h2 small {display:block;text-transform:none;font-weight:600;font-size:.69rem;color:#46705e}
+.agenda-part h3 {margin:.3rem 0 .16rem;font-size:.72rem}
+.agenda-slot,.agenda-free {display:grid;align-content:center;min-height:44px;margin:.25rem 0;padding:.32rem .42rem;border-radius:.42rem;overflow-wrap:anywhere;text-decoration:none}
+.agenda-slot {background:#e8f4ec;color:#1c523a;border-inline-start:3px solid #398465}
+.agenda-slot.agenda-provisional {background:#fff4db;color:#664809;border-inline-start-color:#a17216}
+.agenda-slot strong {font-size:.83rem}
+.agenda-slot span,.agenda-free,.agenda-overlap {font-size:.76rem}
+.agenda-free {border:1px dashed #82948a;color:#486356}
+.agenda-overlap {color:#852d1f;margin:.1rem 0}
+.agenda-editor {max-width:660px}
+.agenda-editor-dates {display:grid;grid-template-columns:1fr 1fr;gap:.65rem}
+.agenda-editor-dates fieldset {margin:0;min-width:0;padding:.5rem;display:grid;gap:.35rem;border:1px solid #c9d6ce;border-radius:.5rem}
+.agenda-editor-dates input,.agenda-editor-dates select {width:100%;min-width:0}
+.agenda-remove {margin:1rem 0}
+.agenda-remove summary {min-height:44px;cursor:pointer}
+@media (max-width: 1030px) {
+  .agenda-week {grid-template-columns:1fr}
+  .agenda-day.card {display:grid;grid-template-columns:minmax(5.2rem,24%) minmax(0,1fr);gap:.15rem .6rem;align-items:start}
+  .agenda-day h2 {grid-row:span 2;margin:.4rem 0}
+  .agenda-slot {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.45rem}
+}
+@media (max-width: 370px) {
+  .agenda-editor-dates {grid-template-columns:1fr}
+  .agenda-slot {grid-template-columns:1fr;gap:.1rem}
+}
+.document-settings-link.btn {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.45rem}
+.document-settings-link svg {width:23px;height:23px}
+@media (max-width: 760px) {
+  .quote-page-actions > .quote-desktop-new.btn {display:none}
+}
+.settings-hub {display:grid;gap:.55rem;max-width:660px}
+.settings-hub-row.card {margin:0;display:grid;grid-template-columns:42px minmax(0,1fr) 12px;align-items:center;gap:.65rem;min-height:60px;text-decoration:none}
+.settings-hub-row strong,.settings-hub-row small {display:block}
+.settings-hub-row small {color:var(--muted,#516258);margin-top:.15rem}
+.settings-hub-row .mobile-menu-icon svg {width:23px;height:23px}
+.settings-panel,.quote-terms-panel {max-width:680px}
+.quote-terms-panel details {border-top:1px solid var(--line,#ced9d1);padding-top:.6rem}
+.quote-terms-panel summary {min-height:40px;cursor:pointer;font-weight:650}
+.quote-terms-panel textarea {min-height:13rem}
+.document-layout-placeholder.card {max-width:680px;margin-top:.7rem;padding:.45rem}
+.document-layout-pending.secondary {width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;background:#edf0ee;color:#4f5c55;border-color:#ccd5cf;opacity:1;cursor:default}
+.document-layout-pending small {font-weight:600}

@@ -2,6 +2,8 @@
 
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isValidISODate } = require('./format');
+const { createAgendaStore } = require('./agenda');
+const { createInvoiceSettings } = require('./invoice-settings');
 const { createProjectBilling, migrateInvoiceQuote } = require('./project-billing');
 const { migrateInvoiceLineRates } = require('./reverse-vat');
 
@@ -241,6 +243,8 @@ function createChantierStore(sql, transaction) {
     return sql.prepare('SELECT * FROM chantier_expenses WHERE chantier_id = ? AND id = ?').get(id, expenseId);
   }
   const store = {
+    agenda: createAgendaStore(sql),
+    invoiceSettings: createInvoiceSettings(sql),
     list: () => sql.prepare(joined + ' ORDER BY p.id DESC').all(),
     get: (id) => sql.prepare(joined + ' WHERE p.id = ?').get(id),
     forClient: (id) => sql.prepare(joined + ' WHERE p.client_id = ? ORDER BY p.id DESC').all(id),

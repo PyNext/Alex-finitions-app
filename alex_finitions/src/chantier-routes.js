@@ -44,7 +44,7 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false }) {
+function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: req.query.anciens === '1' ? 'Anciens chantiers' : 'Chantiers',
     archived: req.query.anciens === '1', projects: store().list().filter(p => Boolean(p.archived) === (req.query.anciens === '1')),
@@ -185,7 +185,7 @@ function registerChantierPages(app, { render, redirect, projectPurchases = () =>
       if (kind==='acompte' && !(amount>0)) throw new ProjectBillingError('Indique le montant HTVA de l’acompte.');
       if (kind==='avancement' && (!validDay(from)||!validDay(to)||to<from)) throw new ProjectBillingError('Choisis une période valide, jusqu’à aujourd’hui.');
       const date=dayKey();
-      const id=db.chantiers().billing.create(p.id,{kind,vat,reverse,date,due:adjacentDay(date,15),from:kind==='avancement'?from:null,to:kind==='avancement'?to:null}, project=>{
+      const id=db.chantiers().billing.create(p.id,{kind,vat,reverse,date,due:adjacentDay(date,invoiceDueDays()),from:kind==='avancement'?from:null,to:kind==='avancement'?to:null}, project=>{
         if(kind==='acompte') return [poste('Acompte sur travaux · '+project.name,amount,vat)];
         const inPeriod=x=>kind!=='avancement'||(x.day>=from&&x.day<=to);
         const days=store().days(p.id).filter(inPeriod);

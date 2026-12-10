@@ -319,11 +319,15 @@ test('interface desktop : contrôles de liste, totaux et sections de paramètres
   assert.match(html, /Total HT/);
   assert.ok(html.includes('/devis/' + quoteId + '/dupliquer'));
   const settings = await (await get('/reglages')).text();
-  for (const id of ['societe', 'logo-document', 'email-configuration']) {
-    assert.ok(settings.includes('href="#' + id + '"'));
-    assert.ok(settings.includes('id="' + id + '"'));
+  for (const href of ['/reglages/profil','/reglages/email','/devis/reglages?depuis=reglages','/reglages/factures']) {
+    assert.ok(settings.includes('href="' + href + '"'));
   }
-  assert.match(settings, /method="post" action="\/reglages\/email"/);
+  assert.doesNotMatch(settings,/name="smtp_password"/);
+  const profile=await (await get('/reglages/profil')).text();
+  assert.match(profile,/id="societe"/);
+  assert.match(profile,/id="logo-document"/);
+  const email=await (await get('/reglages/email')).text();
+  assert.match(email, /method="post" action="\/reglages\/email"/);
 });
 
 test('interface mobile : recherche et statuts dans les deux listes, lien PDF natif et actions du devis', async () => {

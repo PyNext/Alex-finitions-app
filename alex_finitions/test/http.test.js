@@ -220,7 +220,7 @@ test('envoi SMTP : un échec laisse le statut, un succès le passe à envoyé', 
   assert.equal(sentMessages[0].subject, 'Test — Alex Finitions');
   assert.equal(sentMessages[0].bcc, undefined);
 
-  const settingsPage = await request('GET', '/reglages');
+  const settingsPage = await request('GET', '/reglages/email');
   assert.equal(settingsPage.status, 200);
   assert.doesNotMatch(settingsPage.text, /faux-mot-de-passe/);
   assert.match(settingsPage.text, /défini/);
@@ -929,7 +929,7 @@ test('frais fixes : accueil, suggestions, ajout, modification et suppression sou
 
 test('profil : recadrage sur Réglages, sauvegarde JSON et PNG/JPEG via Ingress', async () => {
   const prefix = '/api/hassio_ingress/batibot_profil1234';
-  const page = await fetch(base + prefix + '/reglages', { headers: { 'x-ingress-path': prefix } });
+  const page = await fetch(base + prefix + '/reglages/profil', { headers: { 'x-ingress-path': prefix } });
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.ok(html.includes('src="' + prefix + '/profile-crop.js'));

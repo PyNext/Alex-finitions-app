@@ -301,3 +301,4 @@ body.has-nav main { max-width: none; min-height: 100vh; padding: 20px 16px 36px;
 .line-options-menu .line-options-panel button {
   position: static; width: 100%; justify-content: flex-start; box-shadow: none; padding: .4rem .55rem;
 }
+.desktop-page-title .quote-desktop-new.btn {display:none}

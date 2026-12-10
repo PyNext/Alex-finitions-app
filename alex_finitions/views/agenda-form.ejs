@@ -1,0 +1,47 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1><%= title %></h1></header>
+<% if (errors.length) { %><ul class="notice" role="alert"><% for(const error of errors) { %><li><%= error %></li><% } %></ul><% } %>
+<% if (!projectList.length) { %>
+  <p class="empty">Crée d’abord un chantier pour le planifier.</p>
+  <a class="btn" href="<%= base %>/chantiers/nouveau">Nouveau chantier</a>
+<% } else { %>
+<form method="post" class="card stack agenda-editor" action="<%= base %>/agenda<%= key ? '/'+key+'/modifier' : '' %>">
+  <input type="hidden" name="week" value="<%= week %>">
+  <label>Chantier
+    <select name="chantier_id" required>
+      <option value="">Choisir un chantier</option>
+      <% for(const item of projectList) { %><option value="<%= item.id %>"<% if(item.id===values.chantier_id) { %> selected<% } %>><%= item.name %><%= item.archived ? ' (archivé)' : '' %></option><% } %>
+    </select>
+  </label>
+  <div class="agenda-editor-dates">
+    <% for (const [label,prop,half] of [['Début','start_day','start_half'],['Fin','end_day','end_half']]) { %>
+      <fieldset>
+        <legend><%= label %></legend>
+        <input aria-label="Date de <%= label.toLowerCase() %>" type="date" name="<%= prop %>" required value="<%= values[prop] %>" min="2000-01-10" max="2099-12-20">
+        <select aria-label="Moment de <%= label.toLowerCase() %>" name="<%= half %>" required>
+          <option value="0"<% if(values[half]===0) { %> selected<% } %>><%= half==='end_half' ? 'Fin de matinée' : 'Matin' %></option>
+          <option value="1"<% if(values[half]===1) { %> selected<% } %>><%= half==='end_half' ? 'Fin de journée' : 'Après-midi' %></option>
+        </select>
+      </fieldset>
+    <% } %>
+  </div>
+  <label>Statut
+    <select name="status" required>
+      <% for (const [code,label] of Object.entries(statuses)) { %><option value="<%= code %>"<% if(values.status===code) { %> selected<% } %>><%= label %></option><% } %>
+    </select>
+  </label>
+  <small>Planning uniquement : aucun effet sur le pointage ou la facturation.</small>
+  <div class="actions">
+    <button type="submit">Enregistrer</button>
+    <a class="btn secondary" href="<%= base + backUrl %>">Retour à l’agenda</a>
+    <% if(key) { %><a class="btn secondary" href="<%= base %>/chantiers/<%= values.chantier_id %>">Fiche chantier</a><% } %>
+  </div>
+</form>
+<% } %>
+<% if(key) { %>
+<details class="agenda-remove">
+  <summary>Retirer le créneau</summary>
+  <form method="post" action="<%= base %>/agenda/<%= key %>/retirer"><input type="hidden" name="week" value="<%= week %>"><p>Seul le créneau sera retiré. Le chantier reste dans Batibot.</p><button class="secondary" type="submit">Confirmer le retrait</button></form>
+</details>
+<% } %>
+<%- include('partials/foot') %>

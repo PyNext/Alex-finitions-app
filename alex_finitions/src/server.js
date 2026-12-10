@@ -16,6 +16,8 @@ const { purchaseStore, purchaseConfig, createPurchaseSync, installPurchasePages 
 const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
+const { installAgenda } = require('./agenda');
+const { installQuoteTerms } = require('./quote-terms');
 const { REVERSE_VAT_NOTICE } = require('./reverse-vat');
 const { ProjectBillingError, KINDS: projectBillKinds } = require('./project-billing');
 const { parsePoint, addressKey, trackedEntity, defaultSite, clientSitePoint } = require('./chantier-gps');
@@ -83,6 +85,7 @@ if (!ingressMode && !process.env.APP_PASSWORD) {
 }
 
 db.openDatabase(dataDir);
+const invoiceSettings = () => db.chantiers().invoiceSettings;
 const credits = creditStore(path.join(dataDir, 'app.db'));
 const fixedCostStore = fixedCostVatStoreForFile(path.join(dataDir, 'app.db'));
 let addonOptions = {};
@@ -315,13 +318,14 @@ function navFor(req) {
   if (req.path === '/devis/nouveau') return 'nouveau';
   if (req.path === '/') return 'accueil';
   if (req.path.startsWith('/chantiers') || /^\/clients\/\d+\/chantiers$/.test(req.path)) return 'chantiers';
+  if (req.path === '/agenda' || req.path.startsWith('/agenda/')) return 'agenda';
   if (req.path.startsWith('/devis')) return 'devis';
   if (req.path.startsWith('/factures')) return 'factures';
   if (req.path.startsWith('/clients')) return 'clients';
   if (req.path.startsWith('/articles')) return 'articles';
-  if (req.path.startsWith('/reglages')) return 'reglages';
+  if (req.path.startsWith('/reglages') || req.path.startsWith('/connexion-octopus')) return 'reglages';
   if (req.path.startsWith('/banque')) return 'banque';
-  if (req.path === '/menu' || req.path.startsWith('/connexion-octopus')) return 'menu';
+  if (req.path === '/menu') return 'menu';
   return '';
 }
 
@@ -334,11 +338,14 @@ function mobileBack(view, data) {
     case 'fixed-cost-import': return '/frais-fixes';
     case 'client-form': return safeLocalPath(data.retour) || '/clients';
     case 'article-form': return '/articles';
-    case 'settings':
+    case 'settings-hub':
     case 'clients-list':
     case 'articles-list':
     case 'invoices-list': return '/menu';
     case 'quote-form': return data.invoice ? (data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures') : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis';
+    case 'settings': return '/reglages';
+    case 'settings-invoices': return data.backUrl || '/reglages';
+    case 'quote-settings': return data.backUrl || '/devis';
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures';
@@ -348,6 +355,8 @@ function mobileBack(view, data) {
     case 'bank-sales-bulk':
     case 'bank-sale-picker':
     case 'bank-receipt': return data.backUrl;
+    case 'agenda': return '/menu';
+    case 'agenda-form': return data.backUrl;
     case 'chantiers-list': return data.archived ? '/chantiers' : data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return data.p.archived ? '/chantiers?anciens=1' : '/chantiers';
@@ -359,9 +368,9 @@ function mobileBack(view, data) {
     case 'vat-paused':
     case 'cashflow': return '/';
     case 'bank-import':
-    case 'octopus':
     case 'octopus-documents': return '/menu';
     case 'vat-inbox': return '/';
+    case 'octopus': return '/reglages';
     case 'octopus-deposit': return '/achats-peppol';
     case 'octopus-purchase-file': return '/achats-peppol?trimestre='+data.back+'&type='+data.category;
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
@@ -451,7 +460,8 @@ installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redir
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
-registerChantierPages(app, { render, redirect, projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
+installAgenda(app, { projects:db.chantiers, render, redirect });
+registerChantierPages(app, { render, redirect, invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {
@@ -1519,6 +1529,8 @@ function handleQuotePost(req, res, existing) {
   return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${chantier?.id===chantierSource(req)?'&depuis_chantier='+chantier.id:''}${hash}`);
 }
 
+const quoteTerms = installQuoteTerms(app, { dataDir, render, redirect });
+
 app.get('/devis', (req, res) => {
   const filter = STATUSES.some(([key]) => key === req.query.statut) ? req.query.statut : '';
   const { query, matches } = listSearch(req);
@@ -1662,7 +1674,7 @@ app.post('/devis/:id/facturer', (req, res) => {
   if (Number.isSafeInteger(quoteId) && db.chantiers().billing.blocksQuote(quoteId)) {
     return res.status(409).type('text/plain').send('Continue la facturation depuis la fiche chantier.');
   }
-  const result = db.createInvoiceFromQuote(quoteId, date, addDays(date, 15));
+  const result = db.createInvoiceFromQuote(quoteId, date, addDays(date, invoiceSettings().getDueDays()));
   if (result.error === 'missing') return res.status(404).type('text/plain').send('Devis introuvable.');
   if (result.error) return res.status(409).type('text/plain').send('Seul un devis accepté peut être comptabilisé.');
   return redirect(req, res, `/factures/${result.id}`);
@@ -1933,7 +1945,7 @@ app.post('/reglages/photo-profil', (req, res, next) => {
       const profileMessage = error?.code === 'LIMIT_FILE_SIZE' ? 'La photo dépasse 2 Mo.' : 'Choisissez une image PNG ou JPEG.';
       if (json) return res.status(400).json({ error: profileMessage });
       return render(req, res.status(400), 'settings', {
-        title: 'Réglages', settings: settingsForView(db.getSettings()),
+        title: 'Profil et société', settingsSection: 'profil', settings: settingsForView(db.getSettings()),
         profileMessage,
       });
     }
@@ -1955,16 +1967,37 @@ app.post('/reglages/photo-profil/retirer', (req, res, next) => {
   return redirect(req, res, '/');
 });
 
-app.get('/reglages', (req, res) => {
-  const notice = req.query.ok === 'test'
-    ? `Message de test envoyé à ${db.getSettings().smtp_user}.`
-    : '';
-  render(req, res, 'settings', {
-    title: 'Réglages',
-    settings: settingsForView(db.getSettings()),
-    saved: req.query.ok === '1',
-    notice,
+function renderSettingsSection(req,res,section,extra={}) {
+  return render(req,res,'settings',{
+    title:section==='profil'?'Profil et société':'E-mail',
+    settingsSection:section,settings:settingsForView(db.getSettings()),saved:req.query.ok==='1',...extra,
   });
+}
+app.get('/reglages', (req, res) => {
+  // Retain links from previously installed clients and bookmarks.
+  if(req.query.ok==='test') return redirect(req,res,'/reglages/email?ok=test');
+  if(req.query.ok==='1') return redirect(req,res,'/reglages/profil?ok=1');
+  return render(req,res,'settings-hub',{title:'Réglages'});
+});
+app.get('/reglages/profil',(req,res)=>renderSettingsSection(req,res,'profil'));
+app.get('/reglages/email',(req,res)=>renderSettingsSection(req,res,'email',{
+  notice:req.query.ok==='test'?`Message de test envoyé à ${db.getSettings().smtp_user}.`:'',
+}));
+function invoiceSettingsPage(req,res,extra={}) {
+  const fromInvoices=req.query.depuis==='factures';
+  return render(req,res,'settings-invoices',{
+    title:'Réglages des factures',days:invoiceSettings().getDueDays(),saved:req.query.ok==='1',
+    backUrl:fromInvoices?'/factures':'/reglages',originQuery:fromInvoices?'?depuis=factures':'',...extra,
+  });
+}
+app.get('/reglages/factures',(req,res)=>invoiceSettingsPage(req,res));
+app.post('/reglages/factures',(req,res)=>{
+  const raw=typeof req.body.invoice_due_days==='string'?req.body.invoice_due_days.trim():'';
+  if(!/^\d{1,3}$/.test(raw)||Number(raw)>365) return invoiceSettingsPage(req,res.status(400),{
+    days:raw,saved:false,errors:['Indique un délai entre 0 et 365 jours.'],
+  });
+  invoiceSettings().setDueDays(Number(raw));
+  return redirect(req,res,'/reglages/factures?'+(req.query.depuis==='factures'?'depuis=factures&':'')+'ok=1');
 });
 
 app.post('/reglages', uploadLogo, (req, res) => {
@@ -1990,11 +2023,7 @@ app.post('/reglages', uploadLogo, (req, res) => {
   if (settings.iban.length > 42) errors.push('L’IBAN est trop long.');
   if (req.uploadError) errors.push(req.uploadError);
   if (errors.length) {
-    return render(req, res.status(400), 'settings', {
-      title: 'Réglages',
-      settings: settingsForView(settings, current),
-      errors,
-    });
+    return renderSettingsSection(req,res.status(400),'profil',{settings:settingsForView(settings,current),errors});
   }
   if (req.body.remove_logo === '1') {
     removeUploadedLogos();
@@ -2010,7 +2039,7 @@ app.post('/reglages', uploadLogo, (req, res) => {
     settings.logo_path = `uploads/${keep}`;
   }
   db.updateSettings(settings);
-  redirect(req, res, '/reglages?ok=1');
+  redirect(req, res, '/reglages/profil?ok=1');
 });
 
 function settingsForView(settings, passwordSource) {
@@ -2072,14 +2101,10 @@ app.post('/reglages/email', async (req, res) => {
     smtp_password: smtpPassword,
   };
   if (errors.length) {
-    return render(req, res.status(400), 'settings', {
-      title: 'Réglages',
-      settings: settingsForView(draft, { smtp_password: smtpPassword }),
-      errors,
-    });
+    return renderSettingsSection(req,res.status(400),'email',{settings:settingsForView(draft,{smtp_password:smtpPassword}),errors});
   }
   db.updateSettings(draft);
-  if (req.body.action !== 'test') return redirect(req, res, '/reglages?ok=1');
+  if (req.body.action !== 'test') return redirect(req, res, '/reglages/email?ok=1');
   try {
     await sendMessage(db.getSettings(), {
       to: smtpUser,
@@ -2088,14 +2113,11 @@ app.post('/reglages/email', async (req, res) => {
     });
   } catch (error) {
     const code = describeMailError(error);
-    return render(req, res.status(400), 'settings', {
-      title: 'Réglages',
-      settings: settingsForView(db.getSettings()),
-      errors: code === 'no-password' ? [] : [mailErrorText(code)],
-      mailError: code,
+    return renderSettingsSection(req,res.status(400),'email',{
+      errors: code === 'no-password' ? [] : [mailErrorText(code)], mailError:code,
     });
   }
-  return redirect(req, res, '/reglages?ok=test');
+  return redirect(req, res, '/reglages/email?ok=test');
 });
 
 app.get('/devis/:id/envoyer', (req, res) => {
@@ -2105,6 +2127,7 @@ app.get('/devis/:id/envoyer', (req, res) => {
     title: `Envoyer le devis ${quote.number}`,
     quote,
     mail: defaultQuoteMail(quote),
+    terms: quoteTerms.current(),
     copyTo: db.getSettings().smtp_user || '',
     mailError: '',
   });
@@ -2130,14 +2153,20 @@ app.post('/devis/:id/envoyer', async (req, res) => {
   if (!mail.message) errors.push('Le message est obligatoire.');
   if (mail.message.length > 5000) errors.push('Le message est trop long.');
   const settings = db.getSettings();
+  const terms = quoteTerms.current();
   const fail = (status, mailError) => render(req, res.status(status), 'quote-send', {
     title: `Envoyer le devis ${quote.number}`,
     quote,
     mail,
+    terms,
     copyTo: settings.smtp_user || '',
     errors,
     mailError,
   });
+  if ((terms?.version || '') !== (req.body.terms_version || '')) {
+    errors.push('Les conditions générales ont changé. Vérifie le PDF joint avant de renvoyer.');
+    return fail(409, '');
+  }
   if (errors.length) return fail(400, '');
   if (!settings.smtp_password) return fail(400, 'no-password');
   try {
@@ -2157,7 +2186,7 @@ app.post('/devis/:id/envoyer', async (req, res) => {
         filename: `devis-${quote.number}.pdf`,
         content: pdf,
         contentType: 'application/pdf',
-      }],
+      }, ...(terms ? [terms.attachment] : [])],
     });
   } catch (error) {
     const code = describeMailError(error);

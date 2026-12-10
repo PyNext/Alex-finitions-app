@@ -12,10 +12,10 @@
   </label>
   <nav aria-label="Menu Batibot" id="mobile-menu-groups">
     <% for (const [section, items] of [
-      ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers']]],
+      ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers'], ['Agenda', '/agenda', 'agenda']]],
       ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent'], ['Documents Octopus', '/documents-octopus', 'factures']]],
       ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
-      ['Compte', [['Profil et réglages', '/reglages', 'compte'], ['Connexion Octopus', '/connexion-octopus', 'compte']]],
+      ['Compte', [['Profil et réglages', '/reglages', 'compte']]],
     ]) { %>
       <section class="mobile-menu-group">
         <h2><%= section %></h2>
@@ -41,7 +41,6 @@
     <% } %>
     <a href="<%= base %>/articles">Articles</a>
     <a href="<%= base %>/reglages">Réglages</a>
-    <a href="<%= base %>/connexion-octopus">Connexion Octopus</a>
   </nav>
 </div>
 <% if (direct || !ingress) { %>

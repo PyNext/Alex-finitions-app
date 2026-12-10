@@ -1,0 +1,12 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Réglages des factures</h1></div>
+<%- include('partials/alerts') %>
+<form method="post" action="<%= base %>/reglages/factures<%= originQuery %>" class="card stack settings-panel">
+  <label>Délai de paiement par défaut (jours)
+    <input required type="number" inputmode="numeric" name="invoice_due_days" min="0" max="365" step="1" value="<%= days %>">
+  </label>
+  <p class="hint">Ce délai s’applique aux nouvelles factures. Tu peux toujours modifier l’échéance dans le brouillon.</p>
+  <div><button type="submit">Enregistrer</button></div>
+</form>
+<%- include('partials/document-layout-pending') %>
+<%- include('partials/foot') %>

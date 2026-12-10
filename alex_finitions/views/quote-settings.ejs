@@ -1,0 +1,31 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Réglages des devis</h1></div>
+<%- include('partials/alerts', { saved: false }) %>
+<% if (saved && terms) { %><p class="notice" role="status">Conditions générales enregistrées.</p><% } %>
+<section class="card stack quote-terms-panel">
+  <h2>Conditions générales</h2>
+  <% if(terms) { %>
+  <div>Version active : <strong><%= terms.mode==='text' ? 'Texte saisi' : 'PDF importé' %></strong><br>
+  <a href="<%= base %>/devis/reglages/conditions.pdf?version=<%= terms.version %>">Consulter le PDF actuel</a></div>
+  <% } else { %><p>Aucun PDF ajouté.</p><% } %>
+  <p>Les conditions générales seront jointes en PDF aux prochains devis envoyés par e-mail depuis Batibot. Enregistrer un format remplace l’autre.</p>
+  <details<% if(!terms || terms.mode==='pdf') { %> open<% } %>>
+    <summary>Importer un PDF</summary>
+    <form method="post" enctype="multipart/form-data" action="<%= base %>/devis/reglages<%= originQuery %>" class="stack">
+      <label>Conditions générales (PDF, max. 5 Mo)<input type="file" name="terms" accept="application/pdf,.pdf" required></label>
+      <div><button type="submit"><%= terms ? 'Remplacer par ce PDF' : 'Ajouter le PDF' %></button></div>
+    </form>
+  </details>
+  <details<% if(inputText!==null || terms?.mode==='text') { %> open<% } %>>
+    <summary>Saisir ou coller le texte</summary>
+    <form method="post" action="<%= base %>/devis/reglages/texte<%= originQuery %>" class="stack">
+      <label>Texte des conditions générales
+        <textarea name="terms_text" maxlength="16000" rows="10" required><%= inputText ?? terms?.text ?? '' %></textarea>
+      </label>
+      <p class="hint">Batibot crée lui-même l’annexe PDF.</p>
+      <div><button type="submit">Enregistrer le texte</button></div>
+    </form>
+  </details>
+</section>
+<%- include('partials/document-layout-pending') %>
+<%- include('partials/foot') %>

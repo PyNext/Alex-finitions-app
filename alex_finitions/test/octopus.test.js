@@ -28,7 +28,7 @@ test('Octopus exige une URL HTTPS stable, sans identifiant ni paramètres', () =
   assert.equal(configuration({ ...env, OCTOPUS_CLIENT_ID: 'not-an-id' }), null);
 });
 
-test('Le parcours via le menu est visible en Ingress, sans liaison active', async t => {
+test('Connexion comptable accessible depuis les réglages Ingress, sans liaison active', async t => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'batibot-octopus-ui-'));
   process.env.DATA_DIR = data;
   process.env.INGRESS_MODE = '1';
@@ -37,11 +37,15 @@ test('Le parcours via le menu est visible en Ingress, sans liaison active', asyn
   const ingress = '/api/hassio_ingress/batibot_essai123456';
   const menu = await fetch(base + '/menu', { headers: { 'x-ingress-path': ingress } });
   assert.equal(menu.status, 200);
-  assert.match(await menu.text(), /href="\/api\/hassio_ingress\/batibot_essai123456\/connexion-octopus"/);
+  assert.doesNotMatch(await menu.text(), /href="[^"]*\/connexion-octopus"/);
+  const settings = await (await fetch(base + '/reglages', { headers: { 'x-ingress-path': ingress } })).text();
+  assert.match(settings, /href="\/api\/hassio_ingress\/batibot_essai123456\/connexion-octopus"/);
+  assert.match(settings,/Connexion comptable<\/strong><small>Octopus/);
   const response = await fetch(base + page, { headers: { 'x-ingress-path': ingress } });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /Connexion à configurer/);
+  assert.match(html,/Retour aux réglages/);
   assert.match(html, /sans importer, comptabiliser ni envoyer/);
   assert.doesNotMatch(html, /action="[^"]*\/autoriser"/);
   assert.equal(response.headers.get('cache-control'), 'no-store');

@@ -23,7 +23,8 @@
   <label>Message
     <textarea name="message" rows="10" required><%= mail.message %></textarea>
   </label>
-  <p class="hint">Pièce jointe : devis-<%= quote.number %>.pdf</p>
+  <input type="hidden" name="terms_version" value="<%= terms?.version || '' %>">
+  <p class="hint">Pièce jointe : devis-<%= quote.number %>.pdf<% if(terms) { %><br>Annexe : <a href="<%= base %>/devis/reglages/conditions.pdf?version=<%= terms.version %>">Conditions générales (PDF)</a><% } %></p>
   <div class="actions">
     <button type="submit">Envoyer</button>
     <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>">Annuler</a>

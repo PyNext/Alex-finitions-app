@@ -15,6 +15,7 @@
     <% if(nameSaved) { %><p class="notice" role="status">Nom du chantier enregistré.</p><% } %>
   </div>
   <div class="actions">
+    <% if (!p.archived) { %><a class="btn secondary" href="<%= base %>/agenda/nouveau?chantier=<%= p.id %>">Planifier</a><% } %>
     <a class="btn secondary" href="<%= base %>/clients/<%= p.client_id %>?depuis_chantier=<%= p.id %>">Fiche client</a>
     <% if (p.quote_id) { %><a class="btn secondary" href="<%= base %>/devis/<%= p.quote_id %>?depuis_chantier=<%= p.id %>">Devis <%= p.quote_number %></a><% } %>
     <% if (!p.archived && !quoteBill && !billing.some(i=>i.status==='brouillon')) { %><a class="btn" href="<%= base %>/chantiers/<%= p.id %>/facturation">Créer une facture</a><% } %>
