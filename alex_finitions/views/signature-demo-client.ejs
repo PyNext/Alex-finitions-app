@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Devis de test · Batibot</title><link rel="stylesheet" href="<%= base %>/signature-demo.css?v=2">
+<script type="module" src="<%= base %>/signature-demo-reader.mjs?v=1"></script>
+</head><body>
+<div class="signature-shell">
+  <header class="client-header">
+    <div class="client-head"><span class="brand">Batibot</span><a class="header-button" href="<%= prefix %>/devis.pdf">Ouvrir le PDF ↗</a></div>
+    <div class="quote-total"><span>Total TVAC</span><strong><%= cents(o.total_cents) %></strong></div>
+  </header>
+  <main class="quote-scroll" tabindex="0" aria-label="Devis à faire défiler">
+    <div class="quote-content">
+      <p class="demo-label">TEST · Sans engagement</p>
+      <h1>Rénovation d’un bureau</h1>
+      <p class="terms-link"><a href="<%= prefix %>/conditions.pdf">Lire les conditions générales</a></p>
+      <section class="contract" aria-labelledby="titre-devis" data-signing-pdf data-pdf-url="<%= prefix %>/devis.pdf" data-engine-path="<%= enginePath %>">
+        <h2 class="sr-only" id="titre-devis">Aperçu du devis</h2>
+        <p data-pdf-status role="status">Pour lire le devis, <a href="<%= prefix %>/devis.pdf">ouvre le PDF</a>.</p>
+        <div data-pdf-pages></div>
+      </section>
+      <p>Acompte indicatif à 30 % : <strong><%= cents(o.deposit_cents) %></strong>. Aucun paiement n’est demandé dans cet essai.</p>
+    </div>
+  </main>
+  <footer class="signature-footer">
+    <% if(signed) { %>
+      <section class="signature-card"><h2>Signature d’essai enregistrée</h2><p>Aucun chantier n’est réservé et aucun paiement n’est dû.</p>
+      <a class="sign-button" href="<%= prefix %>/attestation.pdf">Télécharger la confirmation</a></section>
+    <% } else { %>
+      <form class="signature-card" method="post" action="<%= prefix %>" data-signing-form>
+        <h2 class="sr-only">Signer le devis de test</h2>
+        <% if(failed) { %><p role="alert">Vérifie ton nom et confirme que tu as lu le devis et ses conditions.</p><% } %>
+        <input type="hidden" name="quote_hash" value="<%= o.quote_hash %>"><input type="hidden" name="terms_hash" value="<%= o.terms_hash %>">
+        <label class="field">Ton nom et prénom<input type="text" name="name" autocomplete="name" maxlength="150" required></label>
+        <label class="accept"><input type="checkbox" name="accept" value="yes" required><span><%= consent %></span></label>
+        <button class="sign-button" type="submit">Signer</button>
+      </form>
+    <% } %>
+  </footer>
+</div></body></html>

@@ -3,6 +3,8 @@
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isValidISODate } = require('./format');
 const { createAgendaStore } = require('./agenda');
+const { signatureDemoStore } = require('./signature-demo-store');
+const { createPlanningEstimateStore } = require('./planning-estimate');
 const { createInvoiceSettings } = require('./invoice-settings');
 const { createProjectBilling, migrateInvoiceQuote } = require('./project-billing');
 const { migrateInvoiceLineRates } = require('./reverse-vat');
@@ -244,6 +246,8 @@ function createChantierStore(sql, transaction) {
   }
   const store = {
     agenda: createAgendaStore(sql),
+    signatureDemo: signatureDemoStore(sql,{readLocalTime}),
+    planningEstimate: createPlanningEstimateStore(sql),
     invoiceSettings: createInvoiceSettings(sql),
     list: () => sql.prepare(joined + ' ORDER BY p.id DESC').all(),
     get: (id) => sql.prepare(joined + ' WHERE p.id = ?').get(id),

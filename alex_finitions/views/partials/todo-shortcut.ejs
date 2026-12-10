@@ -1,0 +1,5 @@
+<a class="mobile-home-task todo-shortcut" href="<%= base %>/a-faire">
+  <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('mobile-icon',{icon:'factures'}) %></span>
+  <span><strong>À faire</strong><small>Factures, paiements et acomptes à vérifier</small></span>
+  <%- include('proposal-badge',{count:todoCount,description:todoCount===1?'action à traiter':'actions à traiter'}) %>
+</a>

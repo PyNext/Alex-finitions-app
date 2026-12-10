@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1>Durée prévue</h1></header>
+<%- include('partials/alerts') %>
+<section class="card stack settings-panel">
+  <h2>Devis <%= quote.number %></h2>
+  <% if(planning.hours) { %>
+  <p><strong><%= planning.hours %> h de main-d’œuvre repérées</strong><br>
+  <% if(!planning.manualHalves && planning.days) { %><%= planning.days %> j estimés pour <%= planning.people %> <%= planning.people>1?'personnes':'personne' %>, à 8 h par personne et par jour. Estimation à confirmer : seuls les postes de main-d’œuvre clairement chiffrés en heures sont comptés.<% } %></p>
+  <% } else { %><p>Aucun poste de main-d’œuvre clairement chiffré en heures. Indique la durée prévue pour un devis au forfait ou au m².</p><% } %>
+  <% if(planning.manualHalves) { %><p><strong>Durée retenue : <%= planning.days %> j</strong> · Saisie manuelle</p><% } %>
+  <form method="post" class="stack" action="<%= base %>/devis/<%= quote.id %>/planning">
+    <label>Jours prévus (facultatif)<input type="text" inputmode="decimal" name="planning_days" maxlength="6" placeholder="Ex. 2,5" value="<%= typeof inputValue==='string'?inputValue:planning.manualValue %>"></label>
+    <p class="hint">La durée saisie remplace l’estimation. Laisse vide pour reprendre le calcul automatique s’il est disponible.</p>
+    <div><button type="submit">Enregistrer la durée</button></div>
+  </form>
+  <% if(project && !project.archived) { %><div><a class="btn secondary" href="<%= base %>/agenda/nouveau?chantier=<%= project.id %>">Planifier dans l’agenda</a></div>
+  <% } else if(!project && quote.client_id) { %><div><a class="btn secondary" href="<%= base %>/chantiers/nouveau?devis=<%= quote.id %>">Créer le chantier pour planifier</a></div><% } %>
+</section>
+<%- include('partials/foot') %>

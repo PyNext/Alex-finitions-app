@@ -31,6 +31,7 @@
         <button type="submit" name="action" value="pdf" class="secondary mobile-quote-pdf">PDF</button>
         <% if (quote.id) { %>
           <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/envoyer">Envoyer par email</a>
+          <a class="btn secondary" href="<%= base %>/devis/<%= quote.id %>/planning">Durée prévue</a>
           <% if (chantier) { %>
             <a class="btn secondary" href="<%= base %>/chantiers/<%= chantier.id %>">Voir le chantier</a>
           <% } else if (quote.client_id) { %>

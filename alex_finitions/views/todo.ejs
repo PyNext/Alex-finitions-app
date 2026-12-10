@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>À faire</h1></div>
+<% if(!items.length) { %><p class="empty">Rien à traiter pour le moment.</p><% } %>
+<nav class="settings-hub" aria-label="Actions à traiter">
+  <% for (const item of items) { %>
+  <a class="card settings-hub-row todo-row" href="<%= base + item.href %>">
+    <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon',{icon:item.icon}) %></span>
+    <span><strong><%= item.label %></strong><small><%= item.hint %></small></span>
+    <span class="todo-count"><%- include('partials/proposal-badge',{count:item.count,description:item.count===1?'action à traiter':'actions à traiter'}) %></span>
+  </a>
+  <% } %>
+</nav>
+<%- include('partials/foot') %>

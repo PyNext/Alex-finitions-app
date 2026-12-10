@@ -1,6 +1,7 @@
 'use strict';
 
 const { addDays, formatDate, isValidISODate, todayISO } = require('./format');
+const { suggestion } = require('./planning-estimate');
 const statuses = Object.freeze({ provisional: 'Provisoire', confirmed: 'Confirmé' });
 const id = value => typeof value === 'string' && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : 0;
 const date = value => typeof value === 'string' && isValidISODate(value) && value >= '2000-01-10' && value <= '2099-12-20' ? value : '';
@@ -48,7 +49,7 @@ function planningDays(start,slots,today) {
       groups:full ? [{label:'Journée',slots:groups[0]}] : [{label:'Matin',slots:groups[0]},{label:'Après-midi',slots:groups[1]}] };
   });
 }
-function installAgenda(app,{projects,render,redirect}) {
+function installAgenda(app,{projects,render,redirect,planningFor=()=>null}) {
   const root='/agenda';
   const link=day=>root+'?semaine='+day;
   const notFound=res=>res.status(404).type('text').send('Créneau introuvable.');
@@ -59,10 +60,10 @@ function installAgenda(app,{projects,render,redirect}) {
     status:Object.hasOwn(statuses,body.status)?body.status:'',
   });
   const weekOf=req=>monday(date(req.query.semaine)||todayISO());
-  const editor=(req,res,{values,key=0,week,errors=[]})=>{
+  const editor=(req,res,{values,key=0,week,errors=[],proposal=null})=>{
     const current=key ? projects().agenda.get(key) : null;
     const projectList=projects().list().filter(p=>!p.archived || p.id===current?.chantier_id);
-    return render(req,res,'agenda-form',{title:key?'Modifier le créneau':'Planifier un chantier',values,key,backUrl:link(week),week,projectList,statuses,errors});
+    return render(req,res,'agenda-form',{title:key?'Modifier le créneau':'Planifier un chantier',values,key,backUrl:link(week),week,projectList,statuses,errors,proposal});
   };
   app.get(root,(req,res)=>{
     const start=weekOf(req),end=addDays(start,6);
@@ -74,7 +75,14 @@ function installAgenda(app,{projects,render,redirect}) {
   app.get(root+'/nouveau',(req,res)=>{
     const week=weekOf(req), day=date(req.query.jour)|| (week===monday(todayISO())?todayISO():week);
     const half=req.query.demi==='0'?0:req.query.demi==='1'?1:null;
-    return editor(req,res,{values:{chantier_id:id(req.query.chantier),start_day:day,end_day:day,start_half:half??0,end_half:half??1,status:'provisional'},week});
+    const projectId=id(req.query.chantier), project=projectId&&projects().get(projectId);
+    const planning=project?.quote_id&&!project.archived ? planningFor(project.quote_id,project) : null;
+    const preset=half===null&&planning ? suggestion(day,0,planning.halves) : null;
+    const validPreset=preset&&date(preset.end_day)?preset:null;
+    return editor(req,res,{values:{chantier_id:projectId,start_day:day,end_day:validPreset?.end_day??day,
+      start_half:half??0,end_half:validPreset?.end_half??half??1,status:'provisional'},week,
+      proposal:half===null&&planning ? { ...planning,quoteId:project.quote_id,prefilled:!!validPreset } : null});
+
   });
   app.get(root+'/:id/modifier',(req,res)=>{
     const key=id(req.params.id), slot=key&&projects().agenda.get(key);

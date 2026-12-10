@@ -1,6 +1,21 @@
 <%- include('partials/head') %>
 <header class="page-head"><h1><%= title %></h1></header>
 <% if (errors.length) { %><ul class="notice" role="alert"><% for(const error of errors) { %><li><%= error %></li><% } %></ul><% } %>
+<% if(proposal) { %>
+<p class="notice">
+  <% if(proposal.days) { %><strong>Durée du devis : <%= proposal.days %> j.</strong>
+    <% if(!proposal.prefilled) { %> Choisis les dates. Si la durée traverse un week-end, tu peux la répartir en plusieurs créneaux.<% } else { %> Vérifie les dates avant d’enregistrer.<% } %>
+  <% } else { %>La durée n’est pas estimée.<% } %>
+  <a href="<%= base %>/devis/<%= proposal.quoteId %>/planning">Voir la durée du devis</a>
+</p>
+<% if(proposal.halves) { %>
+<div class="actions" data-agenda-estimate="<%= proposal.halves %>" data-agenda-project="<%= values.chantier_id %>">
+  <button type="button" class="secondary" hidden>Appliquer la durée proposée</button>
+  <span role="status"></span>
+</div>
+<script src="<%= base %>/agenda-estimate.js?v=1" defer></script>
+<% } %>
+<% } %>
 <% if (!projectList.length) { %>
   <p class="empty">Crée d’abord un chantier pour le planifier.</p>
   <a class="btn" href="<%= base %>/chantiers/nouveau">Nouveau chantier</a>

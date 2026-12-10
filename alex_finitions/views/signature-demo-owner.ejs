@@ -1,0 +1,14 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Essai de signature</h1></div>
+<section class="card stack settings-panel">
+  <p>Un devis fictif, sans engagement. Aucun e-mail ne sera envoyé. N’utilise pas d’informations de vrais clients.</p>
+  <% if(demoLink) { %>
+    <% if(!isExternal) { %><p class="notice">Ce lien est disponible dans cette installation. Une adresse HTTPS externe doit être configurée pour le partager hors de l’app.</p><% } %>
+    <a class="btn secondary" href="<%= demoLink %>" rel="noreferrer">Ouvrir la page client</a>
+    <label>Lien d’essai (valable 24 h pour signer)<input readonly value="<%= demoLink %>" aria-label="Lien d’essai"></label>
+    <label>Aperçu de l’e-mail, sans envoi<textarea readonly rows="6"><%= previewMail %></textarea></label>
+  <% } else { %>
+    <form method="post" action="<%= base %>/signature-essai"><button type="submit">Créer un lien d’essai</button></form>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

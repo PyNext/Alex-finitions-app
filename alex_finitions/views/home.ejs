@@ -24,6 +24,7 @@
     <% } %>
   </nav>
   <section class="mobile-home-section mobile-home-tasks" aria-label="À faire">
+    <% if(todoCount) { %><%- include('partials/todo-shortcut') %><% } %>
     <a class="mobile-home-task" href="<%= base %>/devis?statut=a_envoyer">
       <span class="mobile-menu-icon mobile-menu-icon-devis"><%- include('partials/mobile-icon', { icon: 'devis' }) %></span>
       <span><strong>Devis à envoyer</strong><small><%= home.drafts %> <%= home.drafts === 1 ? 'brouillon' : 'brouillons' %></small></span>
@@ -107,6 +108,7 @@
 <div class="desktop-only desktop-home-title desktop-page-title">
   <h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▦</span>Tableau de bord</h1>
 </div>
+<% if(todoCount) { %><div class="desktop-only desktop-todo"><%- include('partials/todo-shortcut') %></div><% } %>
 <div class="desktop-only vat-home-desktop"><% if(finance.fixedProposals.unique) { %><a class="btn secondary" href="<%= base %>/frais-fixes" aria-label="Frais fixes : <%= finance.fixedProposals.unique %> à vérifier">Frais fixes <span class="proposal-badge"><%= finance.fixedProposals.unique %></span></a><% } %><% if(finance.peppol) { %><a class="btn secondary" href="<%= base %>/documents-octopus">Documents Octopus <%- include('partials/proposal-badge',{count:finance.projectProposals,description:'propositions de chantier'}) %></a><% } %><a class="btn secondary" href="<%= base %>/tva-estimee"><% if(vatEstimateEnabled) { %>TVA estimée · <%= finance.vat.period.label %><% } else { %>En attente de la connexion Peppol<% } %></a>
 <a class="btn secondary" href="<%= base %>/solde"><%= finance.cashflow.period.title %> · <%= finance.cashflow.mixed ? 'Plusieurs comptes' : finance.cashflow.count ? formatMoney(finance.cashflow.net) : 'Importer un CSV' %><% if(!finance.cashflow.mixed && finance.cashflow.to) { %> <%- include('partials/bank-as-of', { day:finance.cashflow.to }) %><% } %></a>
 <% if (finance.pendingPurchases) { %><a class="btn secondary" href="<%= base %>/tva-estimee/achats-a-classer">Factures à classer (<%= finance.pendingPurchases %>)</a><% } %>

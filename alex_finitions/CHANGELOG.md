@@ -1,3 +1,9 @@
+## 1.8.73
+
+- Ajoute un essai de signature sur un devis fictif avec aperçu PDF et conditions générales.
+- Ajoute « À faire » pour les rapprochements, les propositions de chantier et le rappel d’acompte fictif. Aucun envoi automatique.
+- Permet de proposer une durée de chantier depuis le devis et de l’appliquer dans l’agenda.
+
 ## 1.8.72
 - Agenda des chantiers : vue semaine, demi-journées, créneaux provisoires ou confirmés, et signalement des chevauchements.
 - Réglages : accès distincts au profil, à l’e-mail, aux devis, aux factures et à la connexion comptable Octopus.

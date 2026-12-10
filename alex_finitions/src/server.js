@@ -17,6 +17,8 @@ const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { installAgenda } = require('./agenda');
+const { registerPublicSignatureDemo, registerSignatureDemo } = require('./signature-demo-routes');
+const { estimate, parseDays } = require('./planning-estimate');
 const { installQuoteTerms } = require('./quote-terms');
 const { REVERSE_VAT_NOTICE } = require('./reverse-vat');
 const { ProjectBillingError, KINDS: projectBillKinds } = require('./project-billing');
@@ -346,6 +348,10 @@ function mobileBack(view, data) {
     case 'settings': return '/reglages';
     case 'settings-invoices': return data.backUrl || '/reglages';
     case 'quote-settings': return data.backUrl || '/devis';
+    case 'signature-demo-owner': return '/devis/reglages';
+    case 'signature-demo-deposit': return '/a-faire';
+    case 'todo': return '/';
+    case 'quote-planning': return '/devis/' + data.quote.id;
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
     case 'invoice-details': return data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures';
@@ -422,6 +428,9 @@ function render(req, res, view, data = {}) {
   });
 }
 
+const signatureDemo = () => db.chantiers().signatureDemo;
+registerPublicSignatureDemo(app,{store:signatureDemo});
+
 app.use((req, res, next) => {
   if (req.direct) {
     if (req.path === '/login' || req.path === '/logo' || isAuthed(req)) return next();
@@ -432,6 +441,10 @@ app.use((req, res, next) => {
   if (isAuthed(req)) return next();
   if (req.method === 'GET') return redirect(req, res, '/login');
   return res.status(401).type('text/plain').send('Connexion requise.');
+});
+
+registerSignatureDemo(app,{
+  store:signatureDemo,render,redirect,origin:()=>process.env.BATIBOT_SIGNATURE_DEMO_ORIGIN || addonOptions.signature_demo_url,
 });
 
 const driveFolderEnabled = installDriveImportFolder(app, {options:addonOptions,authorized:isAuthed});
@@ -460,7 +473,7 @@ installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redir
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
-installAgenda(app, { projects:db.chantiers, render, redirect });
+installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate });
 registerChantierPages(app, { render, redirect, invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
@@ -607,6 +620,18 @@ function fixedProposalCounts(costs,today,bank=bankFixedReview(today)) {
   const costIds=new Set([...octopus,...bankUpdates].map(p=>p.cost.id));
   return {unique:costIds.size+newBank,bank:bank.count,octopus:octopus.length};
 }
+function toDoItems(today,counts={}) {
+  const demo=signatureDemo();
+  demo.tick();
+  const bank=counts.bank??credits.bankCount();
+  const purchases=counts.purchases??peppolProjectCount(today);
+  return [
+    ...demo.reminders().map(d=>({label:'Acompte à envoyer · Essai',hint:formatMoney(d.amount_cents)+' à vérifier',href:'/a-faire/acompte-essai/'+d.offer_id,count:1,icon:'devis'})),
+    ...(purchases?[{label:'Achats à rattacher',hint:'Factures fournisseurs à relier à un chantier',href:'/achats-peppol?chantiers=1',count:purchases,icon:'chantiers'}]:[]),
+    ...(bank?[{label:'Paiements à rapprocher',hint:'Mouvements bancaires à relier aux factures',href:'/banque/encaissements',count:bank,icon:'argent'}]:[]),
+  ];
+}
+app.get('/a-faire',(req,res)=>render(req,res,'todo',{title:'À faire',items:toDoItems(todayISO())}));
 app.get('/', (req, res) => {
   const today = todayISO();
   const quotes = db.listQuotes(null).map((quote) => ({
@@ -636,19 +661,21 @@ app.get('/', (req, res) => {
     .filter(invoice => invoice.due > 0);
   const late = unpaid.filter((invoice) => invoiceIsLate(invoice, today));
   const company = db.getSettings().company_name || 'Batibot';
+  const receiptsPending=credits.bankCount(), projectProposals=peppolProjectCount(today);
+  const items=toDoItems(today,{bank:receiptsPending,purchases:projectProposals});
   render(req, res, 'home', {
     title: 'Accueil',
     bodyClass: 'batibot-home',
     company,
     profileInitials: nameInitials(company),
     todayLabel: formatTodayLabel(),
-    home: homeSummary(quotes, today),
+    home: homeSummary(quotes, today),todoCount:items.reduce((sum,item)=>sum+item.count,0),
     finance: {
       unpaid: unpaid.length,
       late: late.length,
       fixedMonthly,
       fixedCount: fixedCosts.length,
-      fixedProposals, receiptsPending:credits.bankCount(), projectProposals:peppolProjectCount(today),
+      fixedProposals, receiptsPending, projectProposals,
       vat,
       peppol: peppolConfig().requested || peppolPurchases.sync(peppolConfig().company) ?
         peppolPurchases.overview(peppolConfig().company,period) : null,
@@ -1584,6 +1611,33 @@ async function previewQuote(req, res, next) {
 
 app.post('/devis/previsualisation', previewQuote);
 app.post('/devis/:id/previsualisation', previewQuote);
+
+function quotePlanningEstimate(quoteId, project) {
+  return estimate(db.getLines(quoteId),db.chantiers().planningEstimate.get(quoteId),project?.default_people||1);
+}
+function quotePlanningPage(req,res,quote,extra={}) {
+  const project=db.chantiers().forQuote(quote.id);
+  return render(req,res,'quote-planning',{
+    title:'Durée prévue du chantier',quote,project,planning:quotePlanningEstimate(quote.id,project),
+    saved:req.query.ok==='1',...extra,
+  });
+}
+app.get('/devis/:id/planning',(req,res)=>{
+  const quote=db.getQuote(Number(req.params.id));
+  if(!quote)return res.status(404).type('text').send('Devis introuvable.');
+  return quotePlanningPage(req,res,quote);
+});
+app.post('/devis/:id/planning',(req,res)=>{
+  const quote=db.getQuote(Number(req.params.id));
+  if(!quote)return res.status(404).type('text').send('Devis introuvable.');
+  const raw=req.body.planning_days;
+  const days=parseDays(raw);
+  if(typeof raw!=='string'||Number.isNaN(days))return quotePlanningPage(req,res.status(400),quote,{
+    saved:false,inputValue:typeof raw==='string'?raw.slice(0,20):'',errors:['Indique une durée de 0,5 à 365 jours, par demi-journée.'],
+  });
+  db.chantiers().planningEstimate.set(quote.id,days);
+  return redirect(req,res,'/devis/'+quote.id+'/planning?ok=1');
+});
 
 app.get('/devis/:id', (req, res) => {
   const quote = db.getQuote(Number(req.params.id));

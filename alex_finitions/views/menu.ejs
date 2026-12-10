@@ -12,7 +12,7 @@
   </label>
   <nav aria-label="Menu Batibot" id="mobile-menu-groups">
     <% for (const [section, items] of [
-      ['Suivi', [['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers'], ['Agenda', '/agenda', 'agenda']]],
+      ['Suivi', [['À faire', '/a-faire', 'factures'], ['Clients', '/clients', 'compte'], ['Chantiers', '/chantiers', 'chantiers'], ['Agenda', '/agenda', 'agenda']]],
       ['Documents et argent', [['Devis', '/devis', 'devis'], ['Factures', '/factures', 'factures'], ['À encaisser', '/factures?statut=validee', 'argent'], ['Frais fixes', '/frais-fixes', 'argent'], ['Banque', '/banque', 'argent'], ['Documents Octopus', '/documents-octopus', 'factures']]],
       ['Matériel', [['Ma bibliothèque', '/articles', 'articles']]],
       ['Compte', [['Profil et réglages', '/reglages', 'compte']]],
@@ -34,6 +34,7 @@
 <div class="desktop-page-menu">
   <div class="page-head"><h1>Menu</h1></div>
   <nav class="menu-list" aria-label="Menu">
+    <a href="<%= base %>/a-faire">À faire</a>
     <a href="<%= base %>/chantiers">Chantiers</a>
     <a href="<%= base %>/factures">Factures</a>
     <% for(const [label,url] of [['Banque','/banque'],['Frais fixes','/frais-fixes'],['Documents Octopus','/documents-octopus']]) { %>

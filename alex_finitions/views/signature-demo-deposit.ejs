@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Brouillon d’acompte</h1></div>
+<section class="card stack settings-panel">
+  <p>TEST · aucun envoi, aucun numéro de facture.</p>
+  <p>Total du devis fictif : <strong><%= formatMoney(item.total_cents) %></strong></p>
+  <p>Acompte de 30 % : <strong><%= formatMoney(item.amount_cents) %></strong></p>
+  <% if(item.status==='a_verifier') { %>
+  <form method="post" action="<%= base %>/a-faire/acompte-essai/<%= item.offer_id %>/terminer"><button type="submit">Terminer l’essai</button></form>
+  <% } else { %><p>Essai terminé.</p><% } %>
+</section>
+<%- include('partials/foot') %>
