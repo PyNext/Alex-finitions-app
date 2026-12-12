@@ -50,3 +50,11 @@
 .agenda-calendar-period h2::first-letter {text-transform:uppercase}
 .agenda-share-link {margin:.3rem 0 0;text-align:right}
 .agenda-share-link a {display:inline-flex;align-items:center;min-height:44px;font-size:.81rem;color:var(--ink)}
+.agenda-calendar .is-google-prive {background:#473858;color:#f8e9ff;border-color:#947ca6}
+.agenda-calendar .is-google-pro {background:#2b4660;color:#e5f3ff;border-color:#7d9ec3}
+.agenda-google-list {list-style:none;padding:0;margin:0}
+.agenda-google-list li {display:flex;align-items:flex-start;gap:.65rem;padding:.45rem 0;border-top:1px solid var(--ag-line)}
+.agenda-google-list li>div {min-width:0;overflow-wrap:anywhere}
+.agenda-google-list small {display:block;color:var(--muted)}
+.agenda-google-source {min-width:3.4rem;text-align:center;border:1px solid;border-radius:.32rem;padding:.1rem .3rem;font-size:.73rem;font-weight:650}
+.agenda-half-cell .is-google-prive,.agenda-half-cell .is-google-pro {white-space:nowrap;min-height:32px;align-content:center}

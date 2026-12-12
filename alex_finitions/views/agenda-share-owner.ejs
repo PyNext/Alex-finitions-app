@@ -29,21 +29,35 @@
 </section>
 <section class="card stack">
   <h2>Google Agenda</h2>
-  <p>Batibot lit seulement les plages occupées de l’agenda choisi. Il ne lit pas les titres et ne modifie aucun rendez-vous.</p>
-  <% if(googleConfigured&&!googleConnected&&!needsDirect) { %>
-    <form method="post" action="<%= base %>/agenda/partage/google">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <button type="submit">Connecter Google Agenda</button>
-    </form>
-  <% } else if(googleConfigured&&!googleConnected) { %>
+  <p>Les titres sont visibles uniquement dans ton agenda Batibot. Le client voit seulement les plages libres ou occupées. Batibot ne modifie aucun rendez-vous Google.</p>
+  <% if(googleConfigured&&needsDirect) { %>
     <a class="btn secondary" href="<%= directOwner %>" rel="noreferrer">Ouvrir Batibot en HTTPS pour connecter Google</a>
-  <% } else if(googleConnected) { %><strong>Connecté</strong>
-  <% } else { %><p>La connexion Google Agenda reste à configurer.</p><% } %>
-  <% if(googleExpected) { %>
-    <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <button type="submit" class="secondary">Déconnecter Google et désactiver le lien</button>
-    </form>
+  <% } %>
+  <% for(const account of accounts) { %>
+    <section class="stack" aria-label="Agenda <%= account.label %>">
+      <h3>Agenda <%= account.label %></h3>
+      <% if(account.connected&&account.titles) { %>
+        <strong>Connecté</strong>
+      <% } else if (account.expected) { %>
+        <p>Réautorise ce compte Google pour afficher les titres des rendez-vous.</p>
+      <% } %>
+      <% if(account.configured&&!needsDirect) { %>
+        <form method="post" action="<%= base %>/agenda/partage/google">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <input type="hidden" name="profil" value="<%= account.key %>">
+          <button type="submit"><%= account.expected?'Reconnecter':'Connecter' %> l’agenda <%= account.label %></button>
+        </form>
+      <% } else if(!account.configured&&!account.expected) { %>
+        <p>La connexion Google Agenda reste à configurer.</p>
+      <% } %>
+      <% if(account.expected) { %>
+        <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <input type="hidden" name="profil" value="<%= account.key %>">
+          <button type="submit" class="secondary">Déconnecter l’agenda <%= account.label %> et désactiver le lien client</button>
+        </form>
+      <% } %>
+    </section>
   <% } %>
 </section>
 <%- include('partials/foot') %>

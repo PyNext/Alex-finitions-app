@@ -1,9 +1,12 @@
 'use strict';
 
 const {createHash,randomBytes}=require('node:crypto');
+const {isValidISODate}=require('./format');
 const {safeOrigin}=require('./signature-demo-routes');
 const CALLBACK='/agenda/partage/google/retour';
 const SCOPE='https://www.googleapis.com/auth/calendar.events.freebusy';
+const EVENTS_SCOPE='https://www.googleapis.com/auth/calendar.events.readonly';
+const EVENTS_API='https://www.googleapis.com/calendar/v3/calendars/';
 const TOKEN='https://oauth2.googleapis.com/token';
 const FREE_BUSY='https://www.googleapis.com/calendar/v3/freeBusy';
 const AUTHORIZE='https://accounts.google.com/o/oauth2/v2/auth';
@@ -17,13 +20,17 @@ function configuration(env={}, options={}) {
   const google=origin&&/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)&&clientSecret&&
     (calendar==='primary'||/^[\w.+%-]{1,250}@[\w.-]{1,200}$/.test(calendar))
     ? {clientId,clientSecret,calendar,redirectUri:origin+CALLBACK}:null;
-  return {origin,google};
+  const proCalendar=String(env.BATIBOT_GOOGLE_AGENDA_CALENDAR_PRO||options.google_agenda_calendar_pro||'primary').trim();
+  const googlePro=google&&(proCalendar==='primary'||/^[\w.+%-]{1,250}@[\w.-]{1,200}$/.test(proCalendar))?{...google,calendar:proCalendar}:null;
+  return {origin,google,googlePro};
 }
 function googleAgenda(config,{request=fetch,now=Date.now}={}) {
   let pendingAuth=null, access=null, cached=null, flight=null;
-  const reset=()=>{access=null;cached=null;flight=null;};
+  let eventCache=null;
+  const reset=()=>{access=null;cached=null;flight=null;eventCache=null;};
+  const cancel=()=>{reset();pendingAuth=null;};
   async function json(url, options) {
-    const res=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(6000)});
+    const res=await request(url,{...options,redirect:'error',signal:options.signal||AbortSignal.timeout(6000)});
     if(!res.ok)throw new Error('Requête Google indisponible.');
     return res.json();
   }
@@ -37,11 +44,11 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
       throw new Error('Autorisation des disponibilités non accordée.');
     return result;
   }
-  function begin() {
+  function begin(includeTitles=false) {
     const state=random(),verifier=random();
     pendingAuth={state,verifier,expires:now()+600000};
     const query=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirectUri,
-      response_type:'code',scope:SCOPE,access_type:'offline',prompt:'consent select_account',state,
+      response_type:'code',scope:includeTitles?SCOPE+' '+EVENTS_SCOPE:SCOPE,access_type:'offline',prompt:'consent select_account',state,
       code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
     return {state,url:AUTHORIZE+'?'+query};
   }
@@ -57,13 +64,17 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     reset();
     return result.refresh_token;
   }
-  async function fetchBusy(refreshToken,from,to) {
+  async function accessFor(refreshToken) {
     if(!access||access.forToken!==refreshToken||access.expires<=now()){
       const result=await exchange({grant_type:'refresh_token',refresh_token:refreshToken});
       const ttl=Math.max(0,Math.min(3600,Number(result.expires_in)||0)-60)*1000;
       access={forToken:refreshToken,token:result.access_token,expires:now()+ttl};
     }
-    const result=await json(FREE_BUSY,{method:'POST',headers:{Authorization:'Bearer '+access.token,'Content-Type':'application/json'},
+    return access.token;
+  }
+  async function fetchBusy(refreshToken,from,to) {
+    const auth=await accessFor(refreshToken);
+    const result=await json(FREE_BUSY,{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
       body:JSON.stringify({timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),timeZone:'Europe/Brussels',items:[{id:config.calendar}]})});
     const calendars=Object.values(result?.calendars||{});
     const cal=calendars.length===1?calendars[0]:null;
@@ -86,6 +97,43 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     flight=run;
     return run.promise;
   }
-  return {begin,complete,busy,reset};
+  async function events(refreshToken,from,to) {
+    const key=refreshToken+'|'+from+'|'+to;
+    if(eventCache?.key===key&&eventCache.expires>now())return eventCache.items;
+    const bearer=await accessFor(refreshToken);
+    const signal=AbortSignal.timeout(6000);
+    const params=new URLSearchParams({
+      timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),timeZone:'Europe/Brussels',
+      singleEvents:'true',showDeleted:'false',orderBy:'startTime',maxResults:'250',
+      fields:'nextPageToken,items(summary,start(date,dateTime),end(date,dateTime),status,transparency)',
+    });
+    const output=[];
+    for(let page=0;page<5;page++){
+      const target=EVENTS_API+encodeURIComponent(config.calendar)+'/events?'+params;
+      const result=await json(target,{headers:{Authorization:'Bearer '+bearer},signal});
+      if(!result||!Array.isArray(result.items))throw new Error('Agenda Google indisponible.');
+      for(const event of result.items){
+        if(!event||event.status==='cancelled')continue;
+        const clean=typeof event.summary==='string'?event.summary.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,200):'';
+        const title=clean||'Rendez-vous Google';
+        const dayFrom=event.start?.date,dayTo=event.end?.date;
+        if(isValidISODate(dayFrom)&&isValidISODate(dayTo)&&dayFrom<dayTo){
+          output.push({title,allDay:true,startDay:dayFrom,endDayExclusive:dayTo,transparent:event.transparency==='transparent'});
+          continue;
+        }
+        const start=Date.parse(event.start?.dateTime),end=Date.parse(event.end?.dateTime);
+        if(Number.isFinite(start)&&Number.isFinite(end)&&start<end)
+          output.push({title,allDay:false,start,end,transparent:event.transparency==='transparent'});
+      }
+      if(!result.nextPageToken){
+        eventCache={key,items:output,expires:now()+60000};
+        return output;
+      }
+      if(typeof result.nextPageToken!=='string')break;
+      params.set('pageToken',result.nextPageToken);
+    }
+    throw new Error('Trop de résultats Google.');
+  }
+  return {begin,complete,busy,events,reset,cancel};
 }
-module.exports={CALLBACK,SCOPE,configuration,googleAgenda};
+module.exports={CALLBACK,SCOPE,EVENTS_SCOPE,configuration,googleAgenda};

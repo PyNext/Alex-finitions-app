@@ -120,3 +120,32 @@ test('la semaine sépare correctement journées complètes et extrémités en de
   assert.doesNotMatch(full2,/Chantier avec demi-journées/);
   assert.match(day2.split('agenda-band-label">Après-midi')[0],/Chantier avec demi-journées/);
 });
+
+test('la couche Google affiche les titres échappés et les heures, sans lien de modification',async()=>{
+  const {installAgenda}=require('../src/agenda');
+  const {googleSlots}=require('../src/agenda-google-view');
+  const express=require('express');
+  const x=express();
+  x.set('view engine','ejs');
+  x.set('views',path.join(__dirname,'../views'));
+  const slots=[...googleSlots([{title:'Visite <img src=x>',allDay:false,start:Date.parse('2026-12-14T09:00:00+01:00'),
+    end:Date.parse('2026-12-14T12:00:00+01:00')}],'prive'),
+    ...googleSlots([{title:'Client fictif Pro',allDay:true,startDay:'2026-12-15',endDayExclusive:'2026-12-17'}],'pro')];
+  installAgenda(x,{projects:db.chantiers,render:(_req,res,view,data)=>res.render(view,{...data,base,showNav:false,logoVersion:0,
+    bodyClass:'',mobileBackHref:'',mobileRefresh:false,authed:false,nav:'',ingress:true,direct:false,hasProfilePhoto:false}),
+    redirect:()=>{},googleEvents:async()=>({slots,warning:''})});
+  const sx=await new Promise(r=>{const s=x.listen(0,'127.0.0.1',()=>r(s));});
+  try {
+    const origin='http://127.0.0.1:'+sx.address().port;
+    const week=await(await fetch(origin+'/agenda?semaine=2026-12-14')).text();
+    assert.match(week,/Visite &lt;img src=x&gt;/);
+    assert.match(week,/Client fictif Pro/);
+    assert.doesNotMatch(week,/<img src=x>/);
+    assert.match(week,/09:00–12:00/);
+    assert.match(week,/Google Privé[\s\S]*Google Pro/);
+    assert.doesNotMatch(week,/is-google-(prive|pro)[^>]*href="[^"]*modifier/);
+    const month=await(await fetch(origin+'/agenda?vue=mois&jour=2026-12-15')).text();
+    assert.match(month,/is-google-prive[^>]*#agenda-rendez-vous/);
+    assert.match(month,/is-google-pro[^>]*grid-column:2 \/ span 2/);
+  }finally{await new Promise(r=>sx.close(r));}
+});

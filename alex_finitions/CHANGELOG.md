@@ -1,3 +1,7 @@
+## 1.8.78
+
+- Agenda : connexions Google Privé et Pro. Les titres sont visibles dans l’agenda authentifié, en lecture seule. La page client cumule les plages occupées sans recevoir de titres ni de détails.
+
 ## 1.8.77
 
 - Agenda : lien client non répertorié, révocable et valable 30 jours. Vues Mois et Semaine, sans réservation, proposition ni détail privé.

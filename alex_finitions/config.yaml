@@ -1,5 +1,5 @@
 name: Batibot
-version: "1.8.77"
+version: "1.8.78"
 slug: alex_finitions
 description: Devis, factures et chantiers pour Alex Finitions SRL
 arch:
@@ -32,6 +32,7 @@ options:
   google_agenda_client: ""
   google_agenda_secret: ""
   google_agenda_calendar: "primary"
+  google_agenda_calendar_pro: "primary"
   octopus_client_id: ""
   octopus_redirect_uri: ""
   octopus_sync: false
@@ -52,6 +53,7 @@ schema:
   google_agenda_client: str?
   google_agenda_secret: password?
   google_agenda_calendar: str?
+  google_agenda_calendar_pro: str?
   octopus_client_id: str?
   octopus_redirect_uri: str?
   octopus_sync: bool?

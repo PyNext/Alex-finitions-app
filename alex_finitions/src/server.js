@@ -481,7 +481,7 @@ const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
 agendaShare.openOwner(app);
-installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate });
+installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate,googleEvents:agendaShare.ownerEvents });
 registerChantierPages(app, { render, redirect, invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {

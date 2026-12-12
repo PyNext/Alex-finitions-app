@@ -163,18 +163,30 @@ La page s’ouvre sur le mois, avec la possibilité de basculer en semaine. Elle
 (12 h–18 h), heure de Bruxelles. Les créneaux provisoires et confirmés
 sont occupés. Aucun rendez-vous ne peut être demandé ou réservé.
 
-Pour tenir compte d’un agenda Google, activer **Google Calendar API** dans
+Pour tenir compte des agendas Google, activer **Google Calendar API** dans
 Google Cloud et créer un client OAuth de type **Application Web**. Enregistrer
 comme URI de redirection exacte l’origine HTTPS suivie de
 `/agenda/partage/google/retour`. Renseigner `google_agenda_client` et le
 champ privé `google_agenda_secret` dans la configuration de l’add-on.
-`google_agenda_calendar` vaut `primary` pour l’agenda principal du compte
-autorisé ; pour un agenda secondaire, indiquer son ID. Redémarrer Batibot,
-ouvrir sa version HTTPS avec le compte Batibot et choisir **Connecter
-Google Agenda**. L’autorisation ne lit que les plages occupées
-(`calendar.events.freebusy`), sans titre ni modification des événements.
-En mode OAuth « Test », Google peut faire expirer l’accès après sept jours ;
-la page ne présente pas les créneaux non vérifiés comme libres. Pour retirer
-également l’autorisation côté Google, utiliser la page des connexions tierces
-du compte Google. La déconnexion dans Batibot efface son accès local et
-désactive le lien client. Ne jamais partager le secret OAuth dans un chat.
+Un seul client OAuth et un seul secret servent aux deux connexions.
+`google_agenda_calendar` et `google_agenda_calendar_pro` valent `primary`
+pour l’agenda principal de chaque compte. Pour un agenda secondaire, indiquer
+son ID dans le champ du compte concerné.
+
+Ouvrir Batibot en HTTPS, puis **Agenda → Partager mes disponibilités**.
+Dans **Agenda Privé**, connecter son adresse personnelle. Dans **Agenda Pro**,
+connecter son adresse de travail. En mode Google OAuth « Test », ajouter
+les deux adresses à **Audience → Utilisateurs test** si les deux comptes
+doivent se connecter. Une ancienne connexion 1.8.77 est conservée pour
+les disponibilités sous **Privé** jusqu’à sa réautorisation ou sa déconnexion.
+
+Les scopes `calendar.events.readonly` et `calendar.events.freebusy` permettent
+de lire les titres et les horaires uniquement dans l’interface authentifiée,
+et de calculer les créneaux occupés des deux comptes pour le lien client.
+La page client n’interroge jamais les titres ou les détails. Aucun rendez-vous
+Google n’est ajouté, déplacé ou modifié. En mode OAuth « Test », Google peut
+faire expirer l’accès après sept jours ; les créneaux non vérifiés ne sont pas
+affichés comme libres. Pour retirer l’autorisation côté Google, utiliser la page
+des connexions tierces du compte concerné. Dans Batibot, déconnecter un compte
+efface son accès local et révoque le lien client, sans déconnecter l’autre compte.
+Ne jamais partager le secret OAuth dans un chat.

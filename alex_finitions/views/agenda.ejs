@@ -19,8 +19,14 @@
     <% if (next) { %><a href="<%= base + next %>" aria-label="<%= view==='mois'?'Mois suivant':'Semaine suivante' %>">›</a><% } else { %><span></span><% } %>
   </div>
   <% if (saved || removed) { %><p class="notice" role="status"><%= saved ? 'Créneau enregistré.' : 'Créneau retiré. Le chantier n’a pas été modifié.' %></p><% } %>
+  <% if(google.warning) { %>
+    <p class="notice" role="status"><%= google.warning==='reconnect'?'Reconnecte ton agenda Google pour afficher les titres.':'Une partie des rendez-vous Google n’est pas à jour.' %>
+      <a href="<%= base %>/agenda/partage">Gérer les connexions</a>
+    </p>
+  <% } %>
   <% const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; %>
   <% const slotLabel=slot=>slot.name+' · '+statuses[slot.status]+' · '+duration(slot); %>
+  <% const googleLabel=slot=>[slot.name,slot.displayTime,slot.profile].filter(Boolean).join(' · '); %>
   <% const slotHref=slot=>base+'/agenda/'+slot.id+'/modifier?'+arg; %>
   <div class="agenda-grid">
     <div class="agenda-grid-head agenda-seven" aria-hidden="true">
@@ -36,7 +42,15 @@
           </div>
         <% }); %>
         <% for(const {slot,col,span,lane} of row.bars) { const shown=slot.original||slot; %>
-          <a class="agenda-cal-slot is-<%= slot.status %>" style="grid-column:<%= col %> / span <%= span %>;grid-row:<%= lane %>" href="<%= slotHref(shown) %>" aria-label="<%= slotLabel(shown) %>" title="<%= slotLabel(shown) %>"><%= slot.name %></a>
+          <% if(slot.google) { const gstyle='grid-column:'+col+' / span '+span+';grid-row:'+lane; %>
+            <% if(view==='mois') { %>
+              <a class="agenda-cal-slot is-<%= slot.status %>" style="<%= gstyle %>" href="<%= base+link(slot.start_day<row.days[0].day?row.days[0].day:slot.start_day) %>#agenda-rendez-vous" aria-label="<%= googleLabel(slot) %>" title="<%= googleLabel(slot) %>"><%= slot.name %></a>
+            <% } else { %>
+              <span class="agenda-cal-slot is-<%= slot.status %>" style="<%= gstyle %>" title="<%= googleLabel(slot) %>"><%= slot.name %></span>
+            <% } %>
+          <% } else { %>
+            <a class="agenda-cal-slot is-<%= slot.status %>" style="grid-column:<%= col %> / span <%= span %>;grid-row:<%= lane %>" href="<%= slotHref(shown) %>" aria-label="<%= slotLabel(shown) %>" title="<%= slotLabel(shown) %>"><%= slot.name %></a>
+          <% } %>
         <% } %>
       </div>
     <% } %>
@@ -52,8 +66,11 @@
         <div class="agenda-seven agenda-half-row">
           <% half.forEach((items,i)=>{ %>
             <div class="agenda-half-cell<%= i>=5?' agenda-weekend':'' %>">
-              <% for(const slot of items) { %><a class="agenda-cal-slot is-<%= slot.status %>" href="<%= slotHref(slot) %>" aria-label="<%= slotLabel(slot) %>" title="<%= slotLabel(slot) %>"><%= slot.name %></a><% } %>
-              <% if(days[i].available&&!items.length&&!calendar.bars.some(bar=>bar.col<=i+1&&bar.col+bar.span>i+1)) { %>
+              <% for(const slot of items) { %>
+                <% if(slot.google) { %><span class="agenda-cal-slot is-<%= slot.status %>" title="<%= googleLabel(slot) %>"><%= slot.name %></span>
+                <% } else { %><a class="agenda-cal-slot is-<%= slot.status %>" href="<%= slotHref(slot) %>" aria-label="<%= slotLabel(slot) %>" title="<%= slotLabel(slot) %>"><%= slot.name %></a><% } %>
+              <% } %>
+              <% if(days[i].available&&!items.some(item=>!item.transparent)&&!calendar.bars.some(bar=>!bar.slot.transparent&&bar.col<=i+1&&bar.col+bar.span>i+1)) { %>
                 <a class="agenda-add-half" href="<%= base %>/agenda/nouveau?<%= arg %>&amp;jour=<%= days[i].day %>&amp;demi=<%= h %>" aria-label="Planifier le <%= days[i].label %>, <%= h===0?'matin':'après-midi' %>"><span aria-hidden="true">+</span><span class="agenda-visually-hidden"> Libre</span></a>
               <% } %>
             </div>
@@ -64,6 +81,21 @@
   </div>
   <ul class="agenda-legend" aria-label="Légende">
     <li><i class="is-confirmed"></i> Confirmé</li><li><i class="is-provisional"></i> Provisoire</li><li><i class="agenda-weekend"></i> Week-end</li>
+    <% if(google.slots.some(s=>s.profile==='Privé')) { %><li><i class="is-google-prive"></i> Google Privé</li><% } %>
+    <% if(google.slots.some(s=>s.profile==='Pro')) { %><li><i class="is-google-pro"></i> Google Pro</li><% } %>
   </ul>
+  <% if(view==='semaine'&&google.slots.length) { %>
+    <section id="agenda-rendez-vous" class="card">
+      <h2>Rendez-vous Google</h2>
+      <ul class="agenda-google-list">
+        <% for(const slot of google.slots) { %><li>
+          <span class="agenda-google-source is-<%= slot.status %>"><%= slot.profile %></span>
+          <div><strong><%= slot.name %></strong>
+            <small><%= formatDay.format(asUTC(slot.start_day)) %><% if(slot.end_day!==slot.start_day) { %> au <%= formatDay.format(asUTC(slot.end_day)) %><% } %> · <%= slot.displayTime||'Journée entière' %></small>
+          </div>
+        </li><% } %>
+      </ul>
+    </section>
+  <% } %>
 </section>
 <%- include('partials/foot') %>

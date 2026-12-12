@@ -46,7 +46,7 @@ function planningDays(start,slots,today) {
   return Array.from({length:7},(_,i)=>{
     const day=addDays(start,i);
     const groups=[0,1].map(half=>slots.filter(s=>tick(s.start_day,s.start_half)<=tick(day,half)&&tick(s.end_day,s.end_half)>=tick(day,half)));
-    const full=groups[0].length===groups[1].length && groups[0].every((s,j)=>s.id===groups[1][j].id);
+    const full=groups[0].length===groups[1].length && groups[0].every((s,j)=>s===groups[1][j]);
     return { day,label:formatDay.format(new Date(day+'T00:00:00Z')),today:day===today,
       groups:full ? [{label:'Journée',slots:groups[0]}] : [{label:'Matin',slots:groups[0]},{label:'Après-midi',slots:groups[1]}] };
   });
@@ -67,7 +67,8 @@ function shiftMonth(day,offset) {
 function monthBars(start,slots) {
   const end=addDays(start,6);
   const ends=[];
-  return slots.filter(s=>s.start_day<=end&&s.end_day>=start).map(slot=>{
+  return slots.filter(s=>s.start_day<=end&&s.end_day>=start)
+    .sort((a,b)=>a.start_day.localeCompare(b.start_day)||a.start_half-b.start_half).map(slot=>{
     const col=slot.start_day<start?0:epoch(slot.start_day)-epoch(start);
     const last=slot.end_day>end?6:epoch(slot.end_day)-epoch(start);
     let lane=ends.findIndex(x=>x<col);
@@ -80,6 +81,11 @@ function weekCalendar(start,slots) {
   const end=addDays(start,6);
   const full=[], partial=[[],[]];
   for(const slot of slots){
+    if(slot.google){
+      if(slot.allDay||slot.start_day!==slot.end_day)full.push(slot);
+      else for(let h=slot.start_half;h<=slot.end_half;h++)partial[h].push({day:slot.start_day,slot});
+      continue;
+    }
     const first=slot.start_half===1?addDays(slot.start_day,1):slot.start_day;
     const last=slot.end_half===0?addDays(slot.end_day,-1):slot.end_day;
     if(first<=last && first<=end && last>=start) full.push({...slot,start_day:first,end_day:last,original:slot});
@@ -89,7 +95,7 @@ function weekCalendar(start,slots) {
   return {bars:monthBars(start,full),halves:partial.map(items=>Array.from({length:7},(_,i)=>
     items.filter(x=>x.day===addDays(start,i)).map(x=>x.slot)))};
 }
-function installAgenda(app,{projects,render,redirect,planningFor=()=>null}) {
+function installAgenda(app,{projects,render,redirect,planningFor=()=>null,googleEvents=async()=>({slots:[],warning:""})}) {
   const root='/agenda';
   const viewOf=value=>value==='mois'?'mois':'semaine';
   const link=(day,view='semaine')=>view==='mois'?root+'?vue=mois&jour='+day:root+'?semaine='+monday(day)+(day===monday(day)?'':'&jour='+day);
@@ -107,12 +113,14 @@ function installAgenda(app,{projects,render,redirect,planningFor=()=>null}) {
     return render(req,res,'agenda-form',{title:key?'Modifier le créneau':'Planifier un chantier',values,key,backUrl:link(anchor,view),
       week:monday(anchor),anchor,view,projectList,statuses,errors,proposal});
   };
-  app.get(root,(req,res)=>{
+  app.get(root,async(req,res,nextMiddleware)=>{
+    try {
     const today=todayISO(), anchor=period(req);
     const view=req.query.vue==='mois'||(req.query.vue===undefined&&!date(req.query.semaine)&&!date(req.query.jour))?'mois':'semaine';
     const month=monthStart(anchor), start=monday(view==='mois'?month:anchor);
     const end=view==='mois'?addDays(monday(addDays(shiftMonth(month,1),-1)),6):addDays(start,6);
-    const slots=projects().agenda.list(start,end);
+    const google=await googleEvents(start,end);
+    const slots=[...projects().agenda.list(start,end),...google.slots];
     const prev=clampDay(view==='mois'?shiftMonth(anchor,-1):addDays(anchor,-7));
     const next=clampDay(view==='mois'?shiftMonth(anchor,1):addDays(anchor,7));
     const arg='vue='+view+'&origine='+anchor;
@@ -122,12 +130,13 @@ function installAgenda(app,{projects,render,redirect,planningFor=()=>null}) {
     if(view==='mois') for(let day=start;day<=end;day=addDays(day,7)) monthWeeks.push({
       days:Array.from({length:7},(_,i)=>makeDay(addDays(day,i),i)),bars:monthBars(day,slots),
     });
-    const overlap=view==='semaine'?planningDays(start,slots,today).map(d=>d.groups.some(g=>g.slots.length>1)):[];
+    const overlap=view==='semaine'?planningDays(start,slots.filter(s=>!s.transparent),today).map(d=>d.groups.some(g=>g.slots.length>1)):[];
     return render(req,res,'agenda',{title:'Agenda',view,start,end,anchor,periodLabel:view==='mois'?monthLabel.format(asUTC(anchor)):
       Number(start.slice(8))+(monthStart(start)!==monthStart(end)?' '+shortMonth.format(asUTC(start)):'')+' au '+Number(end.slice(8))+' '+shortMonth.format(asUTC(end))+' '+end.slice(0,4),
       prev:prev!==anchor?link(prev,view):'',next:next!==anchor?link(next,view):'',link, todayLink:link(today,view),
-      arg,statuses,duration,monthWeeks,calendar:view==='semaine'?weekCalendar(start,slots):null,overlap,
+      arg,statuses,duration,monthWeeks,google,formatDay,asUTC,calendar:view==='semaine'?weekCalendar(start,slots):null,overlap,
       days:Array.from({length:7},(_,i)=>makeDay(addDays(start,i),i)),saved:req.query.enregistre==='1',removed:req.query.retire==='1'});
+    } catch(error) { return nextMiddleware(error); }
   });
   app.get(root+'/nouveau',(req,res)=>{
     const view=viewOf(req.query.vue), anchor=date(req.query.origine)||period(req), day=date(req.query.jour)||anchor;
