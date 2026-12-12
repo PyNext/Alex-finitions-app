@@ -23,10 +23,10 @@ const {todayISO,addDays}=require('../src/format');
 const express=require('express');
 
 const listen=handler=>new Promise(resolve=>{const s=http.createServer(handler);s.listen(0,'127.0.0.1',()=>resolve(s));});
-const request=(server,uri,{form,method=form?'POST':'GET',cookie,host=HOST}={})=>new Promise((resolve,reject)=>{
+const request=(server,uri,{form,method=form?'POST':'GET',cookie,host=HOST,ingressPath}={})=>new Promise((resolve,reject)=>{
   const body=form?new URLSearchParams(form).toString():null;
   const r=http.request({hostname:'127.0.0.1',port:server.address().port,path:uri,method,
-    headers:{Host:host,...(cookie?{Cookie:cookie}:{}),...(body===null?{}:{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)})}},res=>{
+    headers:{Host:host,...(ingressPath?{'x-ingress-path':ingressPath}:{}),...(cookie?{Cookie:cookie}:{}),...(body===null?{}:{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)})}},res=>{
     const chunks=[];res.on('data',x=>chunks.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString()}));
   });
   r.on('error',reject);r.end(body);
@@ -52,6 +52,20 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     const href=page.text.match(/id="agenda-client-link"[^>]+value="([^"]+)"/)[1];
     assert.ok(href.startsWith(ORIGIN+'/disponibilites/'));
     assert.match(page.text,/Copier le lien/);
+    assert.match(page.text,/href="\/agenda\/partage\/apercu">Voir comme le client/);
+    assert.equal((await request(direct,ROOT+'/apercu')).status,302);
+    assert.equal((await request(direct,ROOT+'/google/verification')).status,302);
+    const preview=await request(direct,ROOT+'/apercu?vue=semaine',{cookie});
+    assert.equal(preview.status,200);
+    assert.match(preview.text,/href="\/agenda\/partage">‹ Retour aux réglages de l’agenda/);
+    assert.match(preview.text,/href="\/agenda\/partage\/apercu\?vue=mois/);
+    assert.doesNotMatch(preview.text,/Chantier privé|Rue confidentielle|Nom du client/);
+    const ha='/api/hassio_ingress/batibot_preview_test';
+    const inside=await request(ingress,ha+ROOT+'/apercu',{ingressPath:ha});
+    assert.equal(inside.status,200);
+    assert.ok(inside.text.includes('href="'+ha+ROOT+'">‹ Retour'));
+    assert.ok(inside.text.includes('src="'+ha+'/agenda-swipe.js?v=2"'));
+    assert.match(inside.headers['content-security-policy'],/frame-ancestors 'self'/);
     assert.ok(!JSON.stringify(db.chantiers().agendaShare.read()).includes(href.split('/').at(-1)));
     const publicPath=new URL(href).pathname;
     const month=await request(direct,publicPath);
@@ -61,6 +75,8 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     assert.doesNotMatch(month.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button/i);
     const external=await request(direct,publicPath+'?vue=semaine');
     assert.equal(external.status,200);
+    assert.doesNotMatch(external.text,/Retour aux réglages|\/agenda\/partage/);
+    assert.doesNotMatch((await request(direct,publicPath+'?apercu=1',{cookie})).text,/Retour aux réglages/);
     assert.match(external.headers['cache-control'],/no-store/);
     assert.equal(external.headers['referrer-policy'],'no-referrer');
     const nonce=external.headers['content-security-policy'].match(/script-src 'nonce-([^']+)'/)[1];
@@ -136,7 +152,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
   const state={share:null,google:null};
   const store={read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
   const utc=Date.parse('2027-01-01T10:00:00Z');
-  let clock=utc,fail=false,failTitles=false,failToken=false;
+  let clock=utc,fail=false,failTitles=false,failToken=false,failFamily=false;
   const calls=[];
   const e=express();
   e.set('view engine','ejs');e.set('views',path.join(__dirname,'../views'));
@@ -182,7 +198,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
       const busyMain=pro?{start:'2027-01-03T13:00:00Z',end:'2027-01-03T16:00:00Z'}
         :{start:'2027-01-02T08:00:00Z',end:'2027-01-02T11:00:00Z',summary:'Nom personnel secret'};
       const busyFamily={start:'2027-01-02T15:30:00Z',end:'2027-01-02T16:00:00Z',summary:'Repas de famille'};
-      return Response.json({calendars:Object.fromEntries(requested.map(id=>[id,{busy:[id==='famille@example.invalid'?busyFamily:busyMain]}]))});
+      return Response.json({calendars:Object.fromEntries(requested.map(id=>[id,id==='famille@example.invalid'&&failFamily?{errors:[{reason:'notFound'}]}:{busy:[id==='famille@example.invalid'?busyFamily:busyMain]}]))});
     }});
   shared.openPublic(e);shared.openOwner(e);
   const s=await listen(e);
@@ -260,6 +276,16 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.match(calendarView,/occupé de 09:00 à 12:00/);
     assert.match(calendarView,/occupé de 16:30 à 17:00/);
     assert.deepEqual((await f(ROOT)).accounts.map(x=>x.count),[2,1]);
+    failFamily=true;clock+=61000;
+    const diagnostic=await f(ROOT+'/google/verification');
+    const prive=diagnostic.results.find(x=>x.label==='Privé');
+    assert.deepEqual(prive.entries.map(x=>[x.name,x.ok]),[['Personnel',true],['Famille',false]]);
+    assert.match(prive.entries.find(x=>x.name==='Famille').message,/Google ne trouve pas/);
+    assert.doesNotMatch(JSON.stringify(diagnostic),/test-refresh|Repas de famille|famille@example/);
+    const partial=(await request(s,link+'?vue=semaine')).text;
+    assert.match(partial,/partie des disponibilités n’a pas pu être vérifiée/);
+    assert.match(partial,/occupé de 09:00 à 12:00/);
+    assert.doesNotMatch(partial,/Famille|Google ne trouve pas|Vérifier mes agendas/);
     await request(s,ROOT+'/google/deconnecter',{form:{csrf,profil:'prive'}});
     assert.deepEqual((await f(ROOT)).accounts.map(a=>a.connected),[false,true]);
     assert.equal((await request(s,link)).status,404);

@@ -1,3 +1,8 @@
+## 1.8.82
+
+- Agenda : retour vers les réglages depuis l’aperçu privé du lien client.
+- Agenda : diagnostic privé de la lecture des calendriers sélectionnés, pour identifier la source derrière « À vérifier ».
+
 ## 1.8.81
 
 - Agenda : sélection des calendriers Google pour les comptes Privé et Pro, avec choix individuel ou « Tout inclure ». La vue client n’affiche que les plages occupées, sans noms.

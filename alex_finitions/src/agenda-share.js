@@ -24,6 +24,8 @@ const googleFlash=Object.freeze({
   'connected-busy':'Les disponibilités Google sont connectées. Les titres ne sont pas encore accessibles : réautorise la lecture des événements.',
 });
 const ROOT='/agenda/partage';
+const PREVIEW=ROOT+'/apercu';
+const DIAGNOSTIC=ROOT+'/google/verification';
 const PUBLIC='/disponibilites';
 const COOKIE='batibot_agenda_oauth';
 const DAY=86400000;
@@ -129,6 +131,35 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       results.some(x=>x.status==='reconnect')?'reconnect':'';
     return {slots:results.flatMap(x=>x.slots||[]),warning};
   }
+  async function checkSources(state,today,showNames=false) {
+    return Promise.all(profiles.filter(key=>state.google[key]).map(async key=>{
+      const account=state.google[key],ids=selectedIds(account);
+      const group={label:labels[key],calendarUrl:chooserPath(key)};
+      if(!matchesConfig(state,key)){
+        return {...group,entries:[],reason:'reconnect',busy:null};
+      }
+      const provider=providers[key],min=localTime(today,0),max=localTime(addDays(today,WINDOW),0);
+      const [busy,list]=await Promise.all([
+        provider.busyFor(account.credential,min,max,ids).catch(error=>({periods:[],incomplete:true,reason:error?.kind||'google-unavailable',
+          checks:ids.map(id=>({id,reason:error?.kind||'google-unavailable'}))})),
+        showNames?provider.selectedCalendars(account.credential).catch(()=>[]):[],
+      ]);
+      if(!showNames)return {...group,busy};
+      const statuses={
+        'agenda-not-found':'Google ne trouve pas cet agenda.',
+        'agenda-permission':'Google refuse l’accès aux disponibilités.',
+        'oauth-grant':'L’autorisation a expiré. Reconnecte ce compte.',
+        'oauth-client':'Google refuse les réglages de connexion.',
+        'agenda-unavailable':'Google n’a pas confirmé les disponibilités.',
+        'google-unavailable':'Google n’a pas répondu.',
+      };
+      return {...group,busy,entries:busy.checks.map((check,i)=>{
+        const exact=list.find(c=>c.id===check.id||(check.id==='primary'&&c.primary));
+        return {name:exact?.name||(check.id==='primary'?'Agenda principal':'Agenda sélectionné '+(i+1)),
+          ok:!check.reason,message:check.reason?(statuses[check.reason]||'Disponibilités non vérifiées.'):'Disponibilités lues'};
+      })};
+    }));
+  }
   function openOwner(app) {
     app.get(ROOT,(req,res)=>{
       const state=read(),share=currentLink(state);
@@ -142,7 +173,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         error:'Connexion Google non terminée. Aucun accès n’a été ajouté.',
       };
       return render(req,res,'agenda-share-owner',{title:'Partager mes disponibilités',csrf:ownerCsrf(),
-        link:share&&config.origin?config.origin+PUBLIC+'/'+share.token:'',
+        link:share&&config.origin?config.origin+PUBLIC+'/'+share.token:'',preview:PREVIEW,diagnostic:DIAGNOSTIC,
         expiry:share?LABEL.format(new Date(midnight(todayISO(new Date(share.expires))))):'',
         canEnable:Boolean(config.origin),googleConfigured,googleConnected:profiles.some(key=>matchesConfig(state,key)),
         accounts:profiles.map(key=>({key,label:labels[key],configured:Boolean(providers[key]),connected:matchesConfig(state,key),
@@ -150,6 +181,16 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         googleExpected:state.googleExpected,needsDirect:!onOrigin(req),
         directOwner:config.origin?config.origin+ROOT:'',notice:typeof req.query.etat==='string'&&Object.hasOwn(flash,req.query.etat)?flash[req.query.etat]:'',
       });
+    });
+    app.get(PREVIEW,(req,res,next)=>showAvailability(req,res,true).catch(next));
+    app.get(DIAGNOSTIC,async(req,res,next)=>{
+      try{
+        const before=read();
+        const results=await checkSources(before,todayISO(new Date(now())),true);
+        if(read().googleRevision!==before.googleRevision)return redirect(req,res,ROOT);
+        return render(req,res,'agenda-diagnostic',{title:'Vérifier mes agendas',results:results.map(({label,calendarUrl,entries,reason})=>
+          ({label,calendarUrl,entries,reason})),unknown:before.unreadable,back:ROOT});
+      }catch(error){return next(error);}
     });
     function protect(req,res,next) {
       if(!matchesToken(req.body?.csrf,ownerCsrf()))return res.status(403).type('text').send('Action non autorisée.');
@@ -257,16 +298,16 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       return redirect(req,res,ROOT+'?etat=disconnected');
     });
   }
-  function openPublic(app) {
-    app.get(PUBLIC+'/:token',async(req,res)=>{
+  async function showAvailability(req,res,preview=false) {
+      const prefix=preview?req.basePath||'':'';
       const scriptNonce=crypto.randomBytes(16).toString('base64');
       res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
         'X-Robots-Tag':'noindex, nofollow, noarchive',
-        'Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+        'Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'self'; frame-ancestors "+(prefix?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'"});
       const invalid=()=>res.status(404).type('text').send('Ce lien de disponibilités est invalide ou expiré.');
-      if(!onOrigin(req))return invalid();
-      const state=read();
-      if(!matchesToken(req.params.token,currentLink(state)?.token))return invalid();
+      if(!preview&&!onOrigin(req))return invalid();
+      const state=read(),share=currentLink(state);
+      if(!share||(!preview&&!matchesToken(req.params.token,share.token)))return invalid();
       const today=todayISO(new Date(now())), last=addDays(today,WINDOW-1);
       const requested=req.query.jour||req.query.semaine;
       const view=req.query.vue==='semaine'||(req.query.vue===undefined&&typeof req.query.semaine==='string')?'semaine':'mois';
@@ -277,22 +318,17 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const days=[];
       for(let d=start;d<nextPeriod&&d<=last;d=addDays(d,1))if(d>=today)days.push(d);
       if(!days.length)return invalid();
-      const active=profiles.filter(k=>state.google[k]);
-      const results=await Promise.all(active.map(async key=>{
-        if(!matchesConfig(state,key))return null;
-        try{return await providers[key].busyFor(state.google[key].credential,localTime(today,0),localTime(addDays(today,WINDOW),0),selectedIds(state.google[key]));}
-        catch{return null;}
-      }));
-      let unavailable=state.unreadable||(googleConfigured&&!active.length)||results.some(result=>!result||result.incomplete);
-      let busy=results.flatMap(result=>result?.periods||[]);
+      const active=await checkSources(state,today);
+      let unavailable=state.unreadable||(googleConfigured&&!active.length)||active.some(group=>!group.busy||group.busy.incomplete);
+      let busy=active.flatMap(group=>group.busy?.periods||[]);
       const updated=read();
-      if(!matchesToken(req.params.token,currentLink(updated)?.token))return invalid();
+      if(!matchesToken(share.token,currentLink(updated)?.token))return invalid();
       if(state.googleRevision!==updated.googleRevision){busy=[];unavailable=true;}
       const slots=agenda().occupancy(days[0],days.at(-1));
       const table=availability(days,slots,busy,unavailable)
         .map(row=>holiday(row.day)?{...row,halves:['Férié','Férié']}:row);
       const timeline=view==='semaine'?publicWeek(start,days,slots,busy,localTime):[];
-      const pathname=PUBLIC+'/'+req.params.token;
+      const pathname=preview?prefix+PREVIEW:PUBLIC+'/'+req.params.token;
       const href=(mode,day)=>pathname+'?vue='+mode+'&jour='+day;
       const monthRows=[];
       if(view==='mois'){
@@ -311,13 +347,15 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
           }));
         }
       }
-      return res.render('agenda-share-public',{scriptNonce,table,timeline,monthRows,view,anchor,googleUnavailable:unavailable,
+      return res.render('agenda-share-public',{scriptNonce,assetBase:prefix,back:preview?prefix+ROOT:'',table,timeline,monthRows,view,anchor,googleUnavailable:unavailable,
         month:MONTH.format(new Date(midnight(anchor))),today,
         monthLink:href('mois',anchor),weekLink:href('semaine',anchor),
         previous:start>(view==='semaine'?monday(today):monthStart(today))?href(view,prevPeriod<today?today:prevPeriod):'',
         next:nextPeriod<=last?href(view,nextPeriod):'',
       });
-    });
+  }
+  function openPublic(app) {
+    app.get(PUBLIC+'/:token',(req,res,next)=>showAvailability(req,res).catch(next));
     app.all(PUBLIC+'/:token',(req,res)=>res.set('Allow','GET, HEAD').sendStatus(405));
   }
   return {openOwner,openPublic,ownerEvents};

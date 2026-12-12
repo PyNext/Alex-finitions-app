@@ -125,7 +125,7 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     const result=await json(FREE_BUSY,{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
       body:JSON.stringify({timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),timeZone:'Europe/Brussels',items:ids.map(id=>({id}))})});
     const calendars=result?.calendars||{};
-    const output=[], failed=[];
+    const output=[], failed=[],checks=[];
     for(const id of ids){
       const cal=Object.hasOwn(calendars,id)?calendars[id]:id==='primary'&&ids.length===1&&Object.values(calendars).length===1?Object.values(calendars)[0]:null;
       const ranges=[];
@@ -138,10 +138,11 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
         if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end){error='agenda-unavailable';break;}
         ranges.push({start,end});
       }
+      checks.push({id,reason:error});
       if(error)failed.push(error);
       else output.push(...ranges);
     }
-    return {periods:output,incomplete:failed.length>0,reason:failed[0]||''};
+    return {periods:output,incomplete:failed.length>0,reason:failed[0]||'',checks};
   }
   async function busyFor(refreshToken,from,to,ids) {
     if(!Array.isArray(ids)||ids.length===0||ids.length>MAX_CALENDARS)throw failure('agenda-unavailable');

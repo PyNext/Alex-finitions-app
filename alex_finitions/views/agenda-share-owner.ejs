@@ -13,7 +13,7 @@
     <span>Valable jusqu’au <%= expiry %>.</span>
     <div class="actions">
       <button id="agenda-copy" type="button" class="secondary">Copier le lien</button>
-      <a class="btn secondary" href="<%= link %>" target="_blank" rel="noopener noreferrer">Voir comme le client</a>
+      <a class="btn secondary" href="<%= base+preview %>">Voir comme le client</a>
     </div>
     <span id="agenda-copy-notice" role="status"></span>
     <form method="post" action="<%= base %>/agenda/partage/desactiver">
@@ -30,6 +30,7 @@
 </section>
 <section class="card stack">
   <h2>Google Agenda</h2>
+  <% if(googleConfigured||googleExpected) { %><p><a class="btn secondary" href="<%= base+diagnostic %>">Vérifier mes agendas</a></p><% } %>
   <p>Les titres sont visibles uniquement dans ton agenda Batibot. Le client voit seulement les plages libres ou occupées. Batibot ne modifie aucun rendez-vous Google.</p>
   <% if(googleConfigured&&needsDirect) { %>
     <a class="btn secondary" href="<%= directOwner %>" rel="noreferrer">Ouvrir Batibot en HTTPS pour connecter Google</a>

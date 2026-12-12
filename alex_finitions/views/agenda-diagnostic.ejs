@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1>Vérifier mes agendas</h1></header>
+<p>Ce test vérifie les disponibilités des 90 prochains jours, comme le lien client. Il ne modifie aucun agenda.</p>
+<% if(unknown) { %><p class="notice">Batibot ne peut pas lire la connexion enregistrée. Reconnecte ton compte.</p><% } %>
+<% if(!results.length&&!unknown) { %><p class="notice">Aucun compte Google n’est connecté.</p><% } %>
+<% for(const group of results) { %>
+  <section class="card stack">
+    <h2>Agenda <%= group.label %></h2>
+    <% if(group.reason) { %><p class="notice">Reconnecte ce compte pour vérifier ses agendas.</p><% } %>
+    <% if(group.entries.length) { %>
+      <ul class="agenda-diagnostic-rows">
+        <% for(const item of group.entries) { %>
+          <li><strong><%= item.name %></strong> <span class="<%= item.ok?'agenda-check-ok':'agenda-check-warning' %>"><%= item.message %></span></li>
+        <% } %>
+      </ul>
+      <p><a class="btn secondary" href="<%= base+group.calendarUrl %>">Choisir les agendas <%= group.label %></a></p>
+    <% } %>
+  </section>
+<% } %>
+<p><a href="<%= base+back %>">Retour aux réglages de l’agenda</a></p>
+<%- include('partials/foot') %>

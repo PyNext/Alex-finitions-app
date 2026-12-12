@@ -79,3 +79,4 @@ nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 .45rem;co
 .timeline-detail-day li:target{background:#56634a;outline:1px solid #e8c99e}
 .timeline-detail-day li span{font-size:.76rem}
 .timeline-detail-day li .timeline-detail-clock{font-weight:750;font-size:.92rem}
+.preview-back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 .45rem;color:#f0d4a9;font-size:.86rem}

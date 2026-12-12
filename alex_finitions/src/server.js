@@ -367,7 +367,8 @@ function mobileBack(view, data) {
     case 'agenda': return '/menu';
     case 'agenda-form': return data.backUrl;
     case 'agenda-share-owner': return '/agenda';
-    case 'agenda-calendar-chooser': return '/agenda/partage';
+    case 'agenda-calendar-chooser':
+    case 'agenda-diagnostic': return '/agenda/partage';
     case 'chantiers-list': return data.archived ? '/chantiers' : data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return data.p.archived ? '/chantiers?anciens=1' : '/chantiers';

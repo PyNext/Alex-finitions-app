@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="/agenda-share-public.css?v=4">
+  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=5">
 </head>
 <body>
   <main>
+    <% if(back) { %><a class="preview-back" href="<%= back %>">‹ Retour aux réglages de l’agenda</a><% } %>
     <header><p class="brand">batibot</p><h1>Disponibilités</h1></header>
     <p>Horaire de Bruxelles. Ce planning est en lecture seule.</p>
     <nav class="view-switch" aria-label="Vue des disponibilités">
@@ -98,6 +99,6 @@
       </section>
     <% } %>
   </main>
-  <script nonce="<%= scriptNonce %>" src="/agenda-swipe.js?v=2" defer></script>
+  <script nonce="<%= scriptNonce %>" src="<%= assetBase %>/agenda-swipe.js?v=2" defer></script>
 </body>
 </html>
