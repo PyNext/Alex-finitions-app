@@ -80,3 +80,43 @@ nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 .45rem;co
 .timeline-detail-day li span{font-size:.76rem}
 .timeline-detail-day li .timeline-detail-clock{font-weight:750;font-size:.92rem}
 .preview-back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 .45rem;color:#f0d4a9;font-size:.86rem}
+
+/* Vue mensuelle : la cellule entière porte le statut, même le week-end. */
+.month-grid td.day-free{background:#345d43;color:#e4f8e9}
+.month-grid td.day-partial{background:#655322;color:#fff2c2}
+.month-grid td.day-occupied,.month-grid td.day-holiday,.month-grid td.day-closed{background:#723f3a;color:#ffe3dc}
+.month-grid td.day-unknown{background:#414943;color:#e4eee7}
+.month-grid .month-day{width:100%;height:100%;min-height:3.13rem}
+.month-grid .month-day span{background:none;border:0;color:inherit;padding:0}
+.month-grid .month-day:focus-visible{outline-offset:-3px}
+.timeline-column.closed{background:repeating-linear-gradient(135deg,#c7796a36 0 2px,transparent 2px 6px),#723f3a}
+.timeline-day:has(.timeline-holiday-tag){background-color:#723f3a}
+.timeline-holiday-tag{color:#ffe3dc}
+.timeline-details .holiday{background:#723f3a;color:#ffe3dc;border-radius:.28rem;padding:.1rem .35rem}
+.timeline-busy{fill:#a7574f;stroke:#f6ac9c}
+
+/* Présentation client : carte et cases séparées, comme la maquette choisie. */
+.availability-card{border:1px solid #59634e;border-radius:1rem;margin-top:.55rem;padding:.65rem;background:#272e22}
+.availability-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.availability-heading h1{font-size:clamp(1rem,5.25vw,1.65rem);margin:0;line-height:1.15}
+.availability-heading .view-switch{flex:none;padding:.13rem;border-radius:.56rem}
+.availability-heading .view-switch a{font-size:clamp(.65rem,2.95vw,.9rem);min-height:44px;padding:0 clamp(.32rem,1.6vw,.7rem)}
+.availability-heading .view-switch a[aria-current=page]{background:none;position:relative;isolation:isolate}
+.availability-heading .view-switch a[aria-current=page]::before{content:"";position:absolute;inset:5px 0;z-index:-1;background:#d9c4a4;border-radius:.38rem}
+.availability-timezone{font-size:.77rem;margin:.5rem .3rem}
+.month-period{margin-top:.65rem}
+.month-period h2{font-size:clamp(.93rem,4.2vw,1.23rem)}
+.month-grid{border:0;border-radius:0;border-spacing:3px 4px;margin:.2rem -3px;width:calc(100% + 6px);overflow:visible}
+.month-grid th,.month-grid td,.month-grid tr:last-child td:not(:last-child){border:0}
+.month-grid th,.month-grid th.weekend{background:none;color:#d2cbb9;font-size:clamp(.61rem,2.75vw,.8rem);padding:.13rem 0}
+.month-grid td{height:3.1rem;border-radius:.43rem;padding:0;background:#30392b;vertical-align:middle}
+.month-grid td.weekend:not([class*="day-"]){background:#22291f}
+.month-grid .month-day{min-height:3.1rem;border-radius:.43rem;gap:.23rem}
+.month-grid .month-day strong{font-size:clamp(.75rem,3.55vw,1rem)}
+.month-grid .month-day span{font-size:clamp(.48rem,2.18vw,.72rem)}
+.month-grid td .outside{padding:0;opacity:.65}
+.availability-legend{display:flex;flex-wrap:wrap;gap:.25rem .7rem;list-style:none;padding:0;margin:.65rem 0 .45rem;font-size:.67rem}
+.availability-legend li{display:flex;align-items:center;gap:.25rem;white-space:nowrap}
+.availability-legend li::before{content:"";width:.47rem;height:.47rem;border-radius:.15rem;background:var(--swatch);flex:none}
+.legend-free{--swatch:#84c99a}.legend-partial{--swatch:#f1cb62}.legend-occupied{--swatch:#f19788}.legend-unknown{--swatch:#aebdb4}
+.month-tip{font-size:.74rem;margin:0 0 .14rem}

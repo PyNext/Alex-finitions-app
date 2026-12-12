@@ -36,9 +36,11 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
   const direct=await listen(directHandler), ingress=await listen(app);
   try{
     const today=todayISO();
+    const offset=(8-new Date(today+'T00:00:00Z').getUTCDay())%7;
+    const workday=addDays(today,offset);
     const client=db.createClient({name:'Nom du client confidentiel',default_vat_rate:21});
     const p=db.chantiers().create({client,quote:null,name:'Chantier privé 82',address:'Rue confidentielle',zone:'Zone confidentielle'});
-    db.chantiers().agenda.save(0,{chantier_id:p,start_day:today,end_day:today,start_half:0,end_half:0,status:'provisional'});
+    db.chantiers().agenda.save(0,{chantier_id:p,start_day:workday,end_day:workday,start_half:0,end_half:0,status:'provisional'});
     assert.equal((await request(direct,ROOT)).status,302);
     assert.equal((await request(direct,ROOT+'/activer',{form:{}})).status,401);
     const login=await request(direct,'/login',{form:{password:'fixture-agenda'}});
@@ -73,7 +75,7 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     assert.match(month.text,/<span class="unknown">À vérifier/);
     assert.doesNotMatch(month.text,/<span class="free">Libre/);
     assert.doesNotMatch(month.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button/i);
-    const external=await request(direct,publicPath+'?vue=semaine');
+    const external=await request(direct,publicPath+'?vue=semaine&jour='+workday);
     assert.equal(external.status,200);
     assert.doesNotMatch(external.text,/Retour aux réglages|\/agenda\/partage/);
     assert.doesNotMatch((await request(direct,publicPath+'?apercu=1',{cookie})).text,/Retour aux réglages/);
@@ -180,7 +182,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
         ]});
       }
       if(new URL(url).pathname.includes('famille%40example.invalid')&&new URL(url).pathname.endsWith('/events')){
-        return Response.json({items:[{summary:'Repas de famille',start:{dateTime:'2027-01-02T16:30:00+01:00'},end:{dateTime:'2027-01-02T17:00:00+01:00'}}]});
+        return Response.json({items:[{summary:'Repas de famille',start:{dateTime:'2027-01-04T16:30:00+01:00'},end:{dateTime:'2027-01-04T17:00:00+01:00'}}]});
       }
       if(new URL(url).pathname.endsWith('/events')){
         if(failTitles)return Response.json({}, {status:403});
@@ -188,16 +190,16 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
         assert.equal(query.get('fields'),'nextPageToken,items(summary,start(date,dateTime),end(date,dateTime),status,transparency)');
         assert.equal(query.get('singleEvents'),'true');
         return Response.json({items:[
-          {summary:pro?'Projet confidentiel':'Nom personnel secret',start:{dateTime:pro?'2027-01-03T14:00:00+01:00':'2027-01-02T09:00:00+01:00'},
-            end:{dateTime:pro?'2027-01-03T17:00:00+01:00':'2027-01-02T12:00:00+01:00'}},
-          {summary:'Événement annulé',status:'cancelled',start:{date:'2027-01-02'},end:{date:'2027-01-03'}},
+          {summary:pro?'Projet confidentiel':'Nom personnel secret',start:{dateTime:pro?'2027-01-05T14:00:00+01:00':'2027-01-04T09:00:00+01:00'},
+            end:{dateTime:pro?'2027-01-05T17:00:00+01:00':'2027-01-04T12:00:00+01:00'}},
+          {summary:'Événement annulé',status:'cancelled',start:{date:'2027-01-04'},end:{date:'2027-01-05'}},
         ]});
       }
       if(fail&&!pro)return Response.json({}, {status:503});
       const requested=JSON.parse(options.body).items.map(x=>x.id);
-      const busyMain=pro?{start:'2027-01-03T13:00:00Z',end:'2027-01-03T16:00:00Z'}
-        :{start:'2027-01-02T08:00:00Z',end:'2027-01-02T11:00:00Z',summary:'Nom personnel secret'};
-      const busyFamily={start:'2027-01-02T15:30:00Z',end:'2027-01-02T16:00:00Z',summary:'Repas de famille'};
+      const busyMain=pro?{start:'2027-01-05T13:00:00Z',end:'2027-01-05T16:00:00Z'}
+        :{start:'2027-01-04T08:00:00Z',end:'2027-01-04T11:00:00Z',summary:'Nom personnel secret'};
+      const busyFamily={start:'2027-01-04T15:30:00Z',end:'2027-01-04T16:00:00Z',summary:'Repas de famille'};
       return Response.json({calendars:Object.fromEntries(requested.map(id=>[id,id==='famille@example.invalid'&&failFamily?{errors:[{reason:'notFound'}]}:{busy:[id==='famille@example.invalid'?busyFamily:busyMain]}]))});
     }});
   shared.openPublic(e);shared.openOwner(e);
@@ -223,14 +225,14 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.equal(await authorize('prive'),ROOT+'?etat=connected-busy');
     assert.equal((await f(ROOT)).accounts[0].connected,true);
     assert.equal((await f(ROOT)).accounts[0].titles,false);
-    assert.equal((await shared.ownerEvents('2027-01-01','2027-01-02')).warning,'reconnect');
+    assert.equal((await shared.ownerEvents('2027-01-01','2027-01-04')).warning,'reconnect');
     failTitles=false;
     for(const profil of ['prive','pro'])assert.equal(await authorize(profil),ROOT+'?etat=connected');
     const settings=await f(ROOT);
     assert.deepEqual(settings.accounts.map(a=>[a.label,a.connected,a.titles]),[['Privé',true,true],['Pro',true,true]]);
     assert.deepEqual(settings.accounts.map(a=>[a.label,a.email]),[['Privé','prive@example.invalid'],['Pro','pro@example.invalid']]);
     assert.doesNotMatch(JSON.stringify(state),/@example\.invalid/);
-    const {slots,warning}=await shared.ownerEvents('2027-01-01','2027-01-02');
+    const {slots,warning}=await shared.ownerEvents('2027-01-01','2027-01-04');
     assert.equal(warning,'');
     assert.deepEqual(slots.map(x=>[x.name,x.profile,x.displayTime]),[['Nom personnel secret','Privé','09:00–12:00'],['Projet confidentiel','Pro','14:00–17:00']]);
     const privateReads=calls.filter(url=>/\/(events|userinfo)$/.test(new URL(url).pathname)).length;
@@ -240,24 +242,34 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.equal((await request(s,link)).status,200);
     const jan=(await request(s,link)).text;
     assert.match(jan,/janvier 2027/);
+    assert.match(jan,/class="availability-heading"><h1 id="availability-heading">Disponibilités/);
+    assert.match(jan,/class="availability-legend"/);
+    assert.match(jan,/class="outside">28<\/span>/);
     assert.match(jan,/matin férié, après-midi férié/);
+    assert.equal((jan.match(/weekend day-closed/g)||[]).length,10);
+    assert.match(jan,/day-partial/);
+    assert.match(jan,/day-free/);
+    assert.match(jan,/day-holiday/);
     assert.match(jan,/vue=mois&amp;jour=2027-02-01[^>]*Mois suivant/);
     const feb=(await request(s,link+'?vue=mois&jour=2027-02-01')).text;
     assert.match(feb,/février 2027/);
     assert.match(feb,/vue=mois&amp;jour=2027-01-01[^>]*Mois précédent/);
     const mar=(await request(s,link+'?vue=mois&jour=2027-03-01')).text;
     assert.doesNotMatch(mar,/Mois suivant|vue=mois&amp;jour=2027-04-01/);
-    const text=(await request(s,link+'?vue=semaine')).text;
+    const text=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(text,/occupé de 09:00 à 12:00/);
     assert.doesNotMatch(text,/Nom personnel secret|Projet confidentiel|test-refresh|test-access|@example\.invalid/);
     assert.match(text,/occupé de 14:00 à 17:00/);
-    assert.match(text,/timeline-holiday-tag/);
+    assert.match(text,/timeline-holiday-tag">Fermé/);
+    assert.match(text,/Fermé toute la journée/);
+    assert.match((await request(s,link+'?vue=semaine&jour=2027-01-01')).text,/timeline-holiday-tag[^>]*>Férié/);
     assert.equal(calls.filter(url=>/\/(events|userinfo)$/.test(new URL(url).pathname)).length,privateReads);
     clock+=61000;fail=true;
-    const uncertain=await request(s,link+'?vue=semaine');
+    const uncertain=await request(s,link+'?vue=semaine&jour=2027-01-04');
     assert.match((await request(s,link)).text,/<span class="unknown">À vérifier/);
     assert.doesNotMatch((await request(s,link)).text,/<span class="free">Libre/);
     assert.match(uncertain.text,/pas pu être vérifiée/);
+    assert.match(uncertain.text,/Fermé toute la journée/);
     assert.doesNotMatch(uncertain.text,/>Libre</);
     assert.match(uncertain.text,/>Occupé</);
     fail=false;clock+=61000;
@@ -266,13 +278,13 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.deepEqual(options.items.map(x=>[x.name,x.checked]),[['Personnel',true],['Famille',false]]);
     assert.equal((await request(s,chooser,{form:{csrf,agendas:'autre@example.invalid'}})).status,400);
     assert.equal((await request(s,chooser,{form:{csrf,agendas:'famille@example.invalid'}})).headers.location,ROOT+'?etat=calendars');
-    let calendarView=(await request(s,link+'?vue=semaine')).text;
+    let calendarView=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(calendarView,/occupé de 16:30 à 17:00/);
     assert.doesNotMatch(calendarView,/occupé de 09:00 à 12:00|Repas de famille|famille@example/);
     assert.match(calendarView,/occupé de 14:00 à 17:00/);
-    assert.deepEqual((await shared.ownerEvents('2027-01-01','2027-01-03')).slots.map(x=>x.name),['Repas de famille','Projet confidentiel']);
+    assert.deepEqual((await shared.ownerEvents('2027-01-01','2027-01-05')).slots.map(x=>x.name),['Repas de famille','Projet confidentiel']);
     assert.equal((await request(s,chooser,{form:{csrf,mode:'tout'}})).headers.location,ROOT+'?etat=calendars');
-    calendarView=(await request(s,link+'?vue=semaine')).text;
+    calendarView=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(calendarView,/occupé de 09:00 à 12:00/);
     assert.match(calendarView,/occupé de 16:30 à 17:00/);
     assert.deepEqual((await f(ROOT)).accounts.map(x=>x.count),[2,1]);
@@ -282,7 +294,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.deepEqual(prive.entries.map(x=>[x.name,x.ok]),[['Personnel',true],['Famille',false]]);
     assert.match(prive.entries.find(x=>x.name==='Famille').message,/Google ne trouve pas/);
     assert.doesNotMatch(JSON.stringify(diagnostic),/test-refresh|Repas de famille|famille@example/);
-    const partial=(await request(s,link+'?vue=semaine')).text;
+    const partial=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(partial,/partie des disponibilités n’a pas pu être vérifiée/);
     assert.match(partial,/occupé de 09:00 à 12:00/);
     assert.doesNotMatch(partial,/Famille|Google ne trouve pas|Vérifier mes agendas/);

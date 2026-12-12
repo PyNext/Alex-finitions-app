@@ -1,3 +1,8 @@
+## 1.8.83
+
+- Agenda client : vue Mois avec cases arrondies entièrement colorées, légende et sélecteur Mois/Semaine sur la même ligne que le titre.
+- Agenda client : les samedis et dimanches sont indiqués comme fermés sur les vues Mois et Semaine, sans modifier l’agenda interne.
+
 ## 1.8.82
 
 - Agenda : retour vers les réglages depuis l’aperçu privé du lien client.

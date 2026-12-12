@@ -326,7 +326,11 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(state.googleRevision!==updated.googleRevision){busy=[];unavailable=true;}
       const slots=agenda().occupancy(days[0],days.at(-1));
       const table=availability(days,slots,busy,unavailable)
-        .map(row=>holiday(row.day)?{...row,halves:['Férié','Férié']}:row);
+        .map(row=>{
+          if(holiday(row.day))return {...row,halves:['Férié','Férié']};
+          const weekday=new Date(midnight(row.day)).getUTCDay();
+          return weekday===0||weekday===6?{...row,halves:['Fermé','Fermé']}:row;
+        });
       const timeline=view==='semaine'?publicWeek(start,days,slots,busy,localTime):[];
       const pathname=preview?prefix+PREVIEW:PUBLIC+'/'+req.params.token;
       const href=(mode,day)=>pathname+'?vue='+mode+'&jour='+day;
@@ -336,13 +340,12 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         for(let week=monday(start);week<nextPeriod;week=addDays(week,WEEK)){
           monthRows.push(Array.from({length:WEEK},(_,i)=>{
             const day=addDays(week,i);
-            const inMonth=day>=start&&day<nextPeriod;
             const row=data.get(day);
-            if(!row)return {number:inMonth?Number(day.slice(8)):null};
+            if(!row)return {number:Number(day.slice(8))};
             const [morning,afternoon]=row.halves;
-            const status=morning==='Férié'?'holiday':morning==='À vérifier'||afternoon==='À vérifier'?'unknown':
+            const status=morning==='Férié'?'holiday':morning==='Fermé'?'closed':morning==='À vérifier'||afternoon==='À vérifier'?'unknown':
               morning!==afternoon?'partial':morning==='Libre'?'free':'occupied';
-            const visual={holiday:'Férié',unknown:'À vérifier',partial:'½ libre',free:'Libre',occupied:'Occupé'}[status];
+            const visual={holiday:'Férié',closed:'Fermé',unknown:'À vérifier',partial:'1/2',free:'Libre',occupied:'Occupé'}[status];
             return {number:Number(day.slice(8)),today:day===today,label:row.label,visual,status,halves:row.halves,link:href('semaine',day)};
           }));
         }

@@ -20,9 +20,10 @@ test('grille client : conserve la demi-heure exacte et les événements du soir 
   assert.equal(rows[1].available,false);
 });
 test('grille client : union des chevauchements, limites civiles et jours fériés',()=>{
-  const rows=publicWeek('2026-12-21',['2026-12-24','2026-12-25','2026-12-26'],[
+  const rows=publicWeek('2026-12-21',['2026-12-24','2026-12-25','2026-12-26','2026-12-27'],[
     {start_day:'2026-12-24',start_half:0,end_day:'2026-12-24',end_half:0,name:'Chantier privé'},
   ],[
+    event('2026-12-26T14:00:00+01:00','2026-12-26T15:00:00+01:00'),
     event('2026-12-24T11:00:00+01:00','2026-12-24T12:15:00+01:00'),
     event('2026-12-24T23:45:00+01:00','2026-12-25T00:15:00+01:00'),
   ],localTime);
@@ -30,5 +31,6 @@ test('grille client : union des chevauchements, limites civiles et jours férié
   assert.equal(rows[4].holiday,'Noël');
   assert.equal(rows[4].blocks.length,0);
   assert.equal(rows[5].holiday,'');
+  for(const d of rows.slice(5)){assert.ok(d.weekend&&d.available);assert.deepEqual(d.blocks,[]);}
   assert.doesNotMatch(JSON.stringify(rows),/Chantier privé/);
 });

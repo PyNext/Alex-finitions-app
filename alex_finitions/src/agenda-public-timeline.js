@@ -31,7 +31,7 @@ function publicWeek(start,days,slots,periods,localTime) {
       number:Number(day.slice(8)),label:dateLabel.format(date),weekend:i>=5,holiday:'',blocks:[]};
     if(!column.available)return column;
     column.holiday=holiday(day);
-    if(column.holiday)return column;
+    if(column.holiday||column.weekend)return column;
     const min=localTime(day,0),max=localTime(addDays(day,1),0);
     const ranges=[];
     for(const period of periods) {
