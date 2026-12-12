@@ -1,36 +1,85 @@
 'use strict';
 
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+const swipeKey='batibot-agenda-slide';
+const slide=(x)=>'translate3d('+x+'px,0,0)';
+
 for(const grid of document.querySelectorAll('[data-agenda-swipe]')){
-  let touch=null;
-  let suppressClick=false;
+  const surface=grid.querySelector('[data-agenda-slide]')||grid;
+  let touch=null, suppressClick=false, moving=false, animation=null;
+  const clear=()=>{animation?.cancel();animation=null;surface.style.transform='';};
+  const paint=x=>{surface.style.transform=slide(x);};
+  const width=()=>grid.getBoundingClientRect().width;
+  const arrow=x=>document.querySelector(x<0?'a[data-agenda-next]':'a[data-agenda-previous]');
+  const frame=(from,to,ms,done,hold=false)=>{
+    clear();
+    if(reducedMotion.matches||typeof surface.animate!=='function'){done();return;}
+    const run=animation=surface.animate([{transform:slide(from)},{transform:slide(to)}],
+      {duration:ms,easing:'cubic-bezier(.22,.7,.25,1)',fill:'forwards'});
+    run.onfinish=()=>{if(animation===run){if(!hold)clear();done();}};
+  };
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted){clear();moving=false;touch=null;suppressClick=false;}
+  });
+  // Only an anchor and a direction are carried into the next page, never the sharing link.
+  try{
+    const travel=JSON.parse(sessionStorage.getItem(swipeKey)||'null');
+    sessionStorage.removeItem(swipeKey);
+    if(travel&&travel.query===location.search&&Date.now()-travel.time<3000&&[1,-1].includes(travel.direction))
+      frame(-travel.direction*width()*.42,0,200,()=>{});
+  }catch{}
 
   grid.addEventListener('pointerdown',event=>{
-    if(event.pointerType!=='touch')return;
-    if(!event.isPrimary){touch=null;return;}
+    if(event.pointerType!=='touch'||moving)return;
+    if(!event.isPrimary){if(touch?.drag)clear();touch=null;return;}
     suppressClick=false;
     // Leave the screen edges to the browser or the phone's Back gesture.
     if(event.clientX<22||event.clientX>window.innerWidth-22)return;
-    touch={id:event.pointerId,x:event.clientX,y:event.clientY};
+    touch={id:event.pointerId,x:event.clientX,y:event.clientY,drag:false,offset:0};
+  },{passive:true});
+
+  grid.addEventListener('pointermove',event=>{
+    if(touch?.id!==event.pointerId)return;
+    const dx=event.clientX-touch.x,dy=event.clientY-touch.y;
+    if(!touch.drag){
+      if(Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx)){touch=null;return;}
+      if(Math.abs(dx)<9||Math.abs(dx)<1.5*Math.abs(dy))return;
+      touch.drag=true;
+      clear();
+    }
+    const limit=width()*.8;
+    touch.offset=Math.max(-limit,Math.min(limit,arrow(dx)?dx:dx*.28));
+    if(!reducedMotion.matches)paint(touch.offset);
   },{passive:true});
 
   grid.addEventListener('pointercancel',event=>{
-    if(touch?.id===event.pointerId)touch=null;
+    if(touch?.id!==event.pointerId)return;
+    const {drag,offset}=touch;
+    touch=null;
+    if(drag)frame(offset,0,160,()=>{});
   },{passive:true});
 
   grid.addEventListener('pointerup',event=>{
     if(touch?.id!==event.pointerId)return;
-    const dx=event.clientX-touch.x,dy=event.clientY-touch.y;
+    const dx=event.clientX-touch.x,dy=event.clientY-touch.y,{drag,offset}=touch;
     touch=null;
-    if(Math.abs(dx)<55||Math.abs(dx)<1.5*Math.abs(dy))return;
-    const link=document.querySelector(dx<0?'a[data-agenda-next]':'a[data-agenda-previous]');
-    // A long swipe must never accidentally open a date when the range ends.
+    const completed=Math.abs(dx)>=55&&(drag||Math.abs(dx)>=1.5*Math.abs(dy));
+    if(!drag&&!completed)return;
+    // Never open a date when finishing or cancelling a swipe.
     suppressClick=true;
     setTimeout(()=>{suppressClick=false;},400);
-    if(link)window.location.assign(link.href);
+    const link=completed&&arrow(dx);
+    if(!link){frame(offset,0,160,()=>{});return;}
+    moving=true;
+    const direction=Math.sign(dx);
+    frame(offset,direction*Math.min(width(),Math.max(Math.abs(offset),width()*.82)),150,()=>{
+      try{sessionStorage.setItem(swipeKey,JSON.stringify({query:new URL(link.href).search,direction,time:Date.now()}));}catch{}
+      window.location.assign(link.href);
+    },true);
   },{passive:true});
 
   grid.addEventListener('click',event=>{
-    if(suppressClick){event.preventDefault();event.stopPropagation();}
+    if(suppressClick||moving){event.preventDefault();event.stopPropagation();}
   },true);
 }
 

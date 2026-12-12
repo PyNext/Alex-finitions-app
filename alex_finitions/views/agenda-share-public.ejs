@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=7">
+  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=8">
 </head>
 <body class="<%= view==='mois'?'month-view':'week-view' %>">
   <main>
@@ -24,7 +24,7 @@
         <h2><%= month %></h2>
         <% if(next) { %><a href="<%= next %>" data-agenda-next aria-label="Mois suivant">›</a><% } else { %><span></span><% } %>
       </div>
-      <table class="month-grid" data-agenda-swipe aria-label="Disponibilités : <%= month %>">
+      <div class="agenda-swipe-viewport" data-agenda-swipe><table class="month-grid" data-agenda-slide aria-label="Disponibilités : <%= month %>">
         <thead><tr>
           <% for (const [i,name] of ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].entries()) { %><th scope="col"<% if(i>=5) { %> class="weekend"<% } %>><%= name %></th><% } %>
         </tr></thead>
@@ -39,7 +39,7 @@
             </td><% } %>
           </tr><% } %>
         </tbody>
-      </table>
+      </table></div>
       <ul class="availability-legend" aria-label="Légende">
         <li class="legend-free">Libre</li><li class="legend-partial">Demi-journée</li>
         <li class="legend-occupied">Occupé / Férié / Fermé</li><li class="legend-unknown">À vérifier</li>
@@ -59,7 +59,7 @@
           <% } %>
         </div>
         <div class="timeline-scroll" data-agenda-swipe data-agenda-clock>
-          <div class="timeline-grid timeline-body">
+          <div class="timeline-grid timeline-body" data-agenda-slide>
             <div class="timeline-hours" aria-hidden="true">
               <% for(let h=0;h<24;h++) { %><span><%= String(h).padStart(2,'0') %>:00</span><% } %>
             </div>
@@ -106,6 +106,6 @@
     </section>
     <p class="availability-timezone">Horaire de Bruxelles · Lecture seule</p>
   </main>
-  <script nonce="<%= scriptNonce %>" src="<%= assetBase %>/agenda-swipe.js?v=2" defer></script>
+  <script nonce="<%= scriptNonce %>" src="<%= assetBase %>/agenda-swipe.js?v=3" defer></script>
 </body>
 </html>

@@ -1,3 +1,8 @@
+## 1.8.84
+
+- Agenda client : six mois glissants de disponibilités, avec la même période dans le diagnostic Google. La durée de validité du lien ne change pas.
+- Agenda et aperçu client : la grille suit le doigt pendant le glissement horizontal. Un petit geste revient en place, le défilement vertical et les flèches restent disponibles.
+
 ## 1.8.83
 
 - Agenda client : vue Mois avec cases arrondies entièrement colorées, légende et sélecteur Mois/Semaine sur la même ligne que le titre.

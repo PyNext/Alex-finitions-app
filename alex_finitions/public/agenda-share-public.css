@@ -120,3 +120,6 @@ nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 .45rem;co
 .availability-legend li::before{content:"";width:.47rem;height:.47rem;border-radius:.15rem;background:var(--swatch);flex:none}
 .legend-free{--swatch:#84c99a}.legend-partial{--swatch:#f1cb62}.legend-occupied{--swatch:#f19788}.legend-unknown{--swatch:#aebdb4}
 .month-tip{font-size:.74rem;margin:0 0 .14rem}
+
+.agenda-swipe-viewport{overflow:clip}
+.timeline-scroll{overflow-x:hidden}

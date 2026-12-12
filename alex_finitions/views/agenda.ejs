@@ -28,7 +28,7 @@
   <% const slotLabel=slot=>slot.name+' · '+statuses[slot.status]+' · '+duration(slot); %>
   <% const googleLabel=slot=>[slot.name,slot.displayTime,slot.profile].filter(Boolean).join(' · '); %>
   <% const slotHref=slot=>base+'/agenda/'+slot.id+'/modifier?'+arg; %>
-  <div class="agenda-grid" data-agenda-swipe>
+  <div class="agenda-swipe-viewport" data-agenda-swipe><div class="agenda-grid" data-agenda-slide>
     <div class="agenda-grid-head agenda-seven" aria-hidden="true">
       <% for(let i=0;i<7;i++) { %><span class="<%= i>=5?'agenda-weekend':'' %>"><%= weekdays[i] %></span><% } %>
     </div>
@@ -79,7 +79,7 @@
         </div>
       <% }); %>
     <% } %>
-  </div>
+  </div></div>
   <ul class="agenda-legend" aria-label="Légende">
     <li><i class="is-confirmed"></i> Confirmé</li><li><i class="is-provisional"></i> Provisoire</li><li><i class="agenda-weekend"></i> Week-end</li>
     <% if(google.slots.some(s=>s.profile==='Privé')) { %><li><i class="is-google-prive"></i> Google Privé</li><% } %>
@@ -99,5 +99,5 @@
     </section>
   <% } %>
 </section>
-<script src="<%= base %>/agenda-swipe.js?v=2" defer></script>
+<script src="<%= base %>/agenda-swipe.js?v=3" defer></script>
 <%- include('partials/foot') %>

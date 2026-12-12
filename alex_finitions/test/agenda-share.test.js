@@ -17,7 +17,7 @@ fs.writeFileSync(path.join(dir,'options.json'),JSON.stringify({
 }));
 const {app,directHandler}=require('../src/server');
 const db=require('../src/db');
-const {availability,localTime,createAgendaShare}=require('../src/agenda-share');
+const {availability,localTime,createAgendaShare,lastShareDay}=require('../src/agenda-share');
 const {SCOPE,EVENTS_SCOPE,LIST_SCOPE,IDENTITY_SCOPES,CALLBACK,configuration,googleAgenda}=require('../src/google-agenda');
 const {todayISO,addDays}=require('../src/format');
 const express=require('express');
@@ -66,7 +66,7 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     const inside=await request(ingress,ha+ROOT+'/apercu',{ingressPath:ha});
     assert.equal(inside.status,200);
     assert.ok(inside.text.includes('href="'+ha+ROOT+'">‹ Retour'));
-    assert.ok(inside.text.includes('src="'+ha+'/agenda-swipe.js?v=2"'));
+    assert.ok(inside.text.includes('src="'+ha+'/agenda-swipe.js?v=3"'));
     assert.match(inside.headers['content-security-policy'],/frame-ancestors 'self'/);
     assert.ok(!JSON.stringify(db.chantiers().agendaShare.read()).includes(href.split('/').at(-1)));
     const publicPath=new URL(href).pathname;
@@ -83,8 +83,8 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     assert.equal(external.headers['referrer-policy'],'no-referrer');
     const nonce=external.headers['content-security-policy'].match(/script-src 'nonce-([^']+)'/)[1];
     const tags=external.text.match(/<script[^>]*><\/script>/g);
-    assert.deepEqual(tags,['<script nonce="'+nonce+'" src="/agenda-swipe.js?v=2" defer></script>']);
-    assert.equal((await request(direct,'/agenda-swipe.js?v=2')).status,200);
+    assert.deepEqual(tags,['<script nonce="'+nonce+'" src="/agenda-swipe.js?v=3" defer></script>']);
+    assert.equal((await request(direct,'/agenda-swipe.js?v=3')).status,200);
     assert.match(external.headers['x-robots-tag'],/noindex/);
     assert.match(external.text,/occupé de 08:00 à 12:00/);
     assert.match(external.text,/unknown-day/);
@@ -155,7 +155,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
   const store={read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
   const utc=Date.parse('2027-01-01T10:00:00Z');
   let clock=utc,fail=false,failTitles=false,failToken=false,failFamily=false;
-  const calls=[];
+  const calls=[], freeBusyWindows=[];
   const e=express();
   e.set('view engine','ejs');e.set('views',path.join(__dirname,'../views'));
   e.use(express.urlencoded({extended:false}));
@@ -196,11 +196,13 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
         ]});
       }
       if(fail&&!pro)return Response.json({}, {status:503});
-      const requested=JSON.parse(options.body).items.map(x=>x.id);
+      const query=JSON.parse(options.body);
+      freeBusyWindows.push(query.timeMax);
+      const requested=query.items.map(x=>x.id);
       const busyMain=pro?{start:'2027-01-05T13:00:00Z',end:'2027-01-05T16:00:00Z'}
         :{start:'2027-01-04T08:00:00Z',end:'2027-01-04T11:00:00Z',summary:'Nom personnel secret'};
       const busyFamily={start:'2027-01-04T15:30:00Z',end:'2027-01-04T16:00:00Z',summary:'Repas de famille'};
-      return Response.json({calendars:Object.fromEntries(requested.map(id=>[id,id==='famille@example.invalid'&&failFamily?{errors:[{reason:'notFound'}]}:{busy:[id==='famille@example.invalid'?busyFamily:busyMain]}]))});
+      return Response.json({calendars:Object.fromEntries(requested.map(id=>[id,id==='famille@example.invalid'&&failFamily?{errors:[{reason:'notFound'}]}:{busy:[id==='famille@example.invalid'?busyFamily:busyMain,...(Date.parse(query.timeMax)>Date.parse('2027-07-01T07:00:00Z')?[{start:'2027-07-01T07:00:00Z',end:'2027-07-01T08:00:00Z'}]:[])]}]))});
     }});
   shared.openPublic(e);shared.openOwner(e);
   const s=await listen(e);
@@ -255,7 +257,15 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.match(feb,/février 2027/);
     assert.match(feb,/vue=mois&amp;jour=2027-01-01[^>]*Mois précédent/);
     const mar=(await request(s,link+'?vue=mois&jour=2027-03-01')).text;
-    assert.doesNotMatch(mar,/Mois suivant|vue=mois&amp;jour=2027-04-01/);
+    assert.match(mar,/vue=mois&amp;jour=2027-04-01[^>]*Mois suivant/);
+    const june=(await request(s,link+'?vue=mois&jour=2027-06-01')).text;
+    assert.match(june,/vue=mois&amp;jour=2027-07-01[^>]*Mois suivant/);
+    const july=(await request(s,link+'?vue=mois&jour=2027-07-01')).text;
+    assert.match(july,/juillet 2027/);
+    assert.match(july,/jeudi 1 juillet : matin occupé, après-midi libre/);
+    assert.doesNotMatch(july,/Mois suivant|vue=mois&amp;jour=2027-08-01|vendredi 2 juillet :/);
+    assert.match((await request(s,link+'?vue=mois&jour=2027-07-02')).text,/janvier 2027/);
+    assert.equal(freeBusyWindows.at(-1),'2027-07-01T22:00:00.000Z');
     const text=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(text,/occupé de 09:00 à 12:00/);
     assert.doesNotMatch(text,/Nom personnel secret|Projet confidentiel|test-refresh|test-access|@example\.invalid/);
@@ -324,4 +334,11 @@ test('l’adresse Google n’est utilisée que si Google confirme sa vérificati
   assert.equal(await g.accountEmail('refresh-fixture'),'');
   info={...info,email:'perso@example.invalid'};
   assert.equal(await g.accountEmail('refresh-fixture'),'perso@example.invalid');
+});
+
+test('le partage client couvre six mois civils, y compris les fins de mois',()=>{
+  assert.equal(lastShareDay('2026-12-12'),'2027-06-12');
+  assert.equal(lastShareDay('2027-08-31'),'2028-02-29');
+  assert.equal(lastShareDay('2028-08-31'),'2029-02-28');
+  assert.equal(lastShareDay('2027-08-01'),'2028-02-01');
 });

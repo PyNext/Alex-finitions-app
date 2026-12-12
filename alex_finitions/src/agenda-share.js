@@ -29,13 +29,20 @@ const DIAGNOSTIC=ROOT+'/google/verification';
 const PUBLIC='/disponibilites';
 const COOKIE='batibot_agenda_oauth';
 const DAY=86400000;
-const WINDOW=90;
+const WINDOW_MONTHS=6;
 const WEEK=7;
 const MONTH=new Intl.DateTimeFormat('fr-BE',{month:'long',year:'numeric',timeZone:'UTC'});
 const monthStart=day=>day.slice(0,7)+'-01';
 const LABEL=new Intl.DateTimeFormat('fr-BE',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
 const OFFSET=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Brussels',timeZoneName:'longOffset'});
 const midnight=day=>Date.parse(day+'T00:00:00Z');
+function lastShareDay(today) {
+  const [year,month,day]=today.split('-').map(Number);
+  const target=new Date(Date.UTC(year,month-1+WINDOW_MONTHS,1));
+  const count=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();
+  target.setUTCDate(Math.min(day,count));
+  return target.toISOString().slice(0,10);
+}
 const token=()=>crypto.randomBytes(32).toString('base64url');
 
 function localTime(day,hour) {
@@ -138,7 +145,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!matchesConfig(state,key)){
         return {...group,entries:[],reason:'reconnect',busy:null};
       }
-      const provider=providers[key],min=localTime(today,0),max=localTime(addDays(today,WINDOW),0);
+      const provider=providers[key],min=localTime(today,0),max=localTime(addDays(lastShareDay(today),1),0);
       const [busy,list]=await Promise.all([
         provider.busyFor(account.credential,min,max,ids).catch(error=>({periods:[],incomplete:true,reason:error?.kind||'google-unavailable',
           checks:ids.map(id=>({id,reason:error?.kind||'google-unavailable'}))})),
@@ -271,7 +278,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         const credential=await provider.complete({state:req.query.state,code:req.query.code,cookie});
         const today=todayISO(new Date(now()));
         stage='agenda-unavailable';
-        await provider.busy(credential,localTime(today,0),localTime(addDays(today,WINDOW),0));
+        await provider.busy(credential,localTime(today,0),localTime(addDays(lastShareDay(today),1),0));
         const [email,titles]=await Promise.all([
           provider.accountEmail(credential).catch(()=>''), // Without email consent, calendar access still works.
           provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)).then(()=>true,()=>false),
@@ -308,7 +315,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!preview&&!onOrigin(req))return invalid();
       const state=read(),share=currentLink(state);
       if(!share||(!preview&&!matchesToken(req.params.token,share.token)))return invalid();
-      const today=todayISO(new Date(now())), last=addDays(today,WINDOW-1);
+      const today=todayISO(new Date(now())), last=lastShareDay(today);
       const requested=req.query.jour||req.query.semaine;
       const view=req.query.vue==='semaine'||(req.query.vue===undefined&&typeof req.query.semaine==='string')?'semaine':'mois';
       const anchor=typeof requested==='string'&&isValidISODate(requested)&&requested>=today&&requested<=last?requested:today;
@@ -363,4 +370,4 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
   }
   return {openOwner,openPublic,ownerEvents};
 }
-module.exports={availability,createAgendaShare,localTime};
+module.exports={availability,createAgendaShare,localTime,lastShareDay};
