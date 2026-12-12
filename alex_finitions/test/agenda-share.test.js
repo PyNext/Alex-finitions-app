@@ -56,14 +56,15 @@ test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom 
     const publicPath=new URL(href).pathname;
     const month=await request(direct,publicPath);
     assert.match(month.text,/aria-current="page">Mois/);
-    assert.match(month.text,/<span class="partial">½ libre/);
+    assert.match(month.text,/<span class="unknown">À vérifier/);
+    assert.doesNotMatch(month.text,/<span class="free">Libre/);
     assert.doesNotMatch(month.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button|<script/i);
     const external=await request(direct,publicPath+'?vue=semaine');
     assert.equal(external.status,200);
     assert.match(external.headers['cache-control'],/no-store/);
     assert.equal(external.headers['referrer-policy'],'no-referrer');
     assert.match(external.headers['x-robots-tag'],/noindex/);
-    assert.match(external.text,/>Occupé<\/span><\/td><td><span class="free">Libre/);
+    assert.match(external.text,/>Occupé<\/span><\/td><td><span class="unknown">À vérifier/);
     assert.doesNotMatch(external.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button|<script|csrf|réserver|proposer/i);
     assert.equal((await request(direct,publicPath,{form:{date:today}})).status,405);
     assert.equal((await request(ingress,publicPath)).status,404);
@@ -130,7 +131,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
   const state={share:null,google:null};
   const store={read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
   const utc=Date.parse('2027-01-01T10:00:00Z');
-  let clock=utc,fail=false;
+  let clock=utc,fail=false,failTitles=false,failToken=false;
   const calls=[];
   const e=express();
   e.set('view engine','ejs');e.set('views',path.join(__dirname,'../views'));
@@ -142,6 +143,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     now:()=>clock,request:async(url,options)=>{
       calls.push(url);
       if(url.endsWith('/token')){
+        if(failToken)return Response.json({error:'invalid_client',error_description:'Secret de test à ne pas afficher'}, {status:401});
         const raw=options.body.get('code')||options.body.get('refresh_token');
         const profile=raw.includes('pro')?'pro':'prive';
         return Response.json({access_token:'test-access-'+profile,refresh_token:'test-refresh-'+profile,expires_in:3600,scope:SCOPE+' '+EVENTS_SCOPE});
@@ -151,6 +153,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
         return Response.json({sub:pro?'fixture-pro':'fixture-personal',email_verified:true,email:pro?'pro@example.invalid':'prive@example.invalid',picture:'inutilisée'});
       }
       if(new URL(url).pathname.endsWith('/events')){
+        if(failTitles)return Response.json({}, {status:403});
         const query=new URL(url).searchParams;
         assert.equal(query.get('fields'),'nextPageToken,items(summary,start(date,dateTime),end(date,dateTime),status,transparency)');
         assert.equal(query.get('singleEvents'),'true');
@@ -169,15 +172,27 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
   try{
     const f=async uri=>JSON.parse((await request(s,uri)).text);
     const {csrf}=await f(ROOT);
-    for(const profil of ['prive','pro']){
+    const authorize=async profil=>{
       const start=await request(s,ROOT+'/google',{form:{csrf,profil}});
       assert.equal(start.status,302);
       const cookie=start.headers['set-cookie'][0].split(';')[0];
       const consent=new URL(start.headers.location);
       assert.equal(consent.searchParams.get('scope'),SCOPE+' '+EVENTS_SCOPE+' '+IDENTITY_SCOPES);
       const stateParam=consent.searchParams.get('state');
-      assert.equal((await request(s,CALLBACK+'?state='+stateParam+'&code=mock-'+profil,{cookie})).headers.location,ROOT+'?etat=connected');
-    }
+      return (await request(s,CALLBACK+'?state='+stateParam+'&code=mock-'+profil,{cookie})).headers.location;
+    };
+    assert.equal((await request(s,CALLBACK+'?state=unknown&code=mock')).headers.location,ROOT+'?etat=oauth-session');
+    failToken=true;
+    assert.equal(await authorize('prive'),ROOT+'?etat=oauth-client');
+    assert.equal((await f(ROOT)).googleConnected,false);
+    failToken=false;
+    failTitles=true;
+    assert.equal(await authorize('prive'),ROOT+'?etat=connected-busy');
+    assert.equal((await f(ROOT)).accounts[0].connected,true);
+    assert.equal((await f(ROOT)).accounts[0].titles,false);
+    assert.equal((await shared.ownerEvents('2027-01-01','2027-01-02')).warning,'reconnect');
+    failTitles=false;
+    for(const profil of ['prive','pro'])assert.equal(await authorize(profil),ROOT+'?etat=connected');
     const settings=await f(ROOT);
     assert.deepEqual(settings.accounts.map(a=>[a.label,a.connected,a.titles]),[['Privé',true,true],['Pro',true,true]]);
     assert.deepEqual(settings.accounts.map(a=>[a.label,a.email]),[['Privé','prive@example.invalid'],['Pro','pro@example.invalid']]);

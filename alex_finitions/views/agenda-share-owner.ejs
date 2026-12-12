@@ -4,7 +4,8 @@
 <section class="card stack">
   <h2>Lien client</h2>
   <p>Le client voit seulement les créneaux libres ou occupés. Il ne voit aucun nom et ne peut rien modifier, proposer ni réserver.</p>
-  <% if(!googleExpected) { %><p>Sans connexion Google, le lien tient compte uniquement du planning Batibot.</p><% } %>
+  <% if(!googleExpected&&googleConfigured) { %><p class="notice">Aucun agenda Google connecté. Le lien signale les créneaux non vérifiés.</p>
+  <% } else if(!googleExpected) { %><p>Sans connexion Google, le lien tient compte uniquement du planning Batibot.</p><% } %>
   <% if(link) { %>
     <label>Lien à envoyer
       <input id="agenda-client-link" type="url" readonly value="<%= link %>">
@@ -38,6 +39,9 @@
       <h3>Agenda <%= account.label %></h3>
       <% if(account.connected&&account.titles) { %>
         <strong>Connecté</strong>
+      <% } else if(account.connected) { %>
+        <strong>Disponibilités connectées</strong>
+        <p>Reconnecte l’agenda pour autoriser l’affichage des titres.</p>
       <% } else if (account.expected) { %>
         <p>Réautorise ce compte Google pour afficher les titres des rendez-vous.</p>
       <% } %>

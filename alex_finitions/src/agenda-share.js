@@ -7,6 +7,18 @@ const {matchesToken}=require('./agenda-share-store');
 const {CALLBACK,googleAgenda}=require('./google-agenda');
 const {googleSlots,labels}=require('./agenda-google-view');
 const profiles=['prive','pro'];
+const googleFlash=Object.freeze({
+  'oauth-session':'La session de connexion a expiré. Relance la connexion et termine-la dans le même onglet.',
+  'oauth-consent':'L’autorisation a été refusée ou annulée. Choisis le bon compte Google et autorise la lecture de l’agenda.',
+  'oauth-client':'Google refuse l’identifiant ou le secret du client OAuth. Vérifie qu’ils proviennent du même client Google Cloud, sans les partager.',
+  'oauth-grant':'Google a rejeté le retour de connexion. Réessaie depuis le bouton de Batibot et vérifie l’URI de redirection du client OAuth.',
+  'oauth-refresh':'Google n’a pas donné d’accès durable. Reconnecte le compte et autorise de nouveau Batibot.',
+  'agenda-permission':'Google n’autorise pas la lecture des disponibilités de cet agenda. Vérifie le compte et les autorisations accordées.',
+  'agenda-not-found':'Google ne trouve pas cet agenda. Vérifie le compte et l’identifiant de l’agenda dans les réglages.',
+  'agenda-unavailable':'Google n’a pas renvoyé les disponibilités de cet agenda. Réessaie sans modifier tes identifiants.',
+  'google-unavailable':'Google n’a pas répondu correctement à la connexion. Réessaie sans modifier tes identifiants.',
+  'connected-busy':'Les disponibilités Google sont connectées. Les titres ne sont pas encore accessibles : réautorise la lecture des événements.',
+});
 const ROOT='/agenda/partage';
 const PUBLIC='/disponibilites';
 const COOKIE='batibot_agenda_oauth';
@@ -69,6 +81,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
   const box=vault(secret);
   const configs={prive:config.google,pro:config.googlePro};
   const providers=Object.fromEntries(profiles.map(k=>[k,configs[k]?googleAgenda(configs[k],{now,request}):null]));
+  const googleConfigured=profiles.some(key=>providers[key]);
   const flows={prive:null,pro:null};
   const generations={prive:0,pro:0};
   const ownerCsrf=()=>crypto.createHmac('sha256',secret()).update('batibot-agenda-share-csrf-v1').digest('base64url');
@@ -106,6 +119,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     app.get(ROOT,(req,res)=>{
       const state=read(),share=currentLink(state);
       const flash={
+        ...googleFlash,
         ready:'Le lien est prêt à copier.',
         off:'Le lien est désactivé.',
         connected:'Google Agenda est connecté en lecture seule.',
@@ -115,7 +129,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       return render(req,res,'agenda-share-owner',{title:'Partager mes disponibilités',csrf:ownerCsrf(),
         link:share&&config.origin?config.origin+PUBLIC+'/'+share.token:'',
         expiry:share?LABEL.format(new Date(midnight(todayISO(new Date(share.expires))))):'',
-        canEnable:Boolean(config.origin),googleConfigured:profiles.some(key=>providers[key]),googleConnected:profiles.some(key=>matchesConfig(state,key)),
+        canEnable:Boolean(config.origin),googleConfigured,googleConnected:profiles.some(key=>matchesConfig(state,key)),
         accounts:profiles.map(key=>({key,label:labels[key],configured:Boolean(providers[key]),connected:matchesConfig(state,key),
           titles:!!state.google[key]?.titles,email:matchesConfig(state,key)?state.google[key].email||'':'',expected:!!state.google[key]||(key==='prive'&&state.unreadable)})),
         googleExpected:state.googleExpected,needsDirect:!onOrigin(req),
@@ -152,23 +166,29 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!onOrigin(req))return res.sendStatus(404);
       const cookie=readCookies(req)[COOKIE];
       const key=profiles.find(k=>flows[k]?.expires>=now()&&matchesToken(req.query.state,flows[k].state)&&matchesToken(cookie,flows[k].state));
-      if(!key)return redirect(req,res,ROOT+'?etat=error');
+      if(!key)return redirect(req,res,ROOT+'?etat=oauth-session');
       const {generation}=flows[key];
       flows[key]=null;
+      if(req.query.error||typeof req.query.code!=='string')return redirect(req,res,ROOT+'?etat=oauth-consent');
       const provider=providers[key],cfg=configs[key];
+      let stage='google-unavailable';
       try{
         const credential=await provider.complete({state:req.query.state,code:req.query.code,cookie});
         const today=todayISO(new Date(now()));
+        stage='agenda-unavailable';
         await provider.busy(credential,localTime(today,8),localTime(addDays(today,WINDOW),18));
-        const [email]=await Promise.all([
+        const [email,titles]=await Promise.all([
           provider.accountEmail(credential).catch(()=>''), // Without email consent, calendar access still works.
-          provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)),
+          provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)).then(()=>true,()=>false),
         ]);
-        if(generations[key]!==generation)return redirect(req,res,ROOT+'?etat=error');
+        if(generations[key]!==generation)return redirect(req,res,ROOT+'?etat=oauth-session');
         const state=read();
-        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles:true,email}});
-        return redirect(req,res,ROOT+'?etat=connected');
-      }catch{return redirect(req,res,ROOT+'?etat=error');}
+        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles,email}});
+        return redirect(req,res,ROOT+'?etat='+(titles?'connected':'connected-busy'));
+      }catch(error){
+        const reason=typeof error?.kind==='string'&&Object.hasOwn(googleFlash,error.kind)?error.kind:stage;
+        return redirect(req,res,ROOT+'?etat='+reason);
+      }
     });
     app.post(ROOT+'/google/deconnecter',protect,(req,res)=>{
       const key=req.body?.profil===undefined?'prive':req.body.profil;
@@ -208,7 +228,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         try{return await providers[key].busy(state.google[key].credential,localTime(today,8),localTime(addDays(today,WINDOW),18));}
         catch{return null;}
       }));
-      let unavailable=state.unreadable||results.includes(null);
+      let unavailable=state.unreadable||(googleConfigured&&!active.length)||results.includes(null);
       let busy=results.flatMap(periods=>periods||[]);
       const updated=read();
       if(!matchesToken(req.params.token,currentLink(updated)?.token))return invalid();

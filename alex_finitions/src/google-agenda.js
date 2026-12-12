@@ -12,6 +12,7 @@ const EVENTS_API='https://www.googleapis.com/calendar/v3/calendars/';
 const TOKEN='https://oauth2.googleapis.com/token';
 const FREE_BUSY='https://www.googleapis.com/calendar/v3/freeBusy';
 const AUTHORIZE='https://accounts.google.com/o/oauth2/v2/auth';
+const failure=kind=>Object.assign(new Error('Connexion Google indisponible.'),{kind});
 const random=()=>randomBytes(32).toString('base64url');
 
 function configuration(env={}, options={}) {
@@ -33,7 +34,16 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
   const cancel=()=>{reset();pendingAuth=null;};
   async function json(url, options) {
     const res=await request(url,{...options,redirect:'error',signal:options.signal||AbortSignal.timeout(6000)});
-    if(!res.ok)throw new Error('Requête Google indisponible.');
+    if(!res.ok){
+      if(url===TOKEN){
+        const code=(await res.json().catch(()=>null))?.error;
+        if(code==='invalid_client'||code==='unauthorized_client')throw failure('oauth-client');
+        if(code==='invalid_grant')throw failure('oauth-grant');
+        if(code==='invalid_scope'||code==='access_denied')throw failure('oauth-consent');
+      }
+      if(res.status===401||res.status===403)throw failure('agenda-permission');
+      throw failure('google-unavailable');
+    }
     return res.json();
   }
   async function exchange(fields) {
@@ -42,8 +52,6 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     })});
     if(!result||typeof result.access_token!=='string'||!result.access_token||!/^[a-zA-Z0-9._~+\/-]+=*$/.test(result.access_token))
       throw new Error('Autorisation Google invalide.');
-    if(typeof result.scope==='string'&&!result.scope.split(/\s+/).includes(SCOPE))
-      throw new Error('Autorisation des disponibilités non accordée.');
     return result;
   }
   function begin(includeTitles=false) {
@@ -62,7 +70,7 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     if(typeof code!=='string'||!code||code.length>2048)throw new Error('Autorisation Google annulée.');
     const result=await exchange({grant_type:'authorization_code',code,code_verifier:verifier,redirect_uri:config.redirectUri});
     if(typeof result.refresh_token!=='string'||!result.refresh_token||result.refresh_token.length>4096)
-      throw new Error('Google n’a pas donné d’accès durable.');
+      throw failure('oauth-refresh');
     reset();
     return result.refresh_token;
   }
@@ -86,7 +94,9 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
       body:JSON.stringify({timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),timeZone:'Europe/Brussels',items:[{id:config.calendar}]})});
     const calendars=Object.values(result?.calendars||{});
     const cal=calendars.length===1?calendars[0]:null;
-    if(!cal||cal.errors?.length||!Array.isArray(cal.busy))throw new Error('Disponibilités Google indisponibles.');
+    if(cal?.errors?.some(x=>x?.reason==='notFound'))throw failure('agenda-not-found');
+    if(cal?.errors?.some(x=>x?.reason==='forbidden'))throw failure('agenda-permission');
+    if(!cal||cal.errors?.length||!Array.isArray(cal.busy))throw failure('agenda-unavailable');
     return cal.busy.map(period=>{
       const start=Date.parse(period?.start), end=Date.parse(period?.end);
       if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)throw new Error('Créneau Google invalide.');

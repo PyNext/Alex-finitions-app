@@ -1,3 +1,7 @@
+## 1.8.80
+
+- Agenda : précise l’étape qui bloque une connexion Google. Conserve les disponibilités si la lecture des titres n’est pas encore autorisée. Un agenda Google configuré mais non connecté n’est pas affiché comme entièrement libre.
+
 ## 1.8.79
 
 - Agenda : affiche l’adresse Google vérifiée sous les connexions Privé et Pro, uniquement dans les réglages Batibot.
