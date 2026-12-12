@@ -195,3 +195,11 @@ L’adresse sous chaque bouton est confirmée par Google à la connexion
 (autorisations OAuth `openid email`). Si l’adresse n’était pas autorisée
 auparavant, reconnecter le compte sans modifier l’ID client ni le secret.
 L’adresse est chiffrée avec la connexion et n’est jamais incluse dans le lien client.
+
+Dans chaque compte connecté, le bouton **Choisir les agendas** permet de
+cocher les calendriers voulus (par exemple Famille) ou de tout inclure.
+Les calendriers nouveaux ne sont pas ajoutés sans validation de la sélection.
+L’autorisation `calendar.calendarlist.readonly` peut nécessiter de reconnecter
+les comptes déjà liés. Ces réglages filtrent l’agenda interne et les plages
+occupées du lien client. Aucun nom de calendrier ni de rendez-vous n’est
+partagé avec les clients.

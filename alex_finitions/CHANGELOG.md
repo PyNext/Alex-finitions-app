@@ -1,3 +1,10 @@
+## 1.8.81
+
+- Agenda : sélection des calendriers Google pour les comptes Privé et Pro, avec choix individuel ou « Tout inclure ». La vue client n’affiche que les plages occupées, sans noms.
+- Lien client : la vue Semaine affiche les heures verticalement et la durée exacte des créneaux occupés, sans nom ni détail de rendez-vous. La vue Mois reste synthétique.
+- Agenda : identification des jours fériés légaux belges. La vue client les indique comme Férié plutôt que Libre. Les jours de fermeture propres à l’entreprise ne sont pas ajoutés automatiquement.
+- Agenda et lien de disponibilités : balayer le calendrier vers la gauche ou la droite pour changer de mois ou de semaine. Les flèches restent disponibles.
+
 ## 1.8.80
 
 - Agenda : précise l’étape qui bloque une connexion Google. Conserve les disponibilités si la lecture des titres n’est pas encore autorisée. Un agenda Google configuré mais non connecté n’est pas affiché comme entièrement libre.

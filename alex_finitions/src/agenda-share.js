@@ -3,10 +3,14 @@
 const crypto=require('node:crypto');
 const {addDays,isValidISODate,todayISO}=require('./format');
 const {monday}=require('./agenda');
+const {holiday}=require('./belgian-holidays');
+const {publicWeek}=require('./agenda-public-timeline');
 const {matchesToken}=require('./agenda-share-store');
-const {CALLBACK,googleAgenda}=require('./google-agenda');
+const {CALLBACK,MAX_CALENDARS,googleAgenda}=require('./google-agenda');
 const {googleSlots,labels}=require('./agenda-google-view');
 const profiles=['prive','pro'];
+const selectedIds=account=>Array.isArray(account?.selected)&&account.selected.length?account.selected:[account.calendar];
+const chooserPath=key=>'/agenda/partage/google/'+key+'/agendas';
 const googleFlash=Object.freeze({
   'oauth-session':'La session de connexion a expiré. Relance la connexion et termine-la dans le même onglet.',
   'oauth-consent':'L’autorisation a été refusée ou annulée. Choisis le bon compte Google et autorise la lecture de l’agenda.',
@@ -105,10 +109,20 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     const results=await Promise.all(profiles.filter(key=>state.google[key]).map(async key=>{
       const account=state.google[key];
       if(!matchesConfig(state,key)||!account.titles)return {status:'reconnect'};
-      try{
-        const events=await providers[key].events(account.credential,localTime(from,0),localTime(addDays(to,1),0));
-        return {slots:googleSlots(events,key)};
-      }catch{return {status:'unavailable'};}
+      const provider=providers[key],min=localTime(from,0),max=localTime(addDays(to,1),0);
+      const results=await Promise.all(selectedIds(account).map(async calendar=>{
+        try{
+          const events=await provider.events(account.credential,min,max,calendar);
+          return {slots:googleSlots(events,key)};
+        }catch{
+          try{
+            const busy=await provider.busyFor(account.credential,min,max,[calendar]);
+            return {status:busy.incomplete?'unavailable':'',slots:googleSlots(
+              busy.periods.map(p=>({...p,allDay:false,title:'Occupé'})),key)};
+          }catch{return {status:'unavailable'};}
+        }
+      }));
+      return {slots:results.flatMap(x=>x.slots||[]),status:results.some(x=>x.status)?'unavailable':''};
     }));
     if(read().googleRevision!==state.googleRevision)return {slots:[],warning:'unavailable'};
     const warning=state.unreadable||results.some(x=>x.status==='unavailable')?'unavailable':
@@ -121,6 +135,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const flash={
         ...googleFlash,
         ready:'Le lien est prêt à copier.',
+        calendars:'La sélection d’agendas est enregistrée.',
         off:'Le lien est désactivé.',
         connected:'Google Agenda est connecté en lecture seule.',
         disconnected:'Ce compte Google est déconnecté et le lien client est désactivé.',
@@ -131,7 +146,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         expiry:share?LABEL.format(new Date(midnight(todayISO(new Date(share.expires))))):'',
         canEnable:Boolean(config.origin),googleConfigured,googleConnected:profiles.some(key=>matchesConfig(state,key)),
         accounts:profiles.map(key=>({key,label:labels[key],configured:Boolean(providers[key]),connected:matchesConfig(state,key),
-          titles:!!state.google[key]?.titles,email:matchesConfig(state,key)?state.google[key].email||'':'',expected:!!state.google[key]||(key==='prive'&&state.unreadable)})),
+          titles:!!state.google[key]?.titles,count:matchesConfig(state,key)?selectedIds(state.google[key]).length:0,calendarUrl:chooserPath(key),email:matchesConfig(state,key)?state.google[key].email||'':'',expected:!!state.google[key]||(key==='prive'&&state.unreadable)})),
         googleExpected:state.googleExpected,needsDirect:!onOrigin(req),
         directOwner:config.origin?config.origin+ROOT:'',notice:typeof req.query.etat==='string'&&Object.hasOwn(flash,req.query.etat)?flash[req.query.etat]:'',
       });
@@ -140,6 +155,45 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!matchesToken(req.body?.csrf,ownerCsrf()))return res.status(403).type('text').send('Action non autorisée.');
       next();
     }
+    function calendarPage(req,res,key,account,{list=[],notice='',status=200}={}){
+      const ids=new Set(selectedIds(account));
+      return render(req,res.status(status),'agenda-calendar-chooser',{title:'Agendas · '+labels[key],
+        accountLabel:labels[key],email:account.email||'',csrf:ownerCsrf(),path:chooserPath(key),limit:MAX_CALENDARS,
+        items:list.map(c=>({...c,checked:ids.has(c.id)||(c.primary&&ids.has('primary'))})),
+        missing:account.selected?.filter(id=>!list.some(c=>c.id===id)).length||0,notice,
+      });
+    }
+    function cliError(error) {
+      return error?.kind==='agenda-permission'?'Reconnecte ce compte et autorise la lecture de la liste de tes agendas Google.':
+        'Google ne renvoie pas la liste des agendas pour le moment.';
+    }
+    app.get(ROOT+'/google/:profile/agendas',async(req,res)=>{
+      const key=req.params.profile,state=read();
+      if(!profiles.includes(key)||!matchesConfig(state,key))return res.sendStatus(404);
+      const account=state.google[key];
+      try{
+        const list=await providers[key].selectedCalendars(account.credential);
+        if(read().googleRevision!==state.googleRevision)return redirect(req,res,ROOT);
+        return calendarPage(req,res,key,account,{list});
+      }catch(error){return calendarPage(req,res,key,account,{notice:cliError(error),status:502});}
+    });
+    app.post(ROOT+'/google/:profile/agendas',protect,async(req,res)=>{
+      const key=req.params.profile,state=read();
+      if(!profiles.includes(key)||!matchesConfig(state,key))return res.sendStatus(404);
+      const account=state.google[key];
+      try{
+        const list=await providers[key].selectedCalendars(account.credential), allowed=new Set(list.map(c=>c.id));
+        if(read().googleRevision!==state.googleRevision)return redirect(req,res,ROOT);
+        const field=req.body.agendas;
+        const submitted=Array.isArray(field)?field:typeof field==='string'?[field]:[];
+        const ids=[...new Set(req.body.mode==='tout'?list.map(c=>c.id):submitted)];
+        if(!ids.length||ids.length>MAX_CALENDARS||ids.some(id=>!allowed.has(id))){
+          return calendarPage(req,res,key,account,{list,status:400,notice:'Choisis entre 1 et '+MAX_CALENDARS+' agendas accessibles.'});
+        }
+        saveAccounts({...state.google,[key]:{...account,selected:ids}});
+        return redirect(req,res,ROOT+'?etat=calendars');
+      }catch(error){return calendarPage(req,res,key,account,{notice:cliError(error),status:502});}
+    });
     app.post(ROOT+'/activer',protect,(req,res)=>{
       if(!config.origin)return res.sendStatus(409);
       store().setShare(box.seal({token:token(),expires:now()+30*DAY},'share'));
@@ -176,14 +230,14 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         const credential=await provider.complete({state:req.query.state,code:req.query.code,cookie});
         const today=todayISO(new Date(now()));
         stage='agenda-unavailable';
-        await provider.busy(credential,localTime(today,8),localTime(addDays(today,WINDOW),18));
+        await provider.busy(credential,localTime(today,0),localTime(addDays(today,WINDOW),0));
         const [email,titles]=await Promise.all([
           provider.accountEmail(credential).catch(()=>''), // Without email consent, calendar access still works.
           provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)).then(()=>true,()=>false),
         ]);
         if(generations[key]!==generation)return redirect(req,res,ROOT+'?etat=oauth-session');
         const state=read();
-        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles,email}});
+        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles,email,selected:email&&state.google[key]?.email===email?state.google[key].selected:undefined}});
         return redirect(req,res,ROOT+'?etat='+(titles?'connected':'connected-busy'));
       }catch(error){
         const reason=typeof error?.kind==='string'&&Object.hasOwn(googleFlash,error.kind)?error.kind:stage;
@@ -205,9 +259,10 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
   }
   function openPublic(app) {
     app.get(PUBLIC+'/:token',async(req,res)=>{
+      const scriptNonce=crypto.randomBytes(16).toString('base64');
       res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
         'X-Robots-Tag':'noindex, nofollow, noarchive',
-        'Content-Security-Policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+        'Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
       const invalid=()=>res.status(404).type('text').send('Ce lien de disponibilités est invalide ou expiré.');
       if(!onOrigin(req))return invalid();
       const state=read();
@@ -225,15 +280,18 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const active=profiles.filter(k=>state.google[k]);
       const results=await Promise.all(active.map(async key=>{
         if(!matchesConfig(state,key))return null;
-        try{return await providers[key].busy(state.google[key].credential,localTime(today,8),localTime(addDays(today,WINDOW),18));}
+        try{return await providers[key].busyFor(state.google[key].credential,localTime(today,0),localTime(addDays(today,WINDOW),0),selectedIds(state.google[key]));}
         catch{return null;}
       }));
-      let unavailable=state.unreadable||(googleConfigured&&!active.length)||results.includes(null);
-      let busy=results.flatMap(periods=>periods||[]);
+      let unavailable=state.unreadable||(googleConfigured&&!active.length)||results.some(result=>!result||result.incomplete);
+      let busy=results.flatMap(result=>result?.periods||[]);
       const updated=read();
       if(!matchesToken(req.params.token,currentLink(updated)?.token))return invalid();
       if(state.googleRevision!==updated.googleRevision){busy=[];unavailable=true;}
-      const table=availability(days,agenda().occupancy(days[0],days.at(-1)),busy,unavailable);
+      const slots=agenda().occupancy(days[0],days.at(-1));
+      const table=availability(days,slots,busy,unavailable)
+        .map(row=>holiday(row.day)?{...row,halves:['Férié','Férié']}:row);
+      const timeline=view==='semaine'?publicWeek(start,days,slots,busy,localTime):[];
       const pathname=PUBLIC+'/'+req.params.token;
       const href=(mode,day)=>pathname+'?vue='+mode+'&jour='+day;
       const monthRows=[];
@@ -246,14 +304,14 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
             const row=data.get(day);
             if(!row)return {number:inMonth?Number(day.slice(8)):null};
             const [morning,afternoon]=row.halves;
-            const status=morning==='À vérifier'||afternoon==='À vérifier'?'unknown':
+            const status=morning==='Férié'?'holiday':morning==='À vérifier'||afternoon==='À vérifier'?'unknown':
               morning!==afternoon?'partial':morning==='Libre'?'free':'occupied';
-            const visual={unknown:'À vérifier',partial:'½ libre',free:'Libre',occupied:'Occupé'}[status];
+            const visual={holiday:'Férié',unknown:'À vérifier',partial:'½ libre',free:'Libre',occupied:'Occupé'}[status];
             return {number:Number(day.slice(8)),today:day===today,label:row.label,visual,status,halves:row.halves,link:href('semaine',day)};
           }));
         }
       }
-      return res.render('agenda-share-public',{table,monthRows,view,anchor,googleUnavailable:unavailable,
+      return res.render('agenda-share-public',{scriptNonce,table,timeline,monthRows,view,anchor,googleUnavailable:unavailable,
         month:MONTH.format(new Date(midnight(anchor))),today,
         monthLink:href('mois',anchor),weekLink:href('semaine',anchor),
         previous:start>(view==='semaine'?monday(today):monthStart(today))?href(view,prevPeriod<today?today:prevPeriod):'',

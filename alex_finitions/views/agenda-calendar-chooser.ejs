@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1><%= title %></h1></header>
+<% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="card stack">
+  <% if(email) { %><p><%= email %></p><% } %>
+  <p>Les agendas cochés s’affichent dans Batibot. Le client voit seulement leurs créneaux occupés, sans nom ni détail.</p>
+  <% if(items.length) { %>
+    <% if(missing) { %><small>Un agenda précédemment choisi n’apparaît plus dans ta liste Google. Vérifie ta sélection.</small><% } %>
+    <form method="post" class="stack" action="<%= base+path %>">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <% for(const item of items) { %>
+        <label class="agenda-calendar-choice">
+          <input type="checkbox" name="agendas" value="<%= item.id %>"<% if(item.checked) { %> checked<% } %>>
+          <span><strong><%= item.name %></strong><% if(item.primary) { %><small>Agenda principal</small><% } %><% if(item.onlyBusy) { %><small>Créneaux occupés seulement</small><% } %></span>
+        </label>
+      <% } %>
+      <div class="actions">
+        <button type="submit" name="mode" value="selection">Enregistrer ma sélection</button>
+        <% if(items.length<=limit) { %><button class="secondary" type="submit" name="mode" value="tout">Tout inclure</button><% } %>
+      </div>
+    </form>
+  <% } else if(!notice) { %>
+    <p>Aucun agenda accessible dans ce compte.</p>
+  <% } %>
+  <p><a href="<%= base %>/agenda/partage">Retour aux connexions Google</a></p>
+</section>
+<%- include('partials/foot') %>

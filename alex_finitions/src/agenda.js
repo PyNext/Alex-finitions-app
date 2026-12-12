@@ -1,6 +1,7 @@
 'use strict';
 
 const { addDays, isValidISODate, todayISO } = require('./format');
+const { holiday }=require('./belgian-holidays');
 const { suggestion } = require('./planning-estimate');
 const statuses = Object.freeze({ provisional: 'Provisoire', confirmed: 'Confirmé' });
 const id = value => typeof value === 'string' && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : 0;
@@ -125,7 +126,7 @@ function installAgenda(app,{projects,render,redirect,planningFor=()=>null,google
     const next=clampDay(view==='mois'?shiftMonth(anchor,1):addDays(anchor,7));
     const arg='vue='+view+'&origine='+anchor;
     const makeDay=(day,i)=>({day,label:formatDay.format(asUTC(day)),number:Number(day.slice(8)),today:day===today,
-      selected:day===anchor,otherMonth:monthStart(day)!==month,weekend:i>=5,available:!!date(day)});
+      selected:day===anchor,otherMonth:monthStart(day)!==month,weekend:i>=5,holiday:holiday(day),available:!!date(day)});
     const monthWeeks=[];
     if(view==='mois') for(let day=start;day<=end;day=addDays(day,7)) monthWeeks.push({
       days:Array.from({length:7},(_,i)=>makeDay(addDays(day,i),i)),bars:monthBars(day,slots),

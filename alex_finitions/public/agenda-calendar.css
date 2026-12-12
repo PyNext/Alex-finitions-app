@@ -58,3 +58,6 @@
 .agenda-google-list small {display:block;color:var(--muted)}
 .agenda-google-source {min-width:3.4rem;text-align:center;border:1px solid;border-radius:.32rem;padding:.1rem .3rem;font-size:.73rem;font-weight:650}
 .agenda-half-cell .is-google-prive,.agenda-half-cell .is-google-pro {white-space:nowrap;min-height:32px;align-content:center}
+
+.agenda-grid[data-agenda-swipe] {touch-action:pan-y pinch-zoom}
+.agenda-holiday-tag {display:block;margin:-.35rem 0 .23rem;color:#ffe1a0;font-size:.67rem;font-weight:700}

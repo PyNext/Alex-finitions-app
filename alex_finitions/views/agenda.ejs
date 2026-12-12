@@ -14,9 +14,9 @@
   </div>
   <p class="agenda-share-link"><a href="<%= base %>/agenda/partage">Partager mes disponibilités</a></p>
   <div class="agenda-calendar-period">
-    <% if (prev) { %><a href="<%= base + prev %>" aria-label="<%= view==='mois'?'Mois précédent':'Semaine précédente' %>">‹</a><% } else { %><span></span><% } %>
+    <% if (prev) { %><a href="<%= base + prev %>" aria-label="<%= view==='mois'?'Mois précédent':'Semaine précédente' %>" data-agenda-previous>‹</a><% } else { %><span></span><% } %>
     <h2><%= periodLabel %></h2>
-    <% if (next) { %><a href="<%= base + next %>" aria-label="<%= view==='mois'?'Mois suivant':'Semaine suivante' %>">›</a><% } else { %><span></span><% } %>
+    <% if (next) { %><a href="<%= base + next %>" aria-label="<%= view==='mois'?'Mois suivant':'Semaine suivante' %>" data-agenda-next>›</a><% } else { %><span></span><% } %>
   </div>
   <% if (saved || removed) { %><p class="notice" role="status"><%= saved ? 'Créneau enregistré.' : 'Créneau retiré. Le chantier n’a pas été modifié.' %></p><% } %>
   <% if(google.warning) { %>
@@ -28,7 +28,7 @@
   <% const slotLabel=slot=>slot.name+' · '+statuses[slot.status]+' · '+duration(slot); %>
   <% const googleLabel=slot=>[slot.name,slot.displayTime,slot.profile].filter(Boolean).join(' · '); %>
   <% const slotHref=slot=>base+'/agenda/'+slot.id+'/modifier?'+arg; %>
-  <div class="agenda-grid">
+  <div class="agenda-grid" data-agenda-swipe>
     <div class="agenda-grid-head agenda-seven" aria-hidden="true">
       <% for(let i=0;i<7;i++) { %><span class="<%= i>=5?'agenda-weekend':'' %>"><%= weekdays[i] %></span><% } %>
     </div>
@@ -38,6 +38,7 @@
           <div class="agenda-date<%= view==='mois'&&d.otherMonth?' agenda-other-month':'' %><%= d.selected?' agenda-selected':'' %>" style="grid-column:<%= i+1 %>">
             <% if (d.available) { %>
               <a href="<%= base + (view==='mois'?link(d.day):'/agenda/nouveau?'+arg+'&jour='+d.day) %>" aria-label="<%= view==='mois'?'Voir la semaine du ':'Planifier le ' %><%= d.label %>"<% if(d.today) { %> aria-current="date"<% } %>><%= d.number %></a>
+              <% if(d.holiday) { %><small class="agenda-holiday-tag" title="<%= d.holiday %>">Férié</small><% } %>
             <% } else { %><span><%= d.number %></span><% } %>
           </div>
         <% }); %>
@@ -98,4 +99,5 @@
     </section>
   <% } %>
 </section>
+<script src="<%= base %>/agenda-swipe.js?v=2" defer></script>
 <%- include('partials/foot') %>

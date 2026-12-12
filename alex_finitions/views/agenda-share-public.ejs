@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="/agenda-share-public.css?v=2">
+  <link rel="stylesheet" href="/agenda-share-public.css?v=4">
 </head>
 <body>
   <main>
@@ -18,11 +18,11 @@
     <% if(googleUnavailable) { %><p class="warning" role="status">Une partie des disponibilités n’a pas pu être vérifiée.</p><% } %>
     <% if(view==='mois') { %>
       <div class="period month-period">
-        <% if(previous) { %><a href="<%= previous %>" aria-label="Mois précédent">‹</a><% } else { %><span></span><% } %>
+        <% if(previous) { %><a href="<%= previous %>" data-agenda-previous aria-label="Mois précédent">‹</a><% } else { %><span></span><% } %>
         <h2><%= month %></h2>
-        <% if(next) { %><a href="<%= next %>" aria-label="Mois suivant">›</a><% } else { %><span></span><% } %>
+        <% if(next) { %><a href="<%= next %>" data-agenda-next aria-label="Mois suivant">›</a><% } else { %><span></span><% } %>
       </div>
-      <table class="month-grid" aria-label="Disponibilités : <%= month %>">
+      <table class="month-grid" data-agenda-swipe aria-label="Disponibilités : <%= month %>">
         <thead><tr>
           <% for (const [i,name] of ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].entries()) { %><th scope="col"<% if(i>=5) { %> class="weekend"<% } %>><%= name %></th><% } %>
         </tr></thead>
@@ -40,22 +40,64 @@
       </table>
       <p class="month-tip">Choisis un jour pour voir le détail par demi-journée.</p>
     <% } else { %>
-      <table class="week-table">
-        <caption>Du <%= table[0].label %> au <%= table.at(-1).label %></caption>
-        <thead><tr><th scope="col">Jour</th><th scope="col">Matin <small>8 h à 12 h</small></th><th scope="col">Après-midi <small>12 h à 18 h</small></th></tr></thead>
-        <tbody>
-          <% for(const row of table) { %>
-            <tr<% if(row.day===anchor) { %> class="week-selected"<% } %>><th scope="row"><%= row.label %></th>
-              <% for(const label of row.halves) { %><td><span class="<%= label==='Occupé'?'occupied':label==='Libre'?'free':'unknown' %>"><%= label %></span></td><% } %>
-            </tr>
+      <h2 class="week-caption">Du <%= table[0].label %> au <%= table.at(-1).label %></h2>
+      <div class="timeline-week" aria-label="Créneaux occupés par heure">
+        <div class="timeline-head timeline-grid">
+          <span aria-hidden="true"></span>
+          <% for(const d of timeline) { %>
+            <div class="timeline-day<%= d.weekend?' weekend':'' %><%= !d.available?' outside':'' %><%= d.id==='jour-'+anchor?' selected':'' %>">
+              <small><%= d.weekday %></small>
+              <strong><%= d.number %></strong>
+              <% if(d.holiday) { %><span class="timeline-holiday-tag" title="<%= d.holiday %>">Férié</span><% } %>
+            </div>
           <% } %>
-        </tbody>
-      </table>
+        </div>
+        <div class="timeline-scroll" data-agenda-swipe data-agenda-clock>
+          <div class="timeline-grid timeline-body">
+            <div class="timeline-hours" aria-hidden="true">
+              <% for(let h=0;h<24;h++) { %><span><%= String(h).padStart(2,'0') %>:00</span><% } %>
+            </div>
+            <% for(const d of timeline) { %>
+              <div class="timeline-column<%= d.weekend?' weekend':'' %><%= !d.available?' outside':'' %><%= d.holiday?' closed':'' %><%= googleUnavailable&&d.available&&!d.holiday?' unknown-day':'' %>">
+                <% if(d.available&&!d.holiday&&d.blocks.length) { %>
+                  <svg viewBox="0 0 100 1440" preserveAspectRatio="none" class="timeline-blocks" role="group" aria-label="<%= d.label %>">
+                    <% for(const slot of d.blocks) { %>
+                      <a href="#<%= slot.id %>" aria-label="<%= d.label %> : occupé de <%= slot.label.replace('–',' à ') %>">
+                        <title>Occupé · <%= slot.label %></title>
+                        <rect x="4" y="<%= slot.from %>" width="92" height="<%= slot.height %>" rx="7" ry="3" class="timeline-busy"></rect>
+                      </a>
+                    <% } %>
+                  </svg>
+                <% } %>
+              </div>
+            <% } %>
+          </div>
+        </div>
+      </div>
+      <p class="timeline-note">Touche un bloc pour voir ses heures exactes.</p>
       <nav class="week-nav" aria-label="Changer de semaine">
-        <% if(previous) { %><a href="<%= previous %>">‹ Semaine précédente</a><% } %>
-        <% if(next) { %><a href="<%= next %>">Semaine suivante ›</a><% } %>
+        <% if(previous) { %><a href="<%= previous %>" data-agenda-previous>‹ Semaine précédente</a><% } %>
+        <% if(next) { %><a href="<%= next %>" data-agenda-next>Semaine suivante ›</a><% } %>
       </nav>
+      <section class="timeline-details" aria-labelledby="timeline-details-title">
+        <h2 id="timeline-details-title">Créneaux occupés</h2>
+        <% if(!timeline.some(d=>d.blocks.length||d.holiday)) { %>
+          <p><%= googleUnavailable?'Aucun créneau occupé vérifié.':'Aucun créneau occupé sur cette semaine.' %></p>
+        <% } %>
+        <% for(const d of timeline.filter(x=>x.blocks.length||x.holiday)) { %>
+          <div class="timeline-detail-day">
+            <strong><%= d.label %></strong>
+            <ul>
+              <% if(d.holiday) { %><li><span class="holiday">Férié</span></li><% } %>
+              <% for(const slot of d.blocks) { %>
+                <li id="<%= slot.id %>"><span>Occupé</span> <span class="timeline-detail-clock"><%= slot.label %></span></li>
+              <% } %>
+            </ul>
+          </div>
+        <% } %>
+      </section>
     <% } %>
   </main>
+  <script nonce="<%= scriptNonce %>" src="/agenda-swipe.js?v=2" defer></script>
 </body>
 </html>
