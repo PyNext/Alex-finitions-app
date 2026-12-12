@@ -117,7 +117,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         expiry:share?LABEL.format(new Date(midnight(todayISO(new Date(share.expires))))):'',
         canEnable:Boolean(config.origin),googleConfigured:profiles.some(key=>providers[key]),googleConnected:profiles.some(key=>matchesConfig(state,key)),
         accounts:profiles.map(key=>({key,label:labels[key],configured:Boolean(providers[key]),connected:matchesConfig(state,key),
-          titles:!!state.google[key]?.titles,expected:!!state.google[key]||(key==='prive'&&state.unreadable)})),
+          titles:!!state.google[key]?.titles,email:matchesConfig(state,key)?state.google[key].email||'':'',expected:!!state.google[key]||(key==='prive'&&state.unreadable)})),
         googleExpected:state.googleExpected,needsDirect:!onOrigin(req),
         directOwner:config.origin?config.origin+ROOT:'',notice:typeof req.query.etat==='string'&&Object.hasOwn(flash,req.query.etat)?flash[req.query.etat]:'',
       });
@@ -160,10 +160,13 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         const credential=await provider.complete({state:req.query.state,code:req.query.code,cookie});
         const today=todayISO(new Date(now()));
         await provider.busy(credential,localTime(today,8),localTime(addDays(today,WINDOW),18));
-        await provider.events(credential,localTime(today,0),localTime(addDays(today,1),0));
+        const [email]=await Promise.all([
+          provider.accountEmail(credential).catch(()=>''), // Without email consent, calendar access still works.
+          provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)),
+        ]);
         if(generations[key]!==generation)return redirect(req,res,ROOT+'?etat=error');
         const state=read();
-        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles:true}});
+        saveAccounts({...state.google,[key]:{credential,clientId:cfg.clientId,calendar:cfg.calendar,titles:true,email}});
         return redirect(req,res,ROOT+'?etat=connected');
       }catch{return redirect(req,res,ROOT+'?etat=error');}
     });

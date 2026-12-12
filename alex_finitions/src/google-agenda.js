@@ -1,11 +1,13 @@
 'use strict';
 
 const {createHash,randomBytes}=require('node:crypto');
-const {isValidISODate}=require('./format');
+const {isValidISODate,isEmail}=require('./format');
 const {safeOrigin}=require('./signature-demo-routes');
 const CALLBACK='/agenda/partage/google/retour';
 const SCOPE='https://www.googleapis.com/auth/calendar.events.freebusy';
 const EVENTS_SCOPE='https://www.googleapis.com/auth/calendar.events.readonly';
+const IDENTITY_SCOPES='openid email';
+const USERINFO='https://openidconnect.googleapis.com/v1/userinfo';
 const EVENTS_API='https://www.googleapis.com/calendar/v3/calendars/';
 const TOKEN='https://oauth2.googleapis.com/token';
 const FREE_BUSY='https://www.googleapis.com/calendar/v3/freeBusy';
@@ -48,7 +50,7 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     const state=random(),verifier=random();
     pendingAuth={state,verifier,expires:now()+600000};
     const query=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirectUri,
-      response_type:'code',scope:includeTitles?SCOPE+' '+EVENTS_SCOPE:SCOPE,access_type:'offline',prompt:'consent select_account',state,
+      response_type:'code',scope:includeTitles?SCOPE+' '+EVENTS_SCOPE+' '+IDENTITY_SCOPES:SCOPE,access_type:'offline',prompt:'consent select_account',state,
       code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
     return {state,url:AUTHORIZE+'?'+query};
   }
@@ -71,6 +73,12 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
       access={forToken:refreshToken,token:result.access_token,expires:now()+ttl};
     }
     return access.token;
+  }
+  async function accountEmail(refreshToken) {
+    const bearer=await accessFor(refreshToken);
+    const info=await json(USERINFO,{headers:{Authorization:'Bearer '+bearer}});
+    const email=typeof info?.email==='string'?info.email.trim():'';
+    return typeof info?.sub==='string'&&info.sub&&info.email_verified===true&&email.length<=254&&isEmail(email)?email:'';
   }
   async function fetchBusy(refreshToken,from,to) {
     const auth=await accessFor(refreshToken);
@@ -134,6 +142,6 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     }
     throw new Error('Trop de résultats Google.');
   }
-  return {begin,complete,busy,events,reset,cancel};
+  return {begin,complete,busy,events,accountEmail,reset,cancel};
 }
-module.exports={CALLBACK,SCOPE,EVENTS_SCOPE,configuration,googleAgenda};
+module.exports={CALLBACK,SCOPE,EVENTS_SCOPE,IDENTITY_SCOPES,configuration,googleAgenda};

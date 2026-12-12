@@ -18,7 +18,7 @@ fs.writeFileSync(path.join(dir,'options.json'),JSON.stringify({
 const {app,directHandler}=require('../src/server');
 const db=require('../src/db');
 const {availability,localTime,createAgendaShare}=require('../src/agenda-share');
-const {SCOPE,EVENTS_SCOPE,CALLBACK,configuration,googleAgenda}=require('../src/google-agenda');
+const {SCOPE,EVENTS_SCOPE,IDENTITY_SCOPES,CALLBACK,configuration,googleAgenda}=require('../src/google-agenda');
 const {todayISO,addDays}=require('../src/format');
 const express=require('express');
 
@@ -147,6 +147,9 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
         return Response.json({access_token:'test-access-'+profile,refresh_token:'test-refresh-'+profile,expires_in:3600,scope:SCOPE+' '+EVENTS_SCOPE});
       }
       const pro=options.headers.Authorization.endsWith('-pro');
+      if(new URL(url).pathname==='/v1/userinfo'){
+        return Response.json({sub:pro?'fixture-pro':'fixture-personal',email_verified:true,email:pro?'pro@example.invalid':'prive@example.invalid',picture:'inutilisée'});
+      }
       if(new URL(url).pathname.endsWith('/events')){
         const query=new URL(url).searchParams;
         assert.equal(query.get('fields'),'nextPageToken,items(summary,start(date,dateTime),end(date,dateTime),status,transparency)');
@@ -171,16 +174,18 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
       assert.equal(start.status,302);
       const cookie=start.headers['set-cookie'][0].split(';')[0];
       const consent=new URL(start.headers.location);
-      assert.equal(consent.searchParams.get('scope'),SCOPE+' '+EVENTS_SCOPE);
+      assert.equal(consent.searchParams.get('scope'),SCOPE+' '+EVENTS_SCOPE+' '+IDENTITY_SCOPES);
       const stateParam=consent.searchParams.get('state');
       assert.equal((await request(s,CALLBACK+'?state='+stateParam+'&code=mock-'+profil,{cookie})).headers.location,ROOT+'?etat=connected');
     }
     const settings=await f(ROOT);
     assert.deepEqual(settings.accounts.map(a=>[a.label,a.connected,a.titles]),[['Privé',true,true],['Pro',true,true]]);
+    assert.deepEqual(settings.accounts.map(a=>[a.label,a.email]),[['Privé','prive@example.invalid'],['Pro','pro@example.invalid']]);
+    assert.doesNotMatch(JSON.stringify(state),/@example\.invalid/);
     const {slots,warning}=await shared.ownerEvents('2027-01-01','2027-01-02');
     assert.equal(warning,'');
     assert.deepEqual(slots.map(x=>[x.name,x.profile,x.displayTime]),[['Nom personnel secret','Privé','09:00–12:00'],['Projet confidentiel','Pro','14:00–17:00']]);
-    const privateReads=calls.filter(url=>new URL(url).pathname.endsWith('/events')).length;
+    const privateReads=calls.filter(url=>/\/(events|userinfo)$/.test(new URL(url).pathname)).length;
     assert.doesNotMatch(JSON.stringify(state),/test-refresh/);
     await request(s,ROOT+'/activer',{form:{csrf}});
     const link=new URL((await f(ROOT)).link).pathname;
@@ -195,9 +200,9 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.doesNotMatch(mar,/Mois suivant|vue=mois&amp;jour=2027-04-01/);
     const text=(await request(s,link+'?vue=semaine')).text;
     assert.match(text,/>Occupé<\/span><\/td><td><span class="free">Libre/);
-    assert.doesNotMatch(text,/Nom personnel secret|Projet confidentiel|test-refresh|test-access/);
+    assert.doesNotMatch(text,/Nom personnel secret|Projet confidentiel|test-refresh|test-access|@example\.invalid/);
     assert.match(text,/>Libre<\/span><\/td><td><span class="occupied">Occupé/);
-    assert.equal(calls.filter(url=>new URL(url).pathname.endsWith('/events')).length,privateReads);
+    assert.equal(calls.filter(url=>/\/(events|userinfo)$/.test(new URL(url).pathname)).length,privateReads);
     clock+=61000;fail=true;
     const uncertain=await request(s,link+'?vue=semaine');
     assert.match((await request(s,link)).text,/<span class="unknown">À vérifier/);
@@ -213,4 +218,22 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     clock+=31*86400000;
     assert.equal((await request(s,newLink)).status,404);
   }finally{await new Promise(r=>s.close(r));}
+});
+
+test('l’adresse Google n’est utilisée que si Google confirme sa vérification',async()=>{
+  const cfg=configuration({},{
+    agenda_share_url:ORIGIN,google_agenda_client:'fixture.apps.googleusercontent.com',google_agenda_secret:'fixture',
+  });
+  let info={sub:'fixture',email:'perso@example.invalid',email_verified:false};
+  const g=googleAgenda(cfg.google,{request:async(url,options)=>{
+    if(url.endsWith('/token'))return Response.json({access_token:'token-fixture',expires_in:3600,scope:SCOPE});
+    assert.equal(url,'https://openidconnect.googleapis.com/v1/userinfo');
+    assert.equal(options.headers.Authorization,'Bearer token-fixture');
+    return Response.json(info);
+  }});
+  assert.equal(await g.accountEmail('refresh-fixture'),'');
+  info={...info,email_verified:true,email:'adresse invalide'};
+  assert.equal(await g.accountEmail('refresh-fixture'),'');
+  info={...info,email:'perso@example.invalid'};
+  assert.equal(await g.accountEmail('refresh-fixture'),'perso@example.invalid');
 });

@@ -50,6 +50,11 @@
       <% } else if(!account.configured&&!account.expected) { %>
         <p>La connexion Google Agenda reste à configurer.</p>
       <% } %>
+      <% if(account.email) { %>
+        <p class="agenda-account-email"><%= account.email %></p>
+      <% } else if(account.connected&&account.titles) { %>
+        <small>Reconnecte ce compte pour afficher son adresse Google.</small>
+      <% } %>
       <% if(account.expected) { %>
         <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
           <input type="hidden" name="csrf" value="<%= csrf %>">

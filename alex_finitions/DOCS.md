@@ -190,3 +190,8 @@ affichés comme libres. Pour retirer l’autorisation côté Google, utiliser la
 des connexions tierces du compte concerné. Dans Batibot, déconnecter un compte
 efface son accès local et révoque le lien client, sans déconnecter l’autre compte.
 Ne jamais partager le secret OAuth dans un chat.
+
+L’adresse sous chaque bouton est confirmée par Google à la connexion
+(autorisations OAuth `openid email`). Si l’adresse n’était pas autorisée
+auparavant, reconnecter le compte sans modifier l’ID client ni le secret.
+L’adresse est chiffrée avec la connexion et n’est jamais incluse dans le lien client.

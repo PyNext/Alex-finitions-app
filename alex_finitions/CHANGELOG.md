@@ -1,3 +1,7 @@
+## 1.8.79
+
+- Agenda : affiche l’adresse Google vérifiée sous les connexions Privé et Pro, uniquement dans les réglages Batibot.
+
 ## 1.8.78
 
 - Agenda : connexions Google Privé et Pro. Les titres sont visibles dans l’agenda authentifié, en lecture seule. La page client cumule les plages occupées sans recevoir de titres ni de détails.
