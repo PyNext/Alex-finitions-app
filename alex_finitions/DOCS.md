@@ -150,3 +150,31 @@ Batibot après avoir enregistré la configuration.
 
 Batibot lit seulement les fichiers CSV/PDF situés directement dans le dossier
 configuré, sans importer ni déposer avant la validation du formulaire existant.
+
+## Agenda : partager ses disponibilités (optionnel)
+
+Renseigner `agenda_share_url` avec l’origine HTTPS de Batibot accessible
+depuis l’extérieur, port compris si nécessaire. Ne pas utiliser une URL
+Ingress de Home Assistant, ni ajouter de chemin. Dans **Agenda → Partager
+mes disponibilités**, créer et copier un lien valable 30 jours. Toute
+personne qui détient le lien peut lire les disponibilités : ne le partager
+qu’avec les destinataires voulus. Le lien peut être désactivé à tout moment.
+La page s’ouvre sur le mois, avec la possibilité de basculer en semaine. Elle affiche les 90 prochains jours, par matin (8 h–12 h) et après-midi
+(12 h–18 h), heure de Bruxelles. Les créneaux provisoires et confirmés
+sont occupés. Aucun rendez-vous ne peut être demandé ou réservé.
+
+Pour tenir compte d’un agenda Google, activer **Google Calendar API** dans
+Google Cloud et créer un client OAuth de type **Application Web**. Enregistrer
+comme URI de redirection exacte l’origine HTTPS suivie de
+`/agenda/partage/google/retour`. Renseigner `google_agenda_client` et le
+champ privé `google_agenda_secret` dans la configuration de l’add-on.
+`google_agenda_calendar` vaut `primary` pour l’agenda principal du compte
+autorisé ; pour un agenda secondaire, indiquer son ID. Redémarrer Batibot,
+ouvrir sa version HTTPS avec le compte Batibot et choisir **Connecter
+Google Agenda**. L’autorisation ne lit que les plages occupées
+(`calendar.events.freebusy`), sans titre ni modification des événements.
+En mode OAuth « Test », Google peut faire expirer l’accès après sept jours ;
+la page ne présente pas les créneaux non vérifiés comme libres. Pour retirer
+également l’autorisation côté Google, utiliser la page des connexions tierces
+du compte Google. La déconnexion dans Batibot efface son accès local et
+désactive le lien client. Ne jamais partager le secret OAuth dans un chat.

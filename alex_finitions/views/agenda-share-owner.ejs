@@ -1,0 +1,49 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1>Partager mes disponibilités</h1></header>
+<% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="card stack">
+  <h2>Lien client</h2>
+  <p>Le client voit seulement les créneaux libres ou occupés. Il ne voit aucun nom et ne peut rien modifier, proposer ni réserver.</p>
+  <% if(!googleExpected) { %><p>Sans connexion Google, le lien tient compte uniquement du planning Batibot.</p><% } %>
+  <% if(link) { %>
+    <label>Lien à envoyer
+      <input id="agenda-client-link" type="url" readonly value="<%= link %>">
+    </label>
+    <span>Valable jusqu’au <%= expiry %>.</span>
+    <div class="actions">
+      <button id="agenda-copy" type="button" class="secondary">Copier le lien</button>
+      <a class="btn secondary" href="<%= link %>" target="_blank" rel="noopener noreferrer">Voir comme le client</a>
+    </div>
+    <span id="agenda-copy-notice" role="status"></span>
+    <form method="post" action="<%= base %>/agenda/partage/desactiver">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button type="submit" class="secondary">Désactiver le lien</button>
+    </form>
+    <script src="<%= base %>/agenda-share-copy.js?v=1" defer></script>
+  <% } else if(canEnable) { %>
+    <form method="post" action="<%= base %>/agenda/partage/activer">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button type="submit">Créer un lien valable 30 jours</button>
+    </form>
+  <% } else { %><p>L’accès HTTPS de Batibot doit être configuré avant de créer un lien client.</p><% } %>
+</section>
+<section class="card stack">
+  <h2>Google Agenda</h2>
+  <p>Batibot lit seulement les plages occupées de l’agenda choisi. Il ne lit pas les titres et ne modifie aucun rendez-vous.</p>
+  <% if(googleConfigured&&!googleConnected&&!needsDirect) { %>
+    <form method="post" action="<%= base %>/agenda/partage/google">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button type="submit">Connecter Google Agenda</button>
+    </form>
+  <% } else if(googleConfigured&&!googleConnected) { %>
+    <a class="btn secondary" href="<%= directOwner %>" rel="noreferrer">Ouvrir Batibot en HTTPS pour connecter Google</a>
+  <% } else if(googleConnected) { %><strong>Connecté</strong>
+  <% } else { %><p>La connexion Google Agenda reste à configurer.</p><% } %>
+  <% if(googleExpected) { %>
+    <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button type="submit" class="secondary">Déconnecter Google et désactiver le lien</button>
+    </form>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

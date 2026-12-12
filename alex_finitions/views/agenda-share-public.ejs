@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Disponibilités</title>
+  <link rel="stylesheet" href="/agenda-share-public.css?v=2">
+</head>
+<body>
+  <main>
+    <header><p class="brand">batibot</p><h1>Disponibilités</h1></header>
+    <p>Horaire de Bruxelles. Ce planning est en lecture seule.</p>
+    <nav class="view-switch" aria-label="Vue des disponibilités">
+      <a href="<%= monthLink %>"<% if(view==='mois') { %> aria-current="page"<% } %>>Mois</a>
+      <a href="<%= weekLink %>"<% if(view==='semaine') { %> aria-current="page"<% } %>>Semaine</a>
+    </nav>
+    <% if(googleUnavailable) { %><p class="warning" role="status">Une partie des disponibilités n’a pas pu être vérifiée.</p><% } %>
+    <% if(view==='mois') { %>
+      <div class="period month-period">
+        <% if(previous) { %><a href="<%= previous %>" aria-label="Mois précédent">‹</a><% } else { %><span></span><% } %>
+        <h2><%= month %></h2>
+        <% if(next) { %><a href="<%= next %>" aria-label="Mois suivant">›</a><% } else { %><span></span><% } %>
+      </div>
+      <table class="month-grid" aria-label="Disponibilités : <%= month %>">
+        <thead><tr>
+          <% for (const [i,name] of ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].entries()) { %><th scope="col"<% if(i>=5) { %> class="weekend"<% } %>><%= name %></th><% } %>
+        </tr></thead>
+        <tbody>
+          <% for (const row of monthRows) { %><tr>
+            <% for (const [i,d] of row.entries()) { %><td<% if(i>=5) { %> class="weekend"<% } %>>
+              <% if(d.link) { %>
+                <a class="month-day" href="<%= d.link %>"<% if(d.today) { %> aria-current="date"<% } %> aria-label="<%= d.label %> : matin <%= d.halves[0].toLowerCase() %>, après-midi <%= d.halves[1].toLowerCase() %>">
+                  <strong><%= d.number %></strong><span class="<%= d.status %>"><%= d.visual %></span>
+                </a>
+              <% } else if(d.number!==null) { %><span class="outside"><%= d.number %></span><% } %>
+            </td><% } %>
+          </tr><% } %>
+        </tbody>
+      </table>
+      <p class="month-tip">Choisis un jour pour voir le détail par demi-journée.</p>
+    <% } else { %>
+      <table class="week-table">
+        <caption>Du <%= table[0].label %> au <%= table.at(-1).label %></caption>
+        <thead><tr><th scope="col">Jour</th><th scope="col">Matin <small>8 h à 12 h</small></th><th scope="col">Après-midi <small>12 h à 18 h</small></th></tr></thead>
+        <tbody>
+          <% for(const row of table) { %>
+            <tr<% if(row.day===anchor) { %> class="week-selected"<% } %>><th scope="row"><%= row.label %></th>
+              <% for(const label of row.halves) { %><td><span class="<%= label==='Occupé'?'occupied':label==='Libre'?'free':'unknown' %>"><%= label %></span></td><% } %>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+      <nav class="week-nav" aria-label="Changer de semaine">
+        <% if(previous) { %><a href="<%= previous %>">‹ Semaine précédente</a><% } %>
+        <% if(next) { %><a href="<%= next %>">Semaine suivante ›</a><% } %>
+      </nav>
+    <% } %>
+  </main>
+</body>
+</html>

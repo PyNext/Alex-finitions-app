@@ -21,7 +21,7 @@
   <a class="btn" href="<%= base %>/chantiers/nouveau">Nouveau chantier</a>
 <% } else { %>
 <form method="post" class="card stack agenda-editor" action="<%= base %>/agenda<%= key ? '/'+key+'/modifier' : '' %>">
-  <input type="hidden" name="week" value="<%= week %>">
+  <input type="hidden" name="week" value="<%= week %>"><input type="hidden" name="vue" value="<%= view %>"><input type="hidden" name="origine" value="<%= anchor %>">
   <label>Chantier
     <select name="chantier_id" required>
       <option value="">Choisir un chantier</option>
@@ -56,7 +56,7 @@
 <% if(key) { %>
 <details class="agenda-remove">
   <summary>Retirer le créneau</summary>
-  <form method="post" action="<%= base %>/agenda/<%= key %>/retirer"><input type="hidden" name="week" value="<%= week %>"><p>Seul le créneau sera retiré. Le chantier reste dans Batibot.</p><button class="secondary" type="submit">Confirmer le retrait</button></form>
+  <form method="post" action="<%= base %>/agenda/<%= key %>/retirer"><input type="hidden" name="week" value="<%= week %>"><input type="hidden" name="vue" value="<%= view %>"><input type="hidden" name="origine" value="<%= anchor %>"><p>Seul le créneau sera retiré. Le chantier reste dans Batibot.</p><button class="secondary" type="submit">Confirmer le retrait</button></form>
 </details>
 <% } %>
 <%- include('partials/foot') %>

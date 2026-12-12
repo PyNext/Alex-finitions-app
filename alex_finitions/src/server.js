@@ -17,6 +17,8 @@ const multer = require('multer');
 const db = require('./db');
 const { registerWebhook, registerChantierPages } = require('./chantier-routes');
 const { installAgenda } = require('./agenda');
+const { createAgendaShare } = require('./agenda-share');
+const { configuration: calendarConfiguration } = require('./google-agenda');
 const { registerPublicSignatureDemo, registerSignatureDemo } = require('./signature-demo-routes');
 const { estimate, parseDays } = require('./planning-estimate');
 const { installQuoteTerms } = require('./quote-terms');
@@ -364,6 +366,7 @@ function mobileBack(view, data) {
     case 'bank-receipt': return data.backUrl;
     case 'agenda': return '/menu';
     case 'agenda-form': return data.backUrl;
+    case 'agenda-share-owner': return '/agenda';
     case 'chantiers-list': return data.archived ? '/chantiers' : data.fiche ? '/clients/' + data.fiche.id : '/menu';
     case 'chantier-new': return data.fields.quote ? '/devis/' + data.fields.quote : '/chantiers';
     case 'chantier-detail': return data.p.archived ? '/chantiers?anciens=1' : '/chantiers';
@@ -431,6 +434,9 @@ function render(req, res, view, data = {}) {
 
 const signatureDemo = () => db.chantiers().signatureDemo;
 registerPublicSignatureDemo(app,{store:signatureDemo});
+const agendaShare=createAgendaShare({config:calendarConfiguration(process.env,addonOptions),
+  store:()=>db.chantiers().agendaShare,agenda:()=>db.chantiers().agenda,secret:sessionSecret,render,redirect,readCookies});
+agendaShare.openPublic(app);
 
 app.use((req, res, next) => {
   if (req.direct) {
@@ -474,6 +480,7 @@ installPurchaseFiles(app,{store:peppolPurchases,config:peppolConfig,render,redir
 const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db'),config:peppolConfig,purchaseStore:peppolPurchases,
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
+agendaShare.openOwner(app);
 installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate });
 registerChantierPages(app, { render, redirect, invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 

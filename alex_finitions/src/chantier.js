@@ -2,6 +2,7 @@
 
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isValidISODate } = require('./format');
+const { createAgendaShareStore } = require('./agenda-share-store');
 const { createAgendaStore } = require('./agenda');
 const { signatureDemoStore } = require('./signature-demo-store');
 const { createPlanningEstimateStore } = require('./planning-estimate');
@@ -246,6 +247,7 @@ function createChantierStore(sql, transaction) {
   }
   const store = {
     agenda: createAgendaStore(sql),
+    agendaShare: createAgendaShareStore(sql),
     signatureDemo: signatureDemoStore(sql,{readLocalTime}),
     planningEstimate: createPlanningEstimateStore(sql),
     invoiceSettings: createInvoiceSettings(sql),

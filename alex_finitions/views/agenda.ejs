@@ -1,34 +1,69 @@
-<%- include('partials/head') %>
-<section class="agenda-page" aria-labelledby="agenda-title">
+<%- include('partials/head', { agendaCalendar: true }) %>
+<section class="agenda-page agenda-calendar" aria-labelledby="agenda-title">
   <header class="page-head agenda-head">
     <h1 id="agenda-title">Agenda</h1>
-    <a class="btn" href="<%= base %>/agenda/nouveau?semaine=<%= start %>">+ Planifier</a>
+    <a class="btn" href="<%= base %>/agenda/nouveau?<%= arg %>&amp;jour=<%= anchor %>"><span aria-hidden="true">+</span> Planifier</a>
   </header>
-  <div class="agenda-period card">
-    <% if (prev) { %><a class="btn secondary" href="<%= base %>/agenda?semaine=<%= prev %>" aria-label="Semaine précédente">‹</a><% } else { %><span></span><% } %>
-    <div><strong><%= weekLabel %></strong><br><a href="<%= base %>/agenda">Cette semaine</a></div>
-    <% if (next) { %><a class="btn secondary" href="<%= base %>/agenda?semaine=<%= next %>" aria-label="Semaine suivante">›</a><% } else { %><span></span><% } %>
+  <div class="agenda-toolbar">
+    <nav class="agenda-views" aria-label="Vue de l’agenda">
+      <% for(const [code,label] of [['mois','Mois'],['semaine','Semaine']]) { %>
+        <a href="<%= base + link(anchor,code) %>"<% if(view===code) { %> aria-current="page"<% } %>><%= label %></a>
+      <% } %>
+    </nav>
+    <a class="agenda-now" href="<%= base + todayLink %>">Aujourd’hui</a>
+  </div>
+  <p class="agenda-share-link"><a href="<%= base %>/agenda/partage">Partager mes disponibilités</a></p>
+  <div class="agenda-calendar-period">
+    <% if (prev) { %><a href="<%= base + prev %>" aria-label="<%= view==='mois'?'Mois précédent':'Semaine précédente' %>">‹</a><% } else { %><span></span><% } %>
+    <h2><%= periodLabel %></h2>
+    <% if (next) { %><a href="<%= base + next %>" aria-label="<%= view==='mois'?'Mois suivant':'Semaine suivante' %>">›</a><% } else { %><span></span><% } %>
   </div>
   <% if (saved || removed) { %><p class="notice" role="status"><%= saved ? 'Créneau enregistré.' : 'Créneau retiré. Le chantier n’a pas été modifié.' %></p><% } %>
-  <ol class="agenda-week">
-    <% for (const d of days) { %>
-      <li class="card agenda-day<%= d.today ? ' agenda-today' : '' %>">
-        <h2><%= d.label %><% if (d.today) { %><small>Aujourd’hui</small><% } %></h2>
-        <% for (const part of d.groups) { %>
-          <div class="agenda-part">
-            <% if (d.groups.length > 1) { %><h3><%= part.label %></h3><% } %>
-            <% if (!part.slots.length) { %><a class="agenda-free" href="<%= base %>/agenda/nouveau?semaine=<%= start %>&amp;jour=<%= d.day %><%= part.label === 'Matin' ? '&demi=0' : part.label === 'Après-midi' ? '&demi=1' : '' %>" aria-label="Planifier le <%= d.label %>, <%= part.label.toLowerCase() %>">+ Libre</a><% } %>
-            <% if (part.slots.length > 1) { %><p class="agenda-overlap">Chevauchement</p><% } %>
-            <% for (const slot of part.slots) { %>
-              <a class="agenda-slot agenda-<%= slot.status %>" href="<%= base %>/agenda/<%= slot.id %>/modifier?semaine=<%= start %>">
-                <strong><%= slot.name %></strong>
-                <span><%= statuses[slot.status] %> · <%= duration(slot) %></span>
-              </a>
-            <% } %>
+  <% const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; %>
+  <% const slotLabel=slot=>slot.name+' · '+statuses[slot.status]+' · '+duration(slot); %>
+  <% const slotHref=slot=>base+'/agenda/'+slot.id+'/modifier?'+arg; %>
+  <div class="agenda-grid">
+    <div class="agenda-grid-head agenda-seven" aria-hidden="true">
+      <% for(let i=0;i<7;i++) { %><span class="<%= i>=5?'agenda-weekend':'' %>"><%= weekdays[i] %></span><% } %>
+    </div>
+    <% for(const row of view==='mois'?monthWeeks:[{days,bars:calendar.bars}]) { %>
+      <div class="agenda-seven agenda-grid-week<%= view==='mois'?' agenda-grid-month':'' %>">
+        <% row.days.forEach((d,i)=>{ %>
+          <div class="agenda-date<%= view==='mois'&&d.otherMonth?' agenda-other-month':'' %><%= d.selected?' agenda-selected':'' %>" style="grid-column:<%= i+1 %>">
+            <% if (d.available) { %>
+              <a href="<%= base + (view==='mois'?link(d.day):'/agenda/nouveau?'+arg+'&jour='+d.day) %>" aria-label="<%= view==='mois'?'Voir la semaine du ':'Planifier le ' %><%= d.label %>"<% if(d.today) { %> aria-current="date"<% } %>><%= d.number %></a>
+            <% } else { %><span><%= d.number %></span><% } %>
           </div>
+        <% }); %>
+        <% for(const {slot,col,span,lane} of row.bars) { const shown=slot.original||slot; %>
+          <a class="agenda-cal-slot is-<%= slot.status %>" style="grid-column:<%= col %> / span <%= span %>;grid-row:<%= lane %>" href="<%= slotHref(shown) %>" aria-label="<%= slotLabel(shown) %>" title="<%= slotLabel(shown) %>"><%= slot.name %></a>
         <% } %>
-      </li>
+      </div>
     <% } %>
-  </ol>
+    <% if(view==='semaine') { %>
+      <% if(overlap.some(Boolean)) { %>
+        <div class="agenda-seven agenda-conflicts">
+          <% overlap.forEach((yes,i)=>{ if(yes) { %><span style="grid-column:<%= i+1 %>" aria-label="Chevauchement le <%= days[i].label %>" title="Chevauchement le <%= days[i].label %>">!</span><% } }); %>
+        </div>
+        <small class="agenda-conflict-text">! Chevauchement</small>
+      <% } %>
+      <% calendar.halves.forEach((half,h)=>{ %>
+        <h3 class="agenda-band-label"><%= h===0?'Matin':'Après-midi' %></h3>
+        <div class="agenda-seven agenda-half-row">
+          <% half.forEach((items,i)=>{ %>
+            <div class="agenda-half-cell<%= i>=5?' agenda-weekend':'' %>">
+              <% for(const slot of items) { %><a class="agenda-cal-slot is-<%= slot.status %>" href="<%= slotHref(slot) %>" aria-label="<%= slotLabel(slot) %>" title="<%= slotLabel(slot) %>"><%= slot.name %></a><% } %>
+              <% if(days[i].available&&!items.length&&!calendar.bars.some(bar=>bar.col<=i+1&&bar.col+bar.span>i+1)) { %>
+                <a class="agenda-add-half" href="<%= base %>/agenda/nouveau?<%= arg %>&amp;jour=<%= days[i].day %>&amp;demi=<%= h %>" aria-label="Planifier le <%= days[i].label %>, <%= h===0?'matin':'après-midi' %>"><span aria-hidden="true">+</span><span class="agenda-visually-hidden"> Libre</span></a>
+              <% } %>
+            </div>
+          <% }); %>
+        </div>
+      <% }); %>
+    <% } %>
+  </div>
+  <ul class="agenda-legend" aria-label="Légende">
+    <li><i class="is-confirmed"></i> Confirmé</li><li><i class="is-provisional"></i> Provisoire</li><li><i class="agenda-weekend"></i> Week-end</li>
+  </ul>
 </section>
 <%- include('partials/foot') %>

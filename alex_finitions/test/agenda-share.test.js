@@ -1,0 +1,185 @@
+'use strict';
+
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const http=require('node:http');
+const os=require('node:os');
+const path=require('node:path');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'batibot-agenda-partage-'));
+const HOST='agenda.example.invalid:8443';
+const ORIGIN='https://'+HOST;
+const ROOT='/agenda/partage';
+process.env.DATA_DIR=dir;
+process.env.INGRESS_MODE='1';
+fs.writeFileSync(path.join(dir,'options.json'),JSON.stringify({
+  password:'fixture-agenda',agenda_share_url:ORIGIN,google_agenda_client:'fixture.apps.googleusercontent.com',google_agenda_secret:'fixture-secret',
+}));
+const {app,directHandler}=require('../src/server');
+const db=require('../src/db');
+const {availability,localTime,createAgendaShare}=require('../src/agenda-share');
+const {SCOPE,CALLBACK,configuration,googleAgenda}=require('../src/google-agenda');
+const {todayISO,addDays}=require('../src/format');
+const express=require('express');
+
+const listen=handler=>new Promise(resolve=>{const s=http.createServer(handler);s.listen(0,'127.0.0.1',()=>resolve(s));});
+const request=(server,uri,{form,method=form?'POST':'GET',cookie,host=HOST}={})=>new Promise((resolve,reject)=>{
+  const body=form?new URLSearchParams(form).toString():null;
+  const r=http.request({hostname:'127.0.0.1',port:server.address().port,path:uri,method,
+    headers:{Host:host,...(cookie?{Cookie:cookie}:{}),...(body===null?{}:{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)})}},res=>{
+    const chunks=[];res.on('data',x=>chunks.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString()}));
+  });
+  r.on('error',reject);r.end(body);
+});
+
+test('agenda réel : lien contrôlé par le propriétaire, vue anonyme sans nom ni action, et révocation',async()=>{
+  const direct=await listen(directHandler), ingress=await listen(app);
+  try{
+    const today=todayISO();
+    const client=db.createClient({name:'Nom du client confidentiel',default_vat_rate:21});
+    const p=db.chantiers().create({client,quote:null,name:'Chantier privé 82',address:'Rue confidentielle',zone:'Zone confidentielle'});
+    db.chantiers().agenda.save(0,{chantier_id:p,start_day:today,end_day:today,start_half:0,end_half:0,status:'provisional'});
+    assert.equal((await request(direct,ROOT)).status,302);
+    assert.equal((await request(direct,ROOT+'/activer',{form:{}})).status,401);
+    const login=await request(direct,'/login',{form:{password:'fixture-agenda'}});
+    const cookie=login.headers['set-cookie'][0].split(';')[0];
+    assert.match((await request(direct,'/agenda',{cookie})).text,/Partager mes disponibilités/);
+    const owner=await request(direct,ROOT,{cookie});
+    const csrf=owner.text.match(/name="csrf" value="([^"]+)"/)[1];
+    assert.equal((await request(direct,ROOT+'/activer',{cookie,form:{csrf:'wrong'}})).status,403);
+    assert.equal((await request(direct,ROOT+'/activer',{cookie,form:{csrf}})).status,302);
+    const page=await request(direct,ROOT,{cookie});
+    const href=page.text.match(/id="agenda-client-link"[^>]+value="([^"]+)"/)[1];
+    assert.ok(href.startsWith(ORIGIN+'/disponibilites/'));
+    assert.match(page.text,/Copier le lien/);
+    assert.ok(!JSON.stringify(db.chantiers().agendaShare.read()).includes(href.split('/').at(-1)));
+    const publicPath=new URL(href).pathname;
+    const month=await request(direct,publicPath);
+    assert.match(month.text,/aria-current="page">Mois/);
+    assert.match(month.text,/<span class="partial">½ libre/);
+    assert.doesNotMatch(month.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button|<script/i);
+    const external=await request(direct,publicPath+'?vue=semaine');
+    assert.equal(external.status,200);
+    assert.match(external.headers['cache-control'],/no-store/);
+    assert.equal(external.headers['referrer-policy'],'no-referrer');
+    assert.match(external.headers['x-robots-tag'],/noindex/);
+    assert.match(external.text,/>Occupé<\/span><\/td><td><span class="free">Libre/);
+    assert.doesNotMatch(external.text,/Chantier privé|Rue confidentielle|Nom du client|<form|<button|<script|csrf|réserver|proposer/i);
+    assert.equal((await request(direct,publicPath,{form:{date:today}})).status,405);
+    assert.equal((await request(ingress,publicPath)).status,404);
+    assert.equal((await request(direct,publicPath,{host:'autre.example.invalid'})).status,404);
+    assert.equal((await request(direct,'/disponibilites/invalide')).status,404);
+    assert.equal((await request(direct,ROOT+'/desactiver',{cookie,form:{csrf}})).status,302);
+    assert.equal((await request(direct,publicPath)).status,404);
+    assert.equal(db.chantiers().get(p).name,'Chantier privé 82');
+  }finally{await Promise.all([direct,ingress].map(s=>new Promise(r=>s.close(r))));db.closeDatabase();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('demi-journées Bruxelles : DST, événement de jour et fin exclusive; panne Google sans faux Libre',()=>{
+  const day='2027-03-28';
+  assert.equal(new Date(localTime(day,8)).toISOString(),'2027-03-28T06:00:00.000Z');
+  assert.equal(new Date(localTime('2027-03-27',8)).toISOString(),'2027-03-27T07:00:00.000Z');
+  assert.deepEqual(availability([day],[],[{start:localTime(day,11),end:localTime(day,12)}])[0].halves,['Occupé','Libre']);
+  assert.deepEqual(availability([day],[],[{start:localTime(day,12),end:localTime(day,13)}])[0].halves,['Libre','Occupé']);
+  assert.deepEqual(availability([day],[],[{start:localTime(day,7),end:localTime(day,19)}])[0].halves,['Occupé','Occupé']);
+  const slot={start_day:day,end_day:day,start_half:1,end_half:1};
+  assert.deepEqual(availability([day],[slot],null)[0].halves,['À vérifier','Occupé']);
+});
+
+test('Google Agenda : PKCE, état à usage unique, calendrier choisi, lecture seule et erreurs bloquantes',async()=>{
+  const cfg=configuration({},{
+    agenda_share_url:ORIGIN,google_agenda_client:'fixture.apps.googleusercontent.com',google_agenda_secret:'fixture',google_agenda_calendar:'atelier@example.invalid',
+  });
+  assert.equal(cfg.google.redirectUri,ORIGIN+CALLBACK);
+  assert.equal(configuration({BATIBOT_AGENDA_SHARE_ORIGIN:'http://example.invalid'},{}).origin,'');
+  const sent=[];
+  let fail=false;
+  const g=googleAgenda(cfg.google,{now:()=>Date.parse('2027-01-01T10:00:00Z'),request:async(url,options)=>{
+    sent.push({url,options});
+    const grant=options.body instanceof URLSearchParams?options.body.get('grant_type'):'';
+    if(grant)return Response.json({access_token:'access-fixture',refresh_token:'refresh-fixture',expires_in:3600,scope:SCOPE});
+    return Response.json({calendars:{'atelier@example.invalid':fail?{errors:[{reason:'notFound'}],busy:[]}:{
+      busy:[{start:'2027-01-01T09:00:00Z',end:'2027-01-01T10:00:00Z',summary:'Titre à ignorer'}],
+    }}});
+  }});
+  const flow=g.begin(),url=new URL(flow.url);
+  assert.equal(url.searchParams.get('scope'),SCOPE);
+  assert.equal(url.searchParams.get('access_type'),'offline');
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  await assert.rejects(g.complete({state:flow.state,cookie:'wrong',code:'sample'}));
+  assert.equal(sent.length,0);
+  assert.equal(await g.complete({state:flow.state,cookie:flow.state,code:'sample'}),'refresh-fixture');
+  const {createHash}=require('node:crypto');
+  assert.equal(createHash('sha256').update(sent[0].options.body.get('code_verifier')).digest('base64url'),url.searchParams.get('code_challenge'));
+  await assert.rejects(g.complete({state:flow.state,cookie:flow.state,code:'sample'}));
+  const from=Date.parse('2027-01-01'), to=Date.parse('2027-01-02');
+  const periods=await g.busy('refresh-fixture',from,to);
+  assert.deepEqual(periods,[{start:Date.parse('2027-01-01T09:00:00Z'),end:Date.parse('2027-01-01T10:00:00Z')}]);
+  assert.match(sent.at(-1).url,/\/freeBusy$/);
+  assert.deepEqual(JSON.parse(sent.at(-1).options.body).items,[{id:'atelier@example.invalid'}]);
+  await g.busy('refresh-fixture',from,to);
+  assert.equal(sent.length,3);
+  fail=true;
+  await assert.rejects(g.busy('refresh-fixture',from,to+86400000));
+});
+
+test('partage avec Google simulé : seuls les statuts sont rendus, panne visible, déconnexion révoque le lien',async()=>{
+  const conf=configuration({},{
+    agenda_share_url:ORIGIN,google_agenda_client:'fixture.apps.googleusercontent.com',google_agenda_secret:'fixture',
+  });
+  const state={share:null,google:null};
+  const store={read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
+  const utc=Date.parse('2027-01-01T10:00:00Z');
+  let clock=utc,fail=false;
+  const e=express();
+  e.set('view engine','ejs');e.set('views',path.join(__dirname,'../views'));
+  e.use(express.urlencoded({extended:false}));
+  e.use((req,res,next)=>{req.direct=true;next();});
+  const shared=createAgendaShare({config:conf,store:()=>store,agenda:()=>({occupancy:()=>[]}),secret:()=>Buffer.alloc(32,1),
+    render:(req,res,_view,data)=>res.json(data),redirect:(req,res,target)=>res.redirect(target),
+    readCookies:req=>Object.fromEntries((req.headers.cookie||'').split(';').map(s=>s.trim().split('='))),
+    now:()=>clock,request:async(url,options)=>{
+      if(url.endsWith('/token'))return Response.json({access_token:'test-access',refresh_token:'test-refresh',expires_in:3600,scope:SCOPE});
+      if(fail)return Response.json({}, {status:503});
+      return Response.json({calendars:{primary:{busy:[{start:'2027-01-01T08:00:00Z',end:'2027-01-01T11:00:00Z',summary:'Nom personnel secret'}]}}});
+    }});
+  shared.openPublic(e);shared.openOwner(e);
+  const s=await listen(e);
+  try{
+    const f=async uri=>JSON.parse((await request(s,uri)).text);
+    const {csrf}=await f(ROOT);
+    const start=await request(s,ROOT+'/google',{form:{csrf}});
+    assert.equal(start.status,302);
+    const cookie=start.headers['set-cookie'][0].split(';')[0];
+    const stateParam=new URL(start.headers.location).searchParams.get('state');
+    assert.equal((await request(s,CALLBACK+'?state='+stateParam+'&code=mock',{cookie})).headers.location,ROOT+'?etat=connected');
+    assert.equal((await f(ROOT)).googleConnected,true);
+    assert.doesNotMatch(JSON.stringify(state),/test-refresh/);
+    await request(s,ROOT+'/activer',{form:{csrf}});
+    const link=new URL((await f(ROOT)).link).pathname;
+    assert.equal((await request(s,link)).status,200);
+    const jan=(await request(s,link)).text;
+    assert.match(jan,/janvier 2027/);
+    assert.match(jan,/vue=mois&amp;jour=2027-02-01[^>]*Mois suivant/);
+    const feb=(await request(s,link+'?vue=mois&jour=2027-02-01')).text;
+    assert.match(feb,/février 2027/);
+    assert.match(feb,/vue=mois&amp;jour=2027-01-01[^>]*Mois précédent/);
+    const mar=(await request(s,link+'?vue=mois&jour=2027-03-01')).text;
+    assert.doesNotMatch(mar,/Mois suivant|vue=mois&amp;jour=2027-04-01/);
+    const text=(await request(s,link+'?vue=semaine')).text;
+    assert.match(text,/>Occupé<\/span><\/td><td><span class="free">Libre/);
+    assert.doesNotMatch(text,/Nom personnel secret|test-refresh|test-access/);
+    clock+=61000;fail=true;
+    const uncertain=await request(s,link+'?vue=semaine');
+    assert.match((await request(s,link)).text,/<span class="unknown">À vérifier/);
+    assert.doesNotMatch((await request(s,link)).text,/<span class="free">Libre/);
+    assert.match(uncertain.text,/À vérifier/);
+    assert.doesNotMatch(uncertain.text,/>Libre</);
+    await request(s,ROOT+'/google/deconnecter',{form:{csrf}});
+    assert.equal((await request(s,link)).status,404);
+    await request(s,ROOT+'/activer',{form:{csrf}});
+    const newLink=new URL((await f(ROOT)).link).pathname;
+    clock+=31*86400000;
+    assert.equal((await request(s,newLink)).status,404);
+  }finally{await new Promise(r=>s.close(r));}
+});

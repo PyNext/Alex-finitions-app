@@ -55,7 +55,7 @@ test('planification hebdomadaire par demi-journées, chevauchement visible, édi
   assert.match(html,/Provisoire · 1 jour/);
   assert.match(html,/Peinture test/);
   assert.match(html,/Chevauchement/);
-  assert.match(html,/\+ Libre/);
+  assert.match(html,/Planifier le .*matin/);
   assert.match(html,/Semaine suivante/);
   assert.doesNotMatch(await(await request('/agenda?semaine=2026-12-14')).text(),/Rénovation test/);
   const edit='/agenda/'+slot.id+'/modifier';
@@ -73,4 +73,50 @@ test('planification hebdomadaire par demi-journées, chevauchement visible, édi
   assert.equal(db.chantiers().get(a).name,'Rénovation test');
   assert.equal(db.chantiers().get(a).archived,0);
   assert.equal((await request(edit)).status,404);
+});
+
+test('le mois montre les week-ends à droite et les barres débordent correctement sur janvier',async()=>{
+  const a=project('Chantier de fin d’année');
+  const fields={chantier_id:a,start_day:'2026-12-30',end_day:'2027-01-06',start_half:0,end_half:1,status:'confirmed',vue:'mois'};
+  const created=await request('/agenda',fields);
+  assert.equal(created.headers.get('location'),base+'/agenda?vue=mois&jour=2026-12-30&enregistre=1');
+  const dec=await(await request('/agenda?vue=mois&jour=2026-12-31')).text();
+  assert.match(dec,/décembre 2026/);
+  assert.equal((dec.match(/class="agenda-date/g)||[]).length,35);
+  assert.match(dec,/agenda-weekend">Sam<\/span>\s*<span class="agenda-weekend">Dim/);
+  assert.match(dec,/semaine=2026-12-28&amp;jour=2026-12-31">Semaine/);
+  assert.match(dec,/vue=mois&amp;jour=2027-01-31" aria-label="Mois suivant"/);
+  assert.match(dec,/grid-column:3 \/ span 5;grid-row:2[^\n]*Chantier de fin d’année/);
+  const jan=await(await request('/agenda?vue=mois&jour=2027-01-31')).text();
+  assert.match(jan,/janvier 2027/);
+  assert.match(jan,/vue=mois&amp;jour=2027-02-28" aria-label="Mois suivant"/);
+  assert.match(jan,/grid-column:1 \/ span 3;grid-row:2[^\n]*Chantier de fin d’année/);
+  const slot=db.chantiers().agenda.list('2026-12-30','2026-12-30')[0];
+  const edit='/agenda/'+slot.id+'/modifier';
+  const form=await(await request(edit+'?vue=mois&origine=2027-01-31')).text();
+  assert.match(form,/agenda\?vue=mois&amp;jour=2027-01-31">Retour à l’agenda/);
+  const failed=await request(edit,{...fields,origine:'2027-01-31',end_day:'2025-01-01'});
+  assert.equal(failed.status,400);
+  assert.match(await failed.text(),/agenda\?vue=mois&amp;jour=2027-01-31">Retour à l’agenda/);
+  const removed=await request('/agenda/'+slot.id+'/retirer',{vue:'mois',origine:'2027-01-31'});
+  assert.equal(removed.headers.get('location'),base+'/agenda?vue=mois&jour=2027-01-31&retire=1');
+  assert.equal(db.chantiers().get(a).name,'Chantier de fin d’année');
+});
+
+test('la semaine sépare correctement journées complètes et extrémités en demi-journée',async()=>{
+  const a=project('Chantier avec demi-journées');
+  const fields={chantier_id:a,start_day:'2027-03-26',end_day:'2027-03-29',start_half:1,end_half:0,status:'provisional'};
+  assert.equal((await request('/agenda',fields)).status,302);
+  const week=await(await request('/agenda?semaine=2027-03-22&jour=2027-03-26')).text();
+  const [whole,day]=week.split('agenda-band-label">Matin');
+  const [morning,afternoon]=day.split('agenda-band-label">Après-midi');
+  assert.match(whole,/grid-column:6 \/ span 2;grid-row:2[^\n]*Chantier avec demi-journées/);
+  assert.doesNotMatch(morning,/Chantier avec demi-journées/);
+  assert.match(afternoon,/Chantier avec demi-journées/);
+  assert.match(week,/vue=mois&amp;jour=2027-03-26"[^>]*>Mois/);
+  const next=await(await request('/agenda?semaine=2027-03-29&jour=2027-04-02')).text();
+  assert.match(next,/29 mars au 4 avr. 2027/);
+  const [full2,day2]=next.split('agenda-band-label">Matin');
+  assert.doesNotMatch(full2,/Chantier avec demi-journées/);
+  assert.match(day2.split('agenda-band-label">Après-midi')[0],/Chantier avec demi-journées/);
 });

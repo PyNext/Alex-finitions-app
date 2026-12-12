@@ -1,3 +1,12 @@
+## 1.8.77
+
+- Agenda : lien client non répertorié, révocable et valable 30 jours. Vues Mois et Semaine, sans réservation, proposition ni détail privé.
+- Connexion optionnelle à Google Agenda pour bloquer les plages occupées, en lecture seule et sans noms ni détails.
+
+## 1.8.76
+
+- Agenda : vues Mois et Semaine, week-ends ombrés, chantiers sur plusieurs jours et accès direct aux créneaux. La planification par demi-journée et les créneaux existants sont conservés.
+
 ## 1.8.75
 
 - Ajoute « Relancer » aux factures en retard avec un solde à payer. Le brouillon reprend le solde restant et la communication de paiement. Aucun envoi automatique.
