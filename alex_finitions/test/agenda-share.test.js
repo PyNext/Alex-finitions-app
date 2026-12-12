@@ -198,6 +198,8 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
       if(fail&&!pro)return Response.json({}, {status:503});
       const query=JSON.parse(options.body);
       freeBusyWindows.push(query.timeMax);
+      if(Date.parse(query.timeMax)-Date.parse(query.timeMin)>32*86400000)
+        return Response.json({error:{message:'Plage de test trop longue'}},{status:400});
       const requested=query.items.map(x=>x.id);
       const busyMain=pro?{start:'2027-01-05T13:00:00Z',end:'2027-01-05T16:00:00Z'}
         :{start:'2027-01-04T08:00:00Z',end:'2027-01-04T11:00:00Z',summary:'Nom personnel secret'};
@@ -265,7 +267,7 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.match(july,/jeudi 1 juillet : matin occupé, après-midi libre/);
     assert.doesNotMatch(july,/Mois suivant|vue=mois&amp;jour=2027-08-01|vendredi 2 juillet :/);
     assert.match((await request(s,link+'?vue=mois&jour=2027-07-02')).text,/janvier 2027/);
-    assert.equal(freeBusyWindows.at(-1),'2027-07-01T22:00:00.000Z');
+    assert.ok(freeBusyWindows.includes('2027-07-01T22:00:00.000Z'));
     const text=(await request(s,link+'?vue=semaine&jour=2027-01-04')).text;
     assert.match(text,/occupé de 09:00 à 12:00/);
     assert.doesNotMatch(text,/Nom personnel secret|Projet confidentiel|test-refresh|test-access|@example\.invalid/);
@@ -299,7 +301,10 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.match(calendarView,/occupé de 16:30 à 17:00/);
     assert.deepEqual((await f(ROOT)).accounts.map(x=>x.count),[2,1]);
     failFamily=true;clock+=61000;
+    const requestCount=freeBusyWindows.length;
     const diagnostic=await f(ROOT+'/google/verification');
+    assert.ok(freeBusyWindows.length-requestCount>=7);
+    assert.ok(freeBusyWindows.slice(requestCount).some(t=>t.startsWith('2027-07-01')));
     const prive=diagnostic.results.find(x=>x.label==='Privé');
     assert.deepEqual(prive.entries.map(x=>[x.name,x.ok]),[['Personnel',true],['Famille',false]]);
     assert.match(prive.entries.find(x=>x.name==='Famille').message,/Google ne trouve pas/);

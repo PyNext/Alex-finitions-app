@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <header class="page-head"><h1>Vérifier mes agendas</h1></header>
-<p>Ce test vérifie les disponibilités des six prochains mois, comme le lien client. Il ne modifie aucun agenda.</p>
+<p>Ce test vérifie les disponibilités des six prochains mois, par tranches de 30 jours. Il ne modifie aucun agenda.</p>
 <% if(unknown) { %><p class="notice">Batibot ne peut pas lire la connexion enregistrée. Reconnecte ton compte.</p><% } %>
 <% if(!results.length&&!unknown) { %><p class="notice">Aucun compte Google n’est connecté.</p><% } %>
 <% for(const group of results) { %>

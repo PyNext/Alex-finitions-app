@@ -1,3 +1,7 @@
+## 1.8.85
+
+- Agenda Google : la vue client demande uniquement la période affichée. Le diagnostic privé vérifie les six mois par tranches courtes, sans modifier les connexions.
+
 ## 1.8.84
 
 - Agenda client : six mois glissants de disponibilités, avec la même période dans le diagnostic Google. La durée de validité du lien ne change pas.

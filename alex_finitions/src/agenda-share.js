@@ -138,19 +138,23 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       results.some(x=>x.status==='reconnect')?'reconnect':'';
     return {slots:results.flatMap(x=>x.slots||[]),warning};
   }
-  async function checkSources(state,today,showNames=false) {
+  async function checkSources(state,windows,showNames=false) {
     return Promise.all(profiles.filter(key=>state.google[key]).map(async key=>{
       const account=state.google[key],ids=selectedIds(account);
       const group={label:labels[key],calendarUrl:chooserPath(key)};
       if(!matchesConfig(state,key)){
         return {...group,entries:[],reason:'reconnect',busy:null};
       }
-      const provider=providers[key],min=localTime(today,0),max=localTime(addDays(lastShareDay(today),1),0);
-      const [busy,list]=await Promise.all([
-        provider.busyFor(account.credential,min,max,ids).catch(error=>({periods:[],incomplete:true,reason:error?.kind||'google-unavailable',
-          checks:ids.map(id=>({id,reason:error?.kind||'google-unavailable'}))})),
+      const provider=providers[key];
+      const readWindow=([from,to])=>provider.busyFor(account.credential,localTime(from,0),localTime(to,0),ids)
+        .catch(error=>({periods:[],incomplete:true,reason:error?.kind||'google-unavailable',
+          checks:ids.map(id=>({id,reason:error?.kind||'google-unavailable'}))}));
+      const [checks,list]=await Promise.all([
+        Promise.all(windows.map(readWindow)),
         showNames?provider.selectedCalendars(account.credential).catch(()=>[]):[],
       ]);
+      const busy={periods:checks.flatMap(r=>r.periods),incomplete:checks.some(r=>r.incomplete),
+        checks:ids.map(id=>({id,reason:checks.flatMap(r=>r.checks).find(r=>r.id===id&&r.reason)?.reason||''}))};
       if(!showNames)return {...group,busy};
       const statuses={
         'agenda-not-found':'Google ne trouve pas cet agenda.',
@@ -193,7 +197,12 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     app.get(DIAGNOSTIC,async(req,res,next)=>{
       try{
         const before=read();
-        const results=await checkSources(before,todayISO(new Date(now())),true);
+        const today=todayISO(new Date(now())),end=addDays(lastShareDay(today),1),windows=[];
+        for(let from=today;from<end;){
+          const next=addDays(from,30),to=next<end?next:end;
+          windows.push([from,to]);from=to;
+        }
+        const results=await checkSources(before,windows,true);
         if(read().googleRevision!==before.googleRevision)return redirect(req,res,ROOT);
         return render(req,res,'agenda-diagnostic',{title:'Vérifier mes agendas',results:results.map(({label,calendarUrl,entries,reason})=>
           ({label,calendarUrl,entries,reason})),unknown:before.unreadable,back:ROOT});
@@ -278,7 +287,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         const credential=await provider.complete({state:req.query.state,code:req.query.code,cookie});
         const today=todayISO(new Date(now()));
         stage='agenda-unavailable';
-        await provider.busy(credential,localTime(today,0),localTime(addDays(lastShareDay(today),1),0));
+        await provider.busy(credential,localTime(today,0),localTime(addDays(today,7),0));
         const [email,titles]=await Promise.all([
           provider.accountEmail(credential).catch(()=>''), // Without email consent, calendar access still works.
           provider.events(credential,localTime(today,0),localTime(addDays(today,1),0)).then(()=>true,()=>false),
@@ -325,7 +334,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const days=[];
       for(let d=start;d<nextPeriod&&d<=last;d=addDays(d,1))if(d>=today)days.push(d);
       if(!days.length)return invalid();
-      const active=await checkSources(state,today);
+      const active=await checkSources(state,[[days[0],addDays(days.at(-1),1)]]);
       let unavailable=state.unreadable||(googleConfigured&&!active.length)||active.some(group=>!group.busy||group.busy.incomplete);
       let busy=active.flatMap(group=>group.busy?.periods||[]);
       const updated=read();
