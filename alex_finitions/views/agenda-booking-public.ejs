@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Demander un créneau · Batibot</title>
-<link rel="stylesheet" href="/agenda-share-public.css?v=10">
+<link rel="stylesheet" href="/agenda-share-public.css?v=11">
 </head><body><main>
 <header class="booking-top"><a class="booking-back" href="<%= back %>" aria-label="Retour au calendrier"><span aria-hidden="true">‹</span></a><p class="brand">batibot</p></header>
 <section class="availability-card booking-card">
@@ -21,12 +21,19 @@
   <form class="booking-form" action="<%= action %>" method="post">
     <input type="hidden" name="csrf" value="<%= csrf %>">
     <input type="hidden" name="vue" value="<%= origin %>">
-    <label>Créneau
-      <select name="period" required>
-        <% if(!selected) { %><option value="" selected disabled>Choisir un créneau</option><% } %>
-        <% for(const option of options) { %><option value="<%= option.key %>"<% if(option.key===selected) { %> selected<% } %>><%= option.label %> · <%= option.hours %></option><% } %>
-      </select>
-    </label>
+    <fieldset class="booking-rates" aria-describedby="booking-price-note">
+      <legend>Choisis un créneau</legend>
+      <% for(const option of options) { %>
+        <label class="booking-rate">
+          <input type="radio" name="period" value="<%= option.key %>" required<% if(option.key===selected) { %> checked<% } %>>
+          <span>
+            <strong><%= option.tariff.ttc %> TTC</strong> · <%= option.hours %>
+            <small><%= option.label %> · <%= option.tariff.htva %> € HTVA</small>
+          </span>
+        </label>
+      <% } %>
+      <p id="booking-price-note">Prix indicatifs calculés avec une TVA de <%= estimateVat %> %, déplacement inclus jusqu’à 20 km par la route à l’aller depuis Les Bons Villers. Matériel et déplacement au-delà sur devis. Le total est confirmé avant la réservation.</p>
+    </fieldset>
     <div hidden><input name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <label>Nom <input name="name" required autocomplete="name" maxlength="100" value="<%= fields.name %>"></label>
     <label>E-mail <input name="email" type="email" required autocomplete="email" maxlength="254" value="<%= fields.email %>"></label>

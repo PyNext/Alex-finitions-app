@@ -63,6 +63,11 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.match(viaMonth.text,/aria-label="Retour au calendrier"/);
     assert.match(viaMonth.text,/name="vue" value="mois"/);
     assert.match(viaMonth.text,/name="period"[\s\S]*value="journee"[\s\S]*value="matin"[\s\S]*value="apres-midi"/);
+    assert.match(viaMonth.text,/520,30\s€ TTC<\/strong> · 9 h–17 h/);
+    assert.match(viaMonth.text,/423,50\s€ TTC<\/strong> · 9 h–13 h/);
+    assert.match(viaMonth.text,/423,50\s€ TTC<\/strong> · 13 h–17 h/);
+    assert.match(viaMonth.text,/430 € HTVA/);
+    assert.match(viaMonth.text,/TVA de 21 %/);
     assert.match(viaMonth.text,/name="email"/);
     assert.doesNotMatch(monthly,/class="booking-days"/);
     assert.doesNotMatch((await req(owner+'/apercu?vue=semaine&jour='+day,null,cookie)).text,/\/demander\//);
@@ -123,11 +128,11 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.equal((await req(whole)).status,409);
     const partial=await req(formPath(halfDay)+'?vue=mois');
     assert.equal(partial.status,200);
-    assert.match(partial.text,/option value="apres-midi" selected/);
-    assert.doesNotMatch(partial.text,/option value="matin"|option value="journee"/);
+    assert.match(partial.text,/name="period" value="apres-midi" required checked/);
+    assert.doesNotMatch(partial.text,/name="period" value="(?:matin|journee)"/);
     const stale=await req(formPath(halfDay),{...fields,csrf:csrf(partial.text),vue:'mois',period:'matin'});
     assert.equal(stale.status,409);
-    assert.match(stale.text,/option value="apres-midi"/);
+    assert.match(stale.text,/name="period" value="apres-midi"/);
     assert.match(stale.text,/Fixer des étagères/);
     assert.ok(stale.text.includes('href="'+share+'?vue=mois&amp;jour='+halfDay+'"'));
     assert.match((await approve('journee')).headers.location,/indisponible/);

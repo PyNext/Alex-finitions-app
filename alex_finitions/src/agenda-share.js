@@ -36,6 +36,13 @@ const PERIODS=Object.freeze({
   matin:{label:'Matin',hours:'9 h–13 h',from:9,to:13,price:320},
   'apres-midi':{label:'Après-midi',hours:'13 h–17 h',from:13,to:17,price:320},
 });
+const BOOKING_TRAVEL=30;
+const BOOKING_ESTIMATE_VAT=21;
+const bookingEur=new Intl.NumberFormat('fr-BE',{style:'currency',currency:'EUR'});
+const bookingPrice=price=>{
+  const htva=price+BOOKING_TRAVEL;
+  return {htva,ttc:bookingEur.format(htva*(100+BOOKING_ESTIMATE_VAT)/100)};
+};
 const WEEK=7;
 const MONTH=new Intl.DateTimeFormat('fr-BE',{month:'long',year:'numeric',timeZone:'UTC'});
 const monthStart=day=>day.slice(0,7)+'-01';
@@ -247,7 +254,8 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const action=path+'/demander/'+encodeURIComponent(day)+(fixed?'/'+fixed:'');
       const fields=bookingFields(isPost?req.body:undefined);
       const page=(code,fields,message='',done=false,options=[],selected='')=>res.status(code).render('agenda-booking-public',{
-        action,back,origin,fields,message,done,showForm:options.length>0,csrf:digest,day,options,selected});
+        action,back,origin,fields,message,done,showForm:options.length>0,csrf:digest,day,
+        options:options.map(option=>({...option,tariff:bookingPrice(option.price)})),selected,estimateVat:BOOKING_ESTIMATE_VAT});
       if(isPost&&!matchesToken(req.body?.csrf,digest))return res.sendStatus(403);
       if(isPost&&req.body?.website)return page(200,{},'',true);
       if(isPost&&store().recentBookings(now()-3600000)>=40)return page(429,{},'Trop de demandes pour le moment. Réessaie plus tard.');
@@ -316,7 +324,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       return redirect(req,res,ROOT);
     });
     app.get(BOOKINGS,(req,res)=>render(req,res,'agenda-booking-owner',{
-      title:'Demandes de réservation',csrf:ownerCsrf(),bookings:store().bookingList()
+      title:'Demandes de réservation',csrf:ownerCsrf(),travelPrice:BOOKING_TRAVEL,bookings:store().bookingList()
         .map(row=>{
           const fields=fieldsOf(row);
           return {...row,selection:PERIODS[row.period],fields,

@@ -136,3 +136,10 @@ nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 .45rem;co
 .month-day.bookable-day:focus-visible, .week-booking-day:focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
 .month-day.selected-day { box-shadow:inset 0 0 0 2px currentColor; }
 .week-booking-day { display:grid; align-content:center; min-height:44px; color:inherit; text-decoration:underline; text-underline-offset:.2em; }
+
+.booking-rates { min-width:0; margin:0; padding:0; border:0; display:grid; gap:.45rem; }
+.booking-rates legend { font-weight:700; margin-bottom:.45rem; }
+.booking-form .booking-rate { display:flex; align-items:center; gap:.65rem; min-height:48px; padding:.45rem .65rem; border:1px solid #d5dae4; border-radius:.6rem; }
+.booking-form .booking-rate input[type=radio] { width:1.15rem; height:1.15rem; margin:0; flex:none; }
+.booking-rate small { display:block; font-size:.82rem; font-weight:400; }
+#booking-price-note { margin:.2rem 0 .4rem; font-size:.9rem; }
