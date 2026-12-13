@@ -53,12 +53,23 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.equal((await req(queue)).status,302);
     assert.equal((await req(owner+'/reservations',{csrf:admin,enabled:'1'},cookie)).status,302);
     const publicLink=share+'?vue=semaine&jour='+day;
-    assert.match((await req(publicLink)).text,/Demander un créneau/);
+    const weekly=(await req(publicLink)).text;
+    assert.match(weekly,/Appuie sur un jour libre pour demander un créneau/);
+    assert.ok(weekly.includes('href="'+formPath(day)+'?vue=semaine"'));
+    const monthly=(await req(share+'?vue=mois&jour='+day)).text;
+    assert.ok(monthly.includes('href="'+formPath(day)+'?vue=mois"'));
+    const viaMonth=await req(formPath(day)+'?vue=mois');
+    assert.ok(viaMonth.text.includes('href="'+share+'?vue=mois&amp;jour='+day+'"'));
+    assert.match(viaMonth.text,/aria-label="Retour au calendrier"/);
+    assert.match(viaMonth.text,/name="vue" value="mois"/);
+    assert.match(viaMonth.text,/name="period"[\s\S]*value="journee"[\s\S]*value="matin"[\s\S]*value="apres-midi"/);
+    assert.match(viaMonth.text,/name="email"/);
+    assert.doesNotMatch(monthly,/class="booking-days"/);
     assert.doesNotMatch((await req(owner+'/apercu?vue=semaine&jour='+day,null,cookie)).text,/\/demander\//);
     assert.equal((await req(formPath(weekend))).status,409);
     assert.equal((await req(formPath(day),null,null,'wrong.example')).status,404);
     const form=(await req(formPath(day)));
-    const fields={csrf:csrf(form.text),name:'Client <script>privé</script>',email:'client@example.invalid',
+    const fields={csrf:csrf(form.text),period:'journee',name:'Client <script>privé</script>',email:'client@example.invalid',
       phone:'0470123456',address:'Rue confidentielle',tasks:'Fixer des étagères',materials:'Vis',contact:'Téléphone'};
     assert.equal((await req(formPath(day),{...fields,csrf:'no'})).status,403);
     assert.equal((await req(formPath(day),{...fields,tasks:''})).status,400);
@@ -110,6 +121,15 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.equal((await req(morning)).status,409);
     assert.equal((await req(afternoon)).status,200);
     assert.equal((await req(whole)).status,409);
+    const partial=await req(formPath(halfDay)+'?vue=mois');
+    assert.equal(partial.status,200);
+    assert.match(partial.text,/option value="apres-midi" selected/);
+    assert.doesNotMatch(partial.text,/option value="matin"|option value="journee"/);
+    const stale=await req(formPath(halfDay),{...fields,csrf:csrf(partial.text),vue:'mois',period:'matin'});
+    assert.equal(stale.status,409);
+    assert.match(stale.text,/option value="apres-midi"/);
+    assert.match(stale.text,/Fixer des étagères/);
+    assert.ok(stale.text.includes('href="'+share+'?vue=mois&amp;jour='+halfDay+'"'));
     assert.match((await approve('journee')).headers.location,/indisponible/);
     assert.doesNotMatch((await approve('apres-midi')).headers.location,/indisponible/);
     assert.equal((await req(afternoon)).status,409);

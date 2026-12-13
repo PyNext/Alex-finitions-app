@@ -1,3 +1,8 @@
+## 1.8.88
+
+- Agenda client : un appui sur le jour ouvre le formulaire et le choix des plages encore libres.
+- La flèche de retour conserve la date et la vue Mois ou Semaine.
+
 ## 1.8.87
 
 - Agenda : une demande de réservation crée ou réutilise la fiche client en préservant ses coordonnées.

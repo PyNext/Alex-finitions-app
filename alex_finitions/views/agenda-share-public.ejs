@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=9">
+  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=10">
 </head>
 <body class="<%= view==='mois'?'month-view':'week-view' %>">
   <main>
@@ -18,6 +18,7 @@
       <a href="<%= weekLink %>"<% if(view==='semaine') { %> aria-current="page"<% } %>>Semaine</a>
     </nav></header>
     <% if(googleUnavailable) { %><p class="warning" role="status">Une partie des disponibilités n’a pas pu être vérifiée.</p><% } %>
+    <% if(bookingAllowed) { %><p class="booking-instruction">Appuie sur un jour libre pour demander un créneau.</p><% } %>
     <% if(view==='mois') { %>
       <div class="period month-period">
         <% if(previous) { %><a href="<%= previous %>" data-agenda-previous aria-label="Mois précédent">‹</a><% } else { %><span></span><% } %>
@@ -32,7 +33,7 @@
           <% for (const row of monthRows) { %><tr>
             <% for (const [i,d] of row.entries()) { %><td class="<%= [i>=5?'weekend':'',d.status?'day-'+d.status:''].filter(Boolean).join(' ') %>">
               <% if(d.link) { %>
-                <a class="month-day" href="<%= d.link %>"<% if(d.today) { %> aria-current="date"<% } %> aria-label="<%= d.label %> : matin <%= d.halves[0].toLowerCase() %>, après-midi <%= d.halves[1].toLowerCase() %>">
+                <a class="month-day<%= d.bookable?' bookable-day':'' %><%= d.selected?' selected-day':'' %>" href="<%= d.link %>"<% if(d.today) { %> aria-current="date"<% } %> aria-label="<%= d.label %> : matin <%= d.halves[0].toLowerCase() %>, après-midi <%= d.halves[1].toLowerCase() %><%= d.bookable?' · Demander un créneau':'' %>">
                   <strong><%= d.number %></strong><span class="<%= d.status %>"><%= d.visual %></span>
                 </a>
               <% } else if(d.number!==null) { %><span class="outside"><%= d.number %></span><% } %>
@@ -52,8 +53,10 @@
           <span aria-hidden="true"></span>
           <% for(const d of timeline) { %>
             <div class="timeline-day<%= d.weekend?' weekend':'' %><%= !d.available?' outside':'' %><%= d.id==='jour-'+anchor?' selected':'' %>">
-              <small><%= d.weekday %></small>
-              <strong><%= d.number %></strong>
+              <% const booking=bookingLinks[d.id.slice(5)]; %>
+              <% if(booking) { %>
+                <a class="week-booking-day" href="<%= booking %>" aria-label="<%= d.label %> : demander un créneau"><small><%= d.weekday %></small><strong><%= d.number %></strong></a>
+              <% } else { %><small><%= d.weekday %></small><strong><%= d.number %></strong><% } %>
               <% if(d.holiday) { %><span class="timeline-holiday-tag" title="<%= d.holiday %>">Férié</span><% } else if(d.available&&d.weekend) { %><span class="timeline-holiday-tag">Fermé</span><% } %>
             </div>
           <% } %>
@@ -104,21 +107,6 @@
       </section>
     <% } %>
     </section>
-    <% if(bookingDays.length) { %>
-    <section class="availability-card booking-card">
-      <h2>Demander un créneau</h2>
-      <p>Choisis une journée ou une demi-journée libre. Le créneau n’est bloqué qu’après confirmation.</p>
-      <ul class="booking-days">
-      <% for(const option of bookingDays) { %><li>
-        <strong><%= option.label %></strong>
-        <div class="booking-choices">
-          <% for(const choice of option.choices) { %>
-          <a href="<%= choice.href %>" aria-label="<%= option.label %> · <%= choice.label %> · <%= choice.hours %>"><%= choice.hours %></a>
-          <% } %>
-        </div></li><% } %>
-      </ul>
-    </section>
-    <% } %>
     <p class="availability-timezone">Horaire de Bruxelles</p>
   </main>
   <script nonce="<%= scriptNonce %>" src="<%= assetBase %>/agenda-swipe.js?v=3" defer></script>

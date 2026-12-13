@@ -280,10 +280,10 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     await request(s,ROOT+'/reservations',{form:{csrf,enabled:'1'}});
     const bookingForm=await request(s,link+'/demander/2027-01-06');
     assert.equal(bookingForm.status,200);
-    assert.equal((await request(s,link+'/demander/2027-01-04')).status,409);
+    assert.equal((await request(s,link+'/demander/2027-01-04/journee')).status,409);
     fail=true;
     const rejected=await request(s,link+'/demander/2027-01-06',{form:{
-      csrf:bookingForm.text.match(/name="csrf" value="([^"]+)"/)[1],name:'Client',email:'client@example.invalid',
+      csrf:bookingForm.text.match(/name="csrf" value="([^"]+)"/)[1],period:'journee',name:'Client',email:'client@example.invalid',
       phone:'0470123456',address:'Rue test',tasks:'Travaux',materials:'Aucun',
     }});
     assert.equal(rejected.status,409);

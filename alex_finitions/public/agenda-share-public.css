@@ -129,7 +129,10 @@ nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 .45rem;co
 .booking-form label { display: grid; gap: .25rem; font-weight: 600; }
 .booking-form :is(input:not([type=hidden]),textarea,select) { font: inherit; width: 100%; padding: .6rem; border: 1px solid #aeb8c9; border-radius: .5rem; }
 .booking-button { background: #1d4ed8; color: white; border: 0; border-radius: .5rem; padding: .75rem; min-height: 44px; font: inherit; cursor: pointer; }
-.booking-days { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: .5rem; }
-.booking-days a { display: inline-flex; align-items: center; min-height: 44px; padding: .25rem .65rem; border: 1px solid #aeb8c9; border-radius: .5rem; }
-.booking-days li { display: grid; align-content: start; gap: .35rem; padding: .5rem; border: 1px solid #d5dae4; border-radius: .6rem; }
-.booking-choices { display: flex; flex-wrap: wrap; gap: .25rem; }
+ .booking-top { display:flex; align-items:center; gap:.65rem; margin-bottom: .75rem; }
+.booking-top .brand { margin: 0; }
+.booking-back { display:inline-grid; place-items:center; width:44px; height:44px; border:1px solid #d5dae4; border-radius:.6rem; color:inherit; font-size:1.75rem; text-decoration:none; }
+.booking-instruction { margin:.6rem 0 1rem; font-weight:650; }
+.month-day.bookable-day:focus-visible, .week-booking-day:focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
+.month-day.selected-day { box-shadow:inset 0 0 0 2px currentColor; }
+.week-booking-day { display:grid; align-content:center; min-height:44px; color:inherit; text-decoration:underline; text-underline-offset:.2em; }
