@@ -24,6 +24,7 @@
   <% if(showForm) { %>
   <form class="booking-form" action="<%= action %>" method="post">
     <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="tarifs" value="<%= quoteVersion %>">
     <input type="hidden" name="vue" value="<%= origin %>">
     <fieldset class="booking-rates" aria-describedby="booking-price-note">
       <legend>Choisis un créneau</legend>
@@ -37,6 +38,7 @@
         </label>
       <% } %>
       <p id="booking-price-note">Prix indicatifs calculés avec une TVA de <%= estimateVat %> %, déplacement inclus jusqu’à 20 km par la route à l’aller depuis Les Bons Villers. Matériel et déplacement au-delà sur devis. Le total est confirmé avant la réservation.</p>
+      <p>Tarif horaire de référence : <%= hourly.ttc %> TTC/h (<%= hourly.htva %> € HTVA/h), hors déplacement. Seules les journées et demi-journées se demandent en ligne.</p>
     </fieldset>
     <div hidden><input name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <label>Nom <input name="name" required autocomplete="name" maxlength="100" value="<%= fields.name %>"></label>

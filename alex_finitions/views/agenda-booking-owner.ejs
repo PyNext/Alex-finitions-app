@@ -19,7 +19,7 @@
     <p>Contact souhaité : <%= f.contact %></p>
   <% } else { %><p>Les coordonnées de cette demande ne sont pas lisibles.</p><% } %>
   <% if(booking.status==='pending'&&f) { %>
-  <p><strong>Base : <%= booking.selection.price %> € HTVA + <%= travelPrice %> € HTVA jusqu’à 20 km par la route à l’aller depuis Les Bons Villers.</strong> Vérifie le trajet et le matériel. Au-delà, confirme le déplacement sur devis. Communique le total TVA comprise au particulier avant son accord.</p>
+  <p><strong>Base : <%= booking.price %> € HTVA + <%= travelPrice %> € HTVA jusqu’à 20 km par la route à l’aller depuis Les Bons Villers.</strong> Vérifie le trajet et le matériel. Au-delà, confirme le déplacement sur devis. Communique le total TVA comprise au particulier avant son accord.</p>
   <form class="stack" method="post" action="<%= base %>/agenda/demandes/<%= booking.id %>/valider">
     <input type="hidden" name="csrf" value="<%= csrf %>">
     <label><input type="checkbox" name="accord" value="1" required> Le client a accepté le prix total et le créneau.</label>

@@ -8,6 +8,9 @@ function createAgendaShareStore(sql) {
     id INTEGER PRIMARY KEY CHECK(id=1), share TEXT, google TEXT
   ); INSERT OR IGNORE INTO agenda_share_options(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS agenda_booking_mode (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS agenda_booking_rates (
+      id INTEGER PRIMARY KEY CHECK(id=1), hourly INTEGER NOT NULL, half INTEGER NOT NULL, day INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS agenda_booking_requests (
       id INTEGER PRIMARY KEY, day TEXT NOT NULL, period TEXT NOT NULL CHECK(period IN ('journee','matin','apres-midi')), created INTEGER NOT NULL,
       details TEXT NOT NULL, fingerprint TEXT NOT NULL,
@@ -23,6 +26,8 @@ function createAgendaShareStore(sql) {
     read:()=>read.get(),
     bookingsEnabled:()=>Boolean(sql.prepare('SELECT enabled FROM agenda_booking_mode WHERE id=1').get()?.enabled),
     enableBookings:value=>sql.prepare('INSERT INTO agenda_booking_mode(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(value)),
+    bookingRates:()=>sql.prepare('SELECT hourly,half,day FROM agenda_booking_rates WHERE id=1').get(),
+    setBookingRates:({hourly,half,day})=>sql.prepare('INSERT INTO agenda_booking_rates(id,hourly,half,day) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET hourly=excluded.hourly, half=excluded.half, day=excluded.day').run(hourly,half,day),
     book:(day,period,created,details,fingerprint)=>sql.prepare('INSERT OR IGNORE INTO agenda_booking_requests(day,period,created,details,fingerprint) VALUES(?,?,?,?,?)').run(day,period,created,details,fingerprint),
     booking:key=>sql.prepare('SELECT * FROM agenda_booking_requests WHERE id=?').get(key),
     bookingList:()=>sql.prepare("SELECT * FROM agenda_booking_requests WHERE status!='closed' OR notice_state IN ('sending','failed','uncertain') ORDER BY status='pending' DESC, day, id DESC").all(),

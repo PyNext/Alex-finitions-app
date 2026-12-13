@@ -231,6 +231,38 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     await req(owner+'/reservations',{csrf:admin,enabled:'0'},cookie);
     assert.equal((await req(formPath(day))).status,404);
     assert.match((await req(publicLink)).text,/09:00–17:00/);
+
+    const ratesPage=await req(owner,null,cookie);
+    assert.match(ratesPage.text,/id="agenda-client-link" type="text" readonly hidden/);
+    assert.match(ratesPage.text,/name="hourly"[^>]+value="50,00"/);
+    assert.match(ratesPage.text,/name="half"[^>]+value="320,00"/);
+    assert.match(ratesPage.text,/name="day"[^>]+value="400,00"/);
+    assert.equal((await req(owner+'/tarifs',{csrf:admin,hourly:'52',half:'330',day:'450'})).status,401);
+    assert.equal((await req(owner+'/tarifs',{csrf:'bad',hourly:'52',half:'330',day:'450'},cookie)).status,403);
+    assert.match((await req(owner+'/tarifs',{csrf:admin,hourly:'52.123',half:'330',day:'450'},cookie)).headers.location,/tarifs-invalides/);
+    assert.equal(db.chantiers().agendaShare.bookingRates(),undefined);
+    await req(owner+'/reservations',{csrf:admin,enabled:'1'},cookie);
+    const newDay=availableDays[4], live=formPath(newDay);
+    const oldForm=await req(live);
+    const field=(html,key)=>html.match(new RegExp('name="'+key+'" value="([^"]+)"'))[1];
+    const updated=await req(owner+'/tarifs',{csrf:admin,hourly:'55,25',half:'340.50',day:'450'},cookie);
+    assert.equal(updated.headers.location,owner+'?etat=tarifs#tarifs');
+    assert.deepEqual({...db.chantiers().agendaShare.bookingRates()},{hourly:5525,half:34050,day:45000});
+    const oldQuote={...fields,csrf:csrf(oldForm.text),tarifs:field(oldForm.text,'tarifs'),period:'matin'};
+    const staleQuote=await req(live,oldQuote);
+    assert.equal(staleQuote.status,409);
+    assert.match(staleQuote.text,/Les tarifs ont changé/);
+    assert.match(staleQuote.text,/Fixer des étagères/);
+    assert.match(staleQuote.text,/448,31\s€ TTC/);
+    assert.match(staleQuote.text,/580,80\s€ TTC/);
+    assert.match(staleQuote.text,/66,85\s€ TTC\/h/);
+    assert.match((await req(preview+'/demander/'+newDay,null,cookie)).text,/448,31\s€ TTC/);
+    assert.equal((await req(live,{...oldQuote,tarifs:field(staleQuote.text,'tarifs')})).status,200);
+    await req(owner+'/tarifs',{csrf:admin,hourly:'55,25',half:'399',day:'500'},cookie);
+    const savedList=await req(queue,null,cookie);
+    assert.match(savedList.text,/340,50 € HTVA/);
+    assert.match(savedList.text,/320 € HTVA/);
+    assert.doesNotMatch(savedList.text,/399 € HTVA/);
   }finally{resetTransportFactory();await Promise.all([server,ingress].map(s=>new Promise(resolve=>s.close(resolve))));fs.rmSync(dir,{recursive:true,force:true});}
 });
 

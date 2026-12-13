@@ -1,82 +1,90 @@
 <%- include('partials/head') %>
 <header class="page-head"><h1>Partager mes disponibilités</h1></header>
 <% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
-<section class="card stack">
-  <h2>Lien client</h2>
-  <p>Le client voit seulement les créneaux libres ou occupés. Il ne voit aucun nom et ne peut rien modifier. Les demandes de réservation sont facultatives.</p>
-  <% if(!googleExpected&&googleConfigured) { %><p class="notice">Aucun agenda Google connecté. Le lien signale les créneaux non vérifiés.</p>
-  <% } else if(!googleExpected) { %><p>Sans connexion Google, le lien tient compte uniquement du planning Batibot.</p><% } %>
-  <p><a class="btn secondary" href="<%= base+preview %>">Voir comme le client</a></p>
+<section class="card agenda-share-panel">
+  <div class="agenda-share-line"><h2>Lien client</h2><% if(link) { %><small>Valable jusqu’au <%= expiry %></small><% } %></div>
+  <div class="agenda-share-actions">
+    <% if(link) { %><button id="agenda-copy" type="button">Copier le lien</button><% } %>
+    <a class="btn secondary" href="<%= base+preview %>">Voir comme le client</a>
+    <% if(!link&&canEnable) { %>
+      <form method="post" action="<%= base %>/agenda/partage/activer">
+        <input type="hidden" name="csrf" value="<%= csrf %>">
+        <button type="submit">Créer un lien</button>
+      </form>
+    <% } %>
+  </div>
   <% if(link) { %>
-    <label>Lien à envoyer
-      <input id="agenda-client-link" type="url" readonly value="<%= link %>">
-    </label>
-    <span>Valable jusqu’au <%= expiry %>.</span>
-    <div class="actions">
-      <button id="agenda-copy" type="button" class="secondary">Copier le lien</button>
+    <input id="agenda-client-link" type="text" readonly hidden aria-label="Lien client à copier" value="<%= link %>">
+    <span id="agenda-copy-notice" role="status" hidden></span>
+    <div class="agenda-share-line">
+      <small>Demandes client : <strong><%= bookingsEnabled?'activées':'désactivées' %></strong></small>
+      <form method="post" action="<%= base %>/agenda/partage/reservations">
+        <input type="hidden" name="csrf" value="<%= csrf %>">
+        <input type="hidden" name="enabled" value="<%= bookingsEnabled?'0':'1' %>">
+        <button type="submit" class="secondary"><%= bookingsEnabled?'Désactiver les demandes':'Activer les demandes' %></button>
+      </form>
     </div>
-    <span id="agenda-copy-notice" role="status"></span>
-    <form class="stack" method="post" action="<%= base %>/agenda/partage/reservations">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <input type="hidden" name="enabled" value="<%= bookingsEnabled?'0':'1' %>">
-      <button type="submit" class="secondary"><%= bookingsEnabled?'Désactiver les demandes client':'Autoriser les demandes client' %></button>
-    </form>
-    <p><a href="<%= base %>/agenda/demandes">Voir les demandes<% if(pendingBookings) { %> · <%= pendingBookings %> à traiter<% } %></a></p>
-    <form method="post" action="<%= base %>/agenda/partage/desactiver">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <button type="submit" class="secondary">Désactiver le lien</button>
-    </form>
-    <script src="<%= base %>/agenda-share-copy.js?v=1" defer></script>
-  <% } else if(canEnable) { %>
-    <form method="post" action="<%= base %>/agenda/partage/activer">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <button type="submit">Créer un lien valable 30 jours</button>
-    </form>
-  <% } else { %><p>L’accès HTTPS de Batibot doit être configuré avant de créer un lien client.</p><% } %>
+    <div class="agenda-share-line">
+      <a href="<%= base %>/agenda/demandes">Voir les demandes<% if(pendingBookings) { %> · <%= pendingBookings %> à traiter<% } %></a>
+      <form method="post" action="<%= base %>/agenda/partage/desactiver">
+        <input type="hidden" name="csrf" value="<%= csrf %>">
+        <button type="submit" class="secondary">Désactiver le lien</button>
+      </form>
+    </div>
+    <script src="<%= base %>/agenda-share-copy.js?v=2" defer></script>
+  <% } else if(!canEnable) { %><small>L’accès HTTPS doit être configuré pour créer un lien client.</small><% } %>
+  <% if(!googleExpected&&googleConfigured) { %><small>Aucun agenda Google connecté : les disponibilités restent à vérifier.</small><% } %>
 </section>
-<section class="card stack">
-  <h2>Google Agenda</h2>
-  <% if(googleConfigured||googleExpected) { %><p><a class="btn secondary" href="<%= base+diagnostic %>">Vérifier mes agendas</a></p><% } %>
-  <p>Les titres sont visibles uniquement dans ton agenda Batibot. Le client voit seulement les plages libres ou occupées. Batibot ne modifie aucun rendez-vous Google.</p>
-  <% if(googleConfigured&&needsDirect) { %>
-    <a class="btn secondary" href="<%= directOwner %>" rel="noreferrer">Ouvrir Batibot en HTTPS pour connecter Google</a>
-  <% } %>
+<details class="card agenda-share-panel" id="tarifs"<% if(ratesOpen) { %> open<% } %>>
+  <summary>Tarifs de réservation</summary>
+  <form class="agenda-rate-form" method="post" action="<%= base %>/agenda/partage/tarifs">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <div class="agenda-rate-grid">
+      <label>Heure <input type="text" inputmode="decimal" name="hourly" maxlength="8" value="<%= rates.hourly %>" aria-label="Tarif horaire en euros HTVA" required></label>
+      <label>Demi-journée <input type="text" inputmode="decimal" name="half" maxlength="8" value="<%= rates.half %>" aria-label="Tarif demi-journée en euros HTVA" required></label>
+      <label>Journée <input type="text" inputmode="decimal" name="day" maxlength="8" value="<%= rates.day %>" aria-label="Tarif journée en euros HTVA" required></label>
+    </div>
+    <small>Montants HTVA, hors déplacement. L’heure est indicative ; seules les journées et demi-journées se demandent en ligne.</small>
+    <button type="submit">Enregistrer les tarifs</button>
+  </form>
+</details>
+<section class="card agenda-share-panel">
+  <div class="agenda-share-line">
+    <h2>Google Agenda</h2>
+    <% if(googleConfigured||googleExpected) { %><a href="<%= base+diagnostic %>">Vérifier mes agendas</a><% } %>
+  </div>
+  <small>En lecture seule. Le client voit les disponibilités, jamais les noms.</small>
+  <% if(googleConfigured&&needsDirect) { %><a href="<%= directOwner %>" rel="noreferrer">Ouvrir en HTTPS pour connecter Google</a><% } %>
   <% for(const account of accounts) { %>
-    <section class="stack" aria-label="Agenda <%= account.label %>">
-      <h3>Agenda <%= account.label %></h3>
-      <% if(account.connected&&account.titles) { %>
-        <strong>Connecté</strong>
-      <% } else if(account.connected) { %>
-        <strong>Disponibilités connectées</strong>
-        <p>Reconnecte l’agenda pour autoriser l’affichage des titres.</p>
-      <% } else if (account.expected) { %>
-        <p>Réautorise ce compte Google pour afficher les titres des rendez-vous.</p>
-      <% } %>
-      <% if(account.configured&&!needsDirect) { %>
-        <form method="post" action="<%= base %>/agenda/partage/google">
-          <input type="hidden" name="csrf" value="<%= csrf %>">
-          <input type="hidden" name="profil" value="<%= account.key %>">
-          <button type="submit"><%= account.expected?'Reconnecter':'Connecter' %> l’agenda <%= account.label %></button>
-        </form>
-      <% } else if(!account.configured&&!account.expected) { %>
-        <p>La connexion Google Agenda reste à configurer.</p>
-      <% } %>
-      <% if(account.email) { %>
-        <p class="agenda-account-email"><%= account.email %></p>
-      <% } else if(account.connected&&account.titles) { %>
-        <small>Reconnecte ce compte pour afficher son adresse Google.</small>
-      <% } %>
-      <% if(account.connected) { %>
-        <div class="actions"><a class="btn secondary" href="<%= base+account.calendarUrl %>">Choisir les agendas <%= account.label %></a><small><%= account.count %> <%= account.count===1?'agenda affiché':'agendas affichés' %></small></div>
-      <% } %>
-      <% if(account.expected) { %>
-        <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
-          <input type="hidden" name="csrf" value="<%= csrf %>">
-          <input type="hidden" name="profil" value="<%= account.key %>">
-          <button type="submit" class="secondary">Déconnecter l’agenda <%= account.label %> et désactiver le lien client</button>
-        </form>
-      <% } %>
-    </section>
+    <% if(!account.configured&&!account.expected) { %>
+      <div class="agenda-share-account agenda-share-line"><strong>Agenda <%= account.label %></strong><small>Non configuré</small></div>
+      <% continue; %>
+    <% } %>
+    <details class="agenda-share-account" aria-label="Agenda <%= account.label %>">
+      <summary>
+        <span class="agenda-share-line"><strong>Agenda <%= account.label %></strong><small><%= account.connected?(account.count+' agenda'+(account.count===1?'':'s')):(account.expected?'À reconnecter':'Non connecté') %></small></span>
+        <% if(account.email) { %><small class="agenda-account-email"><%= account.email %></small><% } %>
+      </summary>
+      <div class="agenda-share-actions">
+        <% if(account.connected) { %><a class="btn secondary" href="<%= base+account.calendarUrl %>">Choisir les agendas <%= account.label %></a><% } %>
+        <% if(account.configured&&!needsDirect) { %>
+          <form method="post" action="<%= base %>/agenda/partage/google">
+            <input type="hidden" name="csrf" value="<%= csrf %>">
+            <input type="hidden" name="profil" value="<%= account.key %>">
+            <button type="submit" class="secondary"><%= account.expected?'Reconnecter':'Connecter' %> l’agenda <%= account.label %></button>
+          </form>
+        <% } %>
+        <% if(account.expected) { %>
+          <form method="post" action="<%= base %>/agenda/partage/google/deconnecter">
+            <input type="hidden" name="csrf" value="<%= csrf %>">
+            <input type="hidden" name="profil" value="<%= account.key %>">
+            <button type="submit" class="secondary">Déconnecter l’agenda <%= account.label %></button>
+          </form>
+        <% } %>
+      </div>
+      <% if(account.expected) { %><small>Déconnecter un compte désactive aussi le lien client.</small><% } %>
+      <% if(account.connected&&!account.titles) { %><small>Reconnecte ce compte pour afficher les titres des rendez-vous.</small><% } %>
+    </details>
   <% } %>
 </section>
 <%- include('partials/foot') %>

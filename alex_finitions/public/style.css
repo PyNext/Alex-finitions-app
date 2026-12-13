@@ -1724,3 +1724,22 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .agenda-diagnostic-rows li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.24rem .8rem;padding:.45rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .agenda-check-ok{color:#c5e3c2}
 .agenda-check-warning{color:#ffdc91}
+
+.agenda-share-panel { display: grid; gap: .55rem; }
+.agenda-share-panel > h2, .agenda-share-line > h2 { margin: 0; }
+.agenda-share-line, .agenda-share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
+.agenda-share-line { justify-content: space-between; }
+.agenda-share-actions > form, .agenda-share-line > form { margin: 0; width: auto; }
+.agenda-share-panel button, .agenda-share-panel .btn { min-height: 44px; padding: .4rem .65rem; width: auto; }
+.agenda-share-panel > small, .agenda-share-panel small { color: var(--muted); }
+.agenda-share-panel > summary { cursor: pointer; font-weight: 700; }
+.agenda-share-panel:not([open]):is(details) > :not(summary) { display: none; }
+.agenda-rate-form { display: grid; gap: .55rem; margin-top: .25rem; justify-items: start; }
+.agenda-rate-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; width: 100%; }
+.agenda-rate-grid label { min-width: 0; font-size: .79rem; }
+.agenda-rate-grid input { width: 100%; min-width: 0; padding-inline: .5rem; }
+.agenda-share-account { border-top: 1px solid var(--line); padding-top: .45rem; }
+.agenda-share-account summary { cursor: pointer; }
+.agenda-share-account summary > .agenda-share-line { display: inline-flex; width: calc(100% - 1.25rem); }
+.agenda-share-account summary > .agenda-account-email { display: block; padding-left: 1rem; }
+.agenda-share-account[open] > .agenda-share-actions { margin-top: .45rem; }
