@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const base = document.currentScript?.dataset.appBase || '';
-  const appPath = /^\/(?:$|(?:menu|clients|devis|factures|chantiers|articles|reglages|frais-fixes|solde|banque|tva-estimee|achats-peppol|achats-hors-peppol|connexion-octopus)(?:\/|$))/;
+  const appPath = /^\/(?:$|(?:menu|a-faire|agenda|documents-octopus|clients|devis|factures|chantiers|articles|reglages|frais-fixes|solde|banque|tva-estimee|achats-peppol|achats-hors-peppol|connexion-octopus)(?:\/|$))/;
   const key = 'batibot-back-v1:' + base, stateKey = 'batibotRoute';
   function local(value) {
     if(typeof value !== 'string' || !value || value.length > 2000) return '';
@@ -18,7 +18,7 @@
   const withoutHash = href => href.split('#')[0];
   const comparable = href => {
     const url = new URL(href,location.origin);
-    for (const param of ['ok','zone','rattache','equipe','envoye']) url.searchParams.delete(param);
+    for (const param of ['ok','zone','rattache','equipe','envoye','modifications','reglages','duree','enregistre']) url.searchParams.delete(param);
     url.searchParams.sort();
     return url.pathname+url.search;
   };
@@ -39,6 +39,11 @@
     const previousBack = validBack(recent.back);
     if(comparable(prior) === comparable(url)) {
       back = previousBack && {...previousBack,native:false};
+    } else if(previousBack&&comparable(previousBack.url)===comparable(url)) {
+      // Save returns to the screen that launched the editor. Skip that editor
+      // when the user next presses Back from the restored screen.
+      const [target,...older]=previousBack.older;
+      back=target?{url:target,native:false,older}:null;
     } else {
       back = {url:prior,native:true,older:previousBack?[previousBack.url,...previousBack.older].slice(0,20):[]};
     }

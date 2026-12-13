@@ -168,7 +168,8 @@ function installAgenda(app,{projects,render,redirect,planningFor=()=>null,google
     if(!errors.length && projects().agenda.list(s.start_day,s.end_day).some(x=>x.id!==key&&x.chantier_id===s.chantier_id&&tick(x.start_day,x.start_half)<=tick(s.end_day,s.end_half)&&tick(s.start_day,s.start_half)<=tick(x.end_day,x.end_half))) errors.push('Ce chantier a déjà un créneau qui recouvre cette période.');
     if(errors.length)return editor(req,res.status(400),{values:s,key,anchor,view,errors});
     projects().agenda.save(key,s);
-    return redirect(req,res,link(view==='mois'||date(req.body.origine)?s.start_day:monday(s.start_day),view)+'&enregistre=1');
+    const returnDay=key&&date(req.body.origine)?anchor:view==='mois'||date(req.body.origine)?s.start_day:monday(s.start_day);
+    return redirect(req,res,link(returnDay,view)+'&enregistre=1');
   }
   app.post(root,(req,res)=>save(req,res));
   app.post(root+'/:id/modifier',(req,res)=>id(req.params.id)?save(req,res,id(req.params.id)):notFound(res));

@@ -1,8 +1,9 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title"><div class="document-title-row"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Factures<span class="desktop-only desktop-title-extra"> clients</span></h1>
-    <%- include('partials/document-settings-link', {url:'/reglages/factures?depuis=factures',label:'Réglages des factures'}) %>
+    <%- include('partials/document-settings-link', {url:'/reglages/factures?depuis=factures'+(origin==='/factures'?'':'&retour='+encodeURIComponent(origin)),label:'Réglages des factures'}) %>
   </div>
 </div>
+<% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <%- include('partials/list-search', { path: '/factures', placeholder: 'Rechercher', options: filters, allLabel: 'Toutes', createUrl: '' }) %>
 <% if (!invoices.length) { %>
   <p class="empty">Aucune facture<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce filtre' : '') %>.</p>
@@ -12,7 +13,7 @@
     <div class="record-slide"<% if (canSwipe) { %> data-swipe-delete<% } %>>
       <% if (canSwipe) { %><%- include('partials/record-swipe-button', { label: 'Effacer le brouillon de facture' }) %><% } %>
     <article class="record">
-      <a class="record-main" href="<%= base %>/factures/<%= invoice.id %>">
+      <a class="record-main" href="<%= base %>/factures/<%= invoice.id %>?retour=<%= encodeURIComponent(origin) %>">
         <div class="record-top">
           <span class="quote-record-id"><strong><%= invoice.number || 'Sans numéro' %></strong> <time datetime="<%= invoice.date %>"><%= formatDate(invoice.date) %></time></span>
           <strong class="quote-record-amount" aria-label="Total TVAC <%= formatMoney(invoice.total) %>"><%= formatMoney(invoice.total) %></strong>
@@ -36,7 +37,7 @@
     <tbody>
       <% invoices.forEach((invoice) => { %>
         <tr>
-          <td><a href="<%= base %>/factures/<%= invoice.id %>"><%= invoice.number || 'Sans numéro' %></a></td>
+          <td><a href="<%= base %>/factures/<%= invoice.id %>?retour=<%= encodeURIComponent(origin) %>"><%= invoice.number || 'Sans numéro' %></a></td>
           <td class="desktop-only desktop-col nowrap"><%= formatDate(invoice.date) %></td>
           <td><%= invoice.client_name %></td>
           <td class="desktop-only desktop-col nowrap"><%= invoice.quote_number || '—' %></td>

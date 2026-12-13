@@ -57,3 +57,15 @@ test('Flèche mobile : retour habituel pour une ouverture directe ou depuis un a
     assert.equal(page.click(),0);
   }
 });
+
+test('Flèche mobile : le retour après avoir sauvé depuis une réservation ne rouvre pas le formulaire',()=>{
+  const open=tab(),tasks=absolute('/a-faire'),book=absolute('/agenda/demandes#demande-4');
+  const client=absolute('/clients/12?retour=%2Fagenda%2Fdemandes%23demande-4');
+  open(tasks);
+  open(book,tasks);
+  assert.equal(open(client,book.split('#')[0]).arrow.href,base+'/agenda/demandes#demande-4');
+  const restored=open(book,client);
+  assert.equal(restored.arrow.href,base+'/a-faire');
+  assert.equal(restored.click(),0);
+  assert.deepEqual(restored.replaced,[base+'/a-faire']);
+});

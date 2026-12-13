@@ -17,6 +17,7 @@
       <a href="<%= monthLink %>"<% if(view==='mois') { %> aria-current="page"<% } %>>Mois</a>
       <a href="<%= weekLink %>"<% if(view==='semaine') { %> aria-current="page"<% } %>>Semaine</a>
     </nav></header>
+    <% if(preview) { %><p class="booking-instruction">Mode test : aucune demande ne sera envoyée.</p><% } %>
     <% if(googleUnavailable) { %><p class="warning" role="status">Une partie des disponibilités n’a pas pu être vérifiée.</p><% } %>
     <% if(bookingAllowed) { %><p class="booking-instruction">Appuie sur un jour libre pour demander un créneau.</p><% } %>
     <% if(view==='mois') { %>

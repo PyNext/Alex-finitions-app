@@ -102,7 +102,7 @@ test('du texte au PDF : provenance des réglages, texte conservé, PDF stable et
   const params=new URLSearchParams({terms_text:text});
   const saved=await request(cfg+'/texte?depuis=reglages',params);
   assert.equal(saved.status,302);
-  assert.equal(saved.headers.get('location'),base+cfg+'?depuis=reglages&ok=1');
+  assert.equal(saved.headers.get('location'),base+'/reglages?modifications=1');
   const html=await(await request(cfg+'?depuis=reglages')).text();
   assert.match(html,/Texte saisi/);
   assert.match(html,/&lt;exemple&gt; non interprété/);
@@ -147,7 +147,7 @@ test('la roue Factures et le menu Réglages ouvrent le même écran, avec le bon
   assert.match(fromList,/aria-label="Retour" href="[^"]+\/factures"/);
   assert.match(fromSettings,/aria-label="Retour" href="[^"]+\/reglages"/);
   const saved=await request('/reglages/factures?depuis=factures',new URLSearchParams({invoice_due_days:'20'}));
-  assert.equal(saved.headers.get('location'),base+'/reglages/factures?depuis=factures&ok=1');
+  assert.equal(saved.headers.get('location'),base+'/factures?reglages=1');
 });
 
 test('Mise en page : bouton en attente et inactif dans les réglages des deux documents',async()=>{

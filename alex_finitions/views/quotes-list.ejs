@@ -1,13 +1,14 @@
 <%- include('partials/head') %>
 <div class="page-head desktop-page-title">
   <div class="document-title-row"><h1><span class="desktop-only desktop-heading-icon" aria-hidden="true">▤</span>Devis</h1>
-    <%- include('partials/document-settings-link', {url:'/devis/reglages',label:'Réglages des devis'}) %>
+    <%- include('partials/document-settings-link', {url:'/devis/reglages'+(origin==='/devis'?'':'?retour='+encodeURIComponent(origin)),label:'Réglages des devis'}) %>
   </div>
   <div class="actions quote-page-actions">
-    <a class="btn quote-desktop-new" href="<%= base %>/devis/nouveau">Nouveau devis</a>
+    <a class="btn quote-desktop-new" href="<%= base %>/devis/nouveau?retour=<%= encodeURIComponent(origin) %>">Nouveau devis</a>
   </div>
 </div>
-<%- include('partials/list-search', { path: '/devis', placeholder: 'Rechercher', options: STATUSES, allLabel: 'Tous', createUrl: '/devis/nouveau' }) %>
+<% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<%- include('partials/list-search', { path: '/devis', placeholder: 'Rechercher', options: STATUSES, allLabel: 'Tous', createUrl: '/devis/nouveau?retour='+encodeURIComponent(origin) }) %>
 <% if (!quotes.length) { %>
   <p class="empty">Aucun devis<%= query ? ' ne correspond à la recherche' : (filter ? ' pour ce statut' : '') %>.</p>
 <% } else { %>
@@ -16,7 +17,7 @@
     <div class="record-slide"<% if (canSwipe) { %> data-swipe-delete<% } %>>
       <% if (canSwipe) { %><%- include('partials/record-swipe-button', { label: 'Effacer le devis ' + quote.number }) %><% } %>
     <article class="record">
-      <a class="record-main" href="<%= base %>/devis/<%= quote.id %>">
+      <a class="record-main" href="<%= base %>/devis/<%= quote.id %>?retour=<%= encodeURIComponent(origin) %>">
         <div class="record-top">
           <span class="quote-record-id"><strong><%= quote.number %></strong> <time datetime="<%= quote.date %>"><%= formatDate(quote.date) %></time></span>
           <strong class="quote-record-amount" aria-label="Total TVAC <%= formatMoney(quote.totals.tvac) %>"><%= formatMoney(quote.totals.tvac) %></strong>
@@ -49,7 +50,7 @@
     <tbody>
       <% quotes.forEach(function (quote) { %>
         <tr>
-          <td class="nowrap"><a href="<%= base %>/devis/<%= quote.id %>"><%= quote.number %></a></td>
+          <td class="nowrap"><a href="<%= base %>/devis/<%= quote.id %>?retour=<%= encodeURIComponent(origin) %>"><%= quote.number %></a></td>
           <td class="nowrap"><%= formatDate(quote.date) %></td>
           <td><%= quote.client_name %></td>
           <td class="desktop-only desktop-col"><%= quote.reference || '—' %></td>

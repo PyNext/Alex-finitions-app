@@ -1045,3 +1045,18 @@ test('TVA : accès Ingress, saisie/effacement, zéro confirmé, estimation à pa
   assert.equal((await post('')).status, 302);
   assert.match((await hit('GET', route)).text, /Estimation incomplète/);
 });
+
+test('les éditeurs reviennent aux listes filtrées après une sauvegarde volontaire',async()=>{
+  const client=db.createClient({name:'Contact retour filtré',client_type:'contact',default_vat_rate:21});
+  const clients='/clients?type=contact&q=Contact+retour';
+  assert.ok((await request('GET',clients)).text.includes('/clients/'+client+'?retour='+encodeURIComponent(clients)));
+  assert.equal((await request('POST','/clients/'+client,{name:'Contact retour filtré',default_vat_rate:21,retour:clients})).location,clients);
+  const destination='/devis?statut=brouillon&q=Exemple';
+  const form={date:'2026-12-01',validity_days:'30',client_id:client,default_vat_rate:'21',retour:destination};
+  assert.equal((await request('POST','/devis',form)).location,destination);
+  assert.match((await request('POST','/devis',{...form,retour:'/logout'})).location,/^\/devis\/\d+\?ok=1/);
+  const article={description:'Vis pour test de retour',unit:'u',purchase_price:'1',margin:'0',sale_price:'1',vat_rate:'21'};
+  assert.equal((await request('POST','/articles',article)).location,'/articles');
+  const id=db.listArticles().find(a=>a.description===article.description).id;
+  assert.equal((await request('POST','/articles/'+id,article)).location,'/articles');
+});

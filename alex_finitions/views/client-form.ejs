@@ -3,12 +3,13 @@
   <h1><%= fiche.id ? fiche.name : 'Nouveau client' %></h1>
   <nav class="client-form-links" aria-label="Navigation client">
     <% if (fiche.id) { %><a class="client-form-link" href="<%= base %>/clients/<%= fiche.id %>/chantiers">Chantiers</a><% } %>
-    <a class="client-form-link" href="<%= base %>/clients">Tous les clients</a>
+    <% if(saveBack) { %><a class="client-form-link" href="<%= base+saveBack %>">Retour</a><% }
+    else { %><a class="client-form-link" href="<%= base %>/clients">Tous les clients</a><% } %>
   </nav>
 </div>
 <%- include('partials/alerts') %>
 <form method="post" action="<%= base %><%= fiche.id ? '/clients/' + fiche.id : '/clients' %>" class="card stack client-form">
-  <% if (retour && !fiche.id) { %><input type="hidden" name="retour" value="<%= retour %>"><% } %>
+  <% if ((saveBack&&!(typeof chantierRetour!=='undefined'&&chantierRetour))||(retour&&!fiche.id)) { %><input type="hidden" name="retour" value="<%= saveBack||retour %>"><% } %>
   <% if (typeof chantierRetour !== 'undefined' && chantierRetour) { %><input type="hidden" name="depuis_chantier" value="<%= chantierRetour %>"><% } %>
   <label>Nom / société
     <input name="name" required value="<%= fiche.name %>" autocomplete="organization">

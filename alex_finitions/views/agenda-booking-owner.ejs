@@ -7,12 +7,12 @@
 <% if(cancelNotice==='uncertain') { %><p class="notice" role="alert">Créneau libéré. L’envoi du mail n’a pas pu être confirmé. Vérifie avant de recontacter le client.</p><% } %>
 <% if(!bookings.length) { %><p class="notice">Aucune demande de réservation.</p><% } %>
 <% for(const booking of bookings) { const f=booking.fields; %>
-<section class="card stack">
+<section class="card stack" id="demande-<%= booking.id %>">
   <h2><%= booking.day.split('-').reverse().join('/') %> · <%= booking.selection.label %> · <%= booking.selection.hours %></h2>
   <strong><%= booking.status==='closed'?'Créneau annulé':booking.status==='confirmed'?'Créneau bloqué':'Demande à traiter' %></strong>
   <% if(f) { %>
     <p><strong><%= f.name %></strong> · <%= f.phone %> · <%= f.email %></p>
-    <% if(booking.client_id) { %><p><a href="<%= base %>/clients/<%= booking.client_id %>">Ouvrir la fiche client</a></p><% } %>
+    <% if(booking.client_id) { %><p><a href="<%= base %>/clients/<%= booking.client_id %>?retour=<%= encodeURIComponent('/agenda/demandes#demande-'+booking.id) %>">Ouvrir la fiche client</a></p><% } %>
     <p>Adresse : <%= f.address %></p>
     <p>Travaux : <%= f.tasks %></p>
     <p>Matériel : <%= f.materials %></p>

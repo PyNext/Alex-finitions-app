@@ -3,15 +3,19 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Demander un créneau · Batibot</title>
-<link rel="stylesheet" href="/agenda-share-public.css?v=11">
+<link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=11">
 </head><body><main>
 <header class="booking-top"><a class="booking-back" href="<%= back %>" aria-label="Retour au calendrier"><span aria-hidden="true">‹</span></a><p class="brand">batibot</p></header>
 <section class="availability-card booking-card">
-<% if(done) { %>
+<% if(done&&preview) { %>
+  <h1>Test terminé</h1>
+  <p>Aucune demande envoyée, aucun client créé et aucun créneau bloqué.</p>
+<% } else if(done) { %>
   <h1>Demande reçue</h1>
   <p>Le créneau n’est pas encore réservé. Nous te recontacterons pour vérifier les travaux, confirmer le prix et valider la date. Aucun paiement n’est demandé ici.</p>
 <% } else { %>
   <h1>Demander un créneau</h1>
+  <% if(preview) { %><p class="booking-instruction">Mode test : utilise des coordonnées fictives. Rien ne sera enregistré.</p><% } %>
   <% if(showForm) { %>
   <p><strong><%= day.split('-').reverse().join('/') %></strong></p>
   <p>Ce formulaire ne réserve pas le créneau et ne t’engage à aucun paiement. Le total à payer détaillera la journée, le déplacement et le matériel éventuel. Il te sera communiqué avant confirmation.</p>
@@ -46,8 +50,8 @@
         <option<% if(fields.contact===option) { %> selected<% } %>><%= option %></option>
       <% } %></select>
     </label>
-    <p>Tes coordonnées sont enregistrées dans notre fichier de contacts pour traiter et suivre ta demande, pas pour t’envoyer de la publicité. Ne mets pas de données sensibles dans le formulaire.</p>
-    <button class="booking-button" type="submit">Envoyer la demande</button>
+    <% if(!preview) { %><p>Tes coordonnées sont enregistrées dans notre fichier de contacts pour traiter et suivre ta demande, pas pour t’envoyer de la publicité. Ne mets pas de données sensibles dans le formulaire.</p><% } %>
+    <button class="booking-button" type="submit"><%= preview?'Tester l’envoi':'Envoyer la demande' %></button>
   </form>
   <% } %>
 <% } %>

@@ -614,3 +614,17 @@ test('une note de crédit du trimestre rend visible la limite de la TVA estimée
   const text=await(await get('/tva-estimee')).text();
   assert.match(text,/TVA des notes de crédit émises ce trimestre n’est pas encore intégrée/);
 });
+
+test('enregistrer un brouillon revient à la liste filtrée ou au devis d’origine sans valider',async()=>{
+  const id=quote();
+  const url=await draft(id);
+  const target='/factures?statut=brouillon&q=Client+fictif';
+  const page=await(await get(target)).text();
+  assert.ok(page.includes(url+'?retour='+encodeURIComponent(target)));
+  const edit=await(await get(url+'?retour='+encodeURIComponent(target))).text();
+  assert.match(edit,/name="retour" value="\/factures\?statut=brouillon&amp;q=Client\+fictif"/);
+  assert.equal((await post(url,form({retour:target}))).headers.get('location'),target);
+  assert.equal((await post(url,form({depuis_devis:String(id)}))).headers.get('location'),'/devis/'+id);
+  assert.match((await post(url,form({depuis_devis:String(id+999)}))).headers.get('location'),/^\/factures\/\d+\?ok=1$/);
+  assert.equal(db.getInvoice(Number(url.split('/').at(-1))).status,'brouillon');
+});

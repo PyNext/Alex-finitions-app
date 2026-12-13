@@ -23,7 +23,7 @@
           <a href="<%= base %><%= url %>" data-menu-link>
             <span class="mobile-menu-icon mobile-menu-icon-<%= icon %>"><%- include('partials/mobile-icon', { icon }) %></span>
             <span><%= label %></span>
-            <%- include('partials/proposal-badge', {count:proposalCounts[url]||0,description:'actions à traiter'}) %>
+            <%- include('partials/proposal-badge', {count:proposalCounts[url]||0,description:proposalCounts[url]===1?'action à traiter':'actions à traiter'}) %>
           </a>
         <% } %>
       </section>
@@ -34,7 +34,7 @@
 <div class="desktop-page-menu">
   <div class="page-head"><h1>Menu</h1></div>
   <nav class="menu-list" aria-label="Menu">
-    <a href="<%= base %>/a-faire">À faire</a>
+    <a href="<%= base %>/a-faire">À faire <%- include('partials/proposal-badge',{count:proposalCounts['/a-faire']||0,description:proposalCounts['/a-faire']===1?'action à traiter':'actions à traiter'}) %></a>
     <a href="<%= base %>/chantiers">Chantiers</a>
     <a href="<%= base %>/factures">Factures</a>
     <% for(const [label,url] of [['Banque','/banque'],['Frais fixes','/frais-fixes'],['Documents Octopus','/documents-octopus']]) { %>

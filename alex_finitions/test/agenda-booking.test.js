@@ -10,7 +10,7 @@ process.env.DATA_DIR=dir;
 process.env.INGRESS_MODE='1';
 const host='agenda.example.invalid:8443';
 fs.writeFileSync(path.join(dir,'options.json'),JSON.stringify({password:'fixture-booking',agenda_share_url:'https://'+host}));
-const {directHandler}=require('../src/server');
+const {app,directHandler}=require('../src/server');
 const db=require('../src/db');
 const {setTransportFactory,resetTransportFactory}=require('../src/mail');
 const {addDays,todayISO}=require('../src/format');
@@ -20,11 +20,13 @@ const csrf=html=>html.match(/name="csrf" value="([^"]+)"/)[1];
 test('demande privée, réservation consentie et relecture des conflits',async()=>{
   const server=http.createServer(directHandler);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  function req(uri,form,cookie,domain=host){
+  const ingress=http.createServer(app);
+  await new Promise(resolve=>ingress.listen(0,'127.0.0.1',resolve));
+  function req(uri,form,cookie,domain=host,ingressPath=''){
     const body=form?new URLSearchParams(form).toString():null;
     return new Promise((resolve,reject)=>{
-      const r=http.request({hostname:'127.0.0.1',port:server.address().port,path:uri,method:body?'POST':'GET',
-        headers:{Host:domain,...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)}:{})}},response=>{
+      const r=http.request({hostname:'127.0.0.1',port:(ingressPath?ingress:server).address().port,path:ingressPath+uri,method:body?'POST':'GET',
+        headers:{Host:domain,...(ingressPath?{'X-Ingress-Path':ingressPath}:{}),...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)}:{})}},response=>{
         const parts=[];response.on('data',x=>parts.push(x));response.on('end',()=>resolve({status:response.statusCode,text:Buffer.concat(parts).toString(),headers:response.headers}));
       });r.on('error',reject);r.end(body);
     });
@@ -46,6 +48,47 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     const auth=await req('/login',{password:'fixture-booking'});
     const cookie=auth.headers['set-cookie'][0].split(';')[0];
     const admin=csrf((await req(owner,null,cookie)).text);
+    const preview=owner+'/apercu', previewForm=preview+'/demander/'+day;
+    assert.ok((await req(owner,null,cookie)).text.includes('href="'+preview+'">Voir comme le client'));
+    const previewCalendar=await req(preview+'?vue=mois&jour='+day,null,cookie);
+    assert.equal(previewCalendar.status,200);
+    assert.match(previewCalendar.text,/Mode test : aucune demande ne sera envoyée/);
+    assert.ok(previewCalendar.text.includes('href="'+previewForm+'?vue=mois"'));
+    assert.ok((await req(preview+'?vue=semaine&jour='+day,null,cookie)).text.includes('href="'+previewForm+'?vue=semaine"'));
+    const previewPage=await req(previewForm+'?vue=mois',null,cookie);
+    assert.equal(previewPage.status,200);
+    assert.equal((await req(previewForm,null)).status,302);
+    assert.equal((await req(previewForm,{csrf:csrf(previewPage.text)})).status,401);
+    assert.match(previewPage.text,/520,30\s€ TTC/);
+    assert.match(previewPage.text,/Tester l’envoi/);
+    assert.ok(previewPage.text.includes('href="'+preview+'?vue=mois&amp;jour='+day+'"'));
+    const probe={csrf:csrf(previewPage.text),vue:'mois',period:'journee',name:'Client de test',email:'preview@example.invalid',
+      phone:'0470111222',address:'Rue fictive',tasks:'Fixer des étagères',materials:'Vis',contact:'Téléphone'};
+    assert.equal((await req(previewForm,{...probe,csrf:'no'},cookie)).status,403);
+    const invalidPreview=await req(previewForm,{...probe,tasks:''},cookie);
+    assert.equal(invalidPreview.status,400);
+    assert.match(invalidPreview.text,/Vérifie tes coordonnées/);
+    assert.match(invalidPreview.text,/preview@example.invalid/);
+    const completed=await req(previewForm,probe,cookie);
+    assert.equal(completed.status,200);
+    assert.match(completed.text,/Test terminé/);
+    assert.match(completed.text,/Aucune demande envoyée, aucun client créé et aucun créneau bloqué/);
+    assert.ok(completed.text.includes('href="'+preview+'?vue=mois&amp;jour='+day+'"'));
+    assert.doesNotMatch(completed.text,/Demande reçue|preview@example.invalid/);
+    assert.equal((await req(preview+'/demander/'+weekend,null,cookie)).status,409);
+    const ha='/api/hassio_ingress/batibot_preview_test';
+    const inHa=await req(previewForm+'?vue=semaine',null,null,'ha.example.invalid',ha);
+    assert.equal(inHa.status,200);
+    assert.ok(inHa.text.includes('action="'+ha+previewForm+'"'));
+    assert.ok(inHa.text.includes('href="'+ha+'/agenda-share-public.css'));
+    assert.match(inHa.headers['content-security-policy'],/frame-ancestors 'self'/);
+    const completedHa=await req(previewForm,{...probe,csrf:csrf(inHa.text),vue:'semaine'},null,'ha.example.invalid',ha);
+    assert.equal(completedHa.status,200);
+    assert.match(completedHa.text,/Test terminé/);
+    assert.equal(db.chantiers().agendaShare.bookingList().length,0);
+    assert.equal(db.listClients().length,0);
+    assert.equal(notices.length,0);
+    assert.equal((await req(previewForm,null,cookie)).status,200);
     await req(owner+'/activer',{csrf:admin},cookie);
     const share=new URL((await req(owner,null,cookie)).text.match(/id="agenda-client-link"[^>]+value="([^"]+)"/)[1]).pathname;
     const formPath=d=>share+'/demander/'+d;
@@ -70,17 +113,21 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.match(viaMonth.text,/TVA de 21 %/);
     assert.match(viaMonth.text,/name="email"/);
     assert.doesNotMatch(monthly,/class="booking-days"/);
-    assert.doesNotMatch((await req(owner+'/apercu?vue=semaine&jour='+day,null,cookie)).text,/\/demander\//);
+    assert.doesNotMatch(weekly,/Mode test|Tester l’envoi/);
     assert.equal((await req(formPath(weekend))).status,409);
     assert.equal((await req(formPath(day),null,null,'wrong.example')).status,404);
     const form=(await req(formPath(day)));
     const fields={csrf:csrf(form.text),period:'journee',name:'Client <script>privé</script>',email:'client@example.invalid',
       phone:'0470123456',address:'Rue confidentielle',tasks:'Fixer des étagères',materials:'Vis',contact:'Téléphone'};
     assert.equal((await req(formPath(day),{...fields,csrf:'no'})).status,403);
+    assert.equal((await req(formPath(day)+'?apercu=1',probe)).status,403);
+    assert.equal((await req(previewForm,fields,cookie)).status,403);
     assert.equal((await req(formPath(day),{...fields,tasks:''})).status,400);
     assert.match((await req(formPath(day),fields)).text,/Demande reçue/);
     assert.equal((await req(formPath(day),fields)).status,200);
     assert.match((await req('/a-faire',null,cookie)).text,/Demandes de réservation/);
+    const menu=(await req('/menu',null,cookie)).text;
+    assert.match(menu,/href="\/a-faire"[^>]*data-menu-link[\s\S]*?<span>À faire<\/span>[\s\S]*?aria-label="1 action à traiter">1/);
     assert.equal(db.chantiers().agendaShare.pendingBookings(),1);
     const contact=db.listClients().find(x=>x.email===fields.email);
     assert.ok(contact);
@@ -94,12 +141,28 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     const list=await req(queue,null,cookie);
     assert.equal(list.status,200);
     assert.match(list.text,/Client &lt;script&gt;privé/);
-    assert.match(list.text,new RegExp('/clients/'+contact.id));
+    const booking=db.chantiers().agendaShare.bookingList()[0];
+    const clientPath='/clients/'+contact.id;
+    const target=queue+'#demande-'+booking.id;
+    const editorPath=clientPath+'?retour='+encodeURIComponent(target);
+    assert.ok(list.text.includes(editorPath));
+    const editor=await req(editorPath,null,cookie);
+    assert.equal(editor.status,200);
+    assert.ok(editor.text.includes('name="retour" value="'+target+'"'));
+    const invalidEdit=await req(clientPath,{name:'',default_vat_rate:'21',retour:target},cookie);
+    assert.equal(invalidEdit.status,400);
+    assert.ok(invalidEdit.text.includes('name="retour" value="'+target+'"'));
+    assert.equal((await req(clientPath,{name:contact.name,email:contact.email,phone:'0470123457',default_vat_rate:'21',retour:target},cookie)).headers.location,target);
+    assert.equal(db.getClient(contact.id).phone,'0470123457');
+    assert.equal((await req(clientPath,{name:contact.name,email:contact.email,default_vat_rate:'21',retour:'//example.invalid/'},cookie)).headers.location,'/clients');
     const confirm=list.text.match(/action="([^"]+\/valider)"/)[1];
     assert.equal((await req(confirm,{csrf:admin,accord:'1'})).status,401);
     assert.equal((await req(confirm,{csrf:admin},cookie)).status,400);
     assert.equal((await req(confirm,{csrf:admin,accord:'1'},cookie)).status,302);
     assert.equal((await req(formPath(day))).status,409);
+    assert.equal((await req(previewForm,probe,cookie)).status,409);
+    const menuZero=(await req('/menu',null,cookie)).text.match(/href="\/a-faire"[^>]*data-menu-link[^]*?<\/a>/)[0];
+    assert.doesNotMatch(menuZero,/proposal-badge/);
     const blocked=(await req(publicLink)).text;
     assert.match(blocked,/09:00–17:00/);
     assert.doesNotMatch(blocked,/Rue confidentielle|client@example.invalid/);
@@ -168,7 +231,7 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     await req(owner+'/reservations',{csrf:admin,enabled:'0'},cookie);
     assert.equal((await req(formPath(day))).status,404);
     assert.match((await req(publicLink)).text,/09:00–17:00/);
-  }finally{resetTransportFactory();await new Promise(resolve=>server.close(resolve));fs.rmSync(dir,{recursive:true,force:true});}
+  }finally{resetTransportFactory();await Promise.all([server,ingress].map(s=>new Promise(resolve=>s.close(resolve))));fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 test('migration de la 1.8.86 : les créneaux existants restent réservés',()=>{

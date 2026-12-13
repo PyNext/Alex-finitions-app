@@ -44,11 +44,13 @@ test('listes : gestes et confirmations seulement pour les frais, devis et factur
     ['/frais-fixes', cost, []], ['/devis', free, [linked, numberedQuote]], ['/factures', draft, [numbered]],
   ]) {
     const html = await (await hit(route)).text();
-    const card = (id) => html.match(new RegExp('<div class="record-slide"[^>]*>[^]*?<a class="record-main" href="' + prefix + route + '/' + id + '"'));
     // Match each row by splitting at its own wrapper, so a preceding row cannot grant permission.
     const rows = html.split('<div class="record-slide"').slice(1);
-    const findRow = (id) => rows.find(row => row.includes('class="record-main" href="' + prefix + route + '/' + id + '"'));
-    assert.ok(card(allowed));
+    const findRow = (id) => rows.find(row => {
+      const href=row.match(/class="record-main" href="([^"]+)/)?.[1];
+      return href?.split('?')[0]===prefix+route+'/'+id;
+    });
+    assert.ok(findRow(allowed));
     assert.match(findRow(allowed), /^ data-swipe-delete>/);
     assert.match(findRow(allowed), /data-swipe-action[^>]+hidden/);
     assert.match(html, /data-record-delete-dialog/);

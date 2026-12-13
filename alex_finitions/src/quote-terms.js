@@ -23,13 +23,16 @@ function makePdf(text) {
   });
 }
 
+const {safeSaveReturn}=require('./save-return');
+
 function installQuoteTerms(app, { dataDir, render, redirect }) {
   const file=path.join(dataDir,'quote-general-conditions.json');
   const previousFile=path.join(dataDir,'quote-general-conditions.pdf');
   const route='/devis/reglages';
   const single=multer({storage:multer.memoryStorage(),limits:{fileSize:maxSize,files:1,parts:2}}).single('terms');
   const settingsOrigin=req=>req.query.depuis==='reglages';
-  const originQuery=req=>settingsOrigin(req)?'?depuis=reglages':'';
+  const fromList=req=>safeSaveReturn(req.query.retour,['/devis']);
+  const originQuery=req=>settingsOrigin(req)?'?depuis=reglages':fromList(req)?'?retour='+encodeURIComponent(fromList(req)):'';
   function optional(p,encoding) {
     try {return fs.readFileSync(p,encoding);}
     catch(error) {if(error.code==='ENOENT') return null;throw error;}
@@ -59,10 +62,14 @@ function installQuoteTerms(app, { dataDir, render, redirect }) {
   function page(req,res,errors=[],inputText=null) {
     return render(req,res,'quote-settings',{
       title:'Réglages des devis',terms:current(),errors, inputText,
-      backUrl:settingsOrigin(req)?'/reglages':'/devis',originQuery:originQuery(req),saved:req.query.ok==='1'&&!errors.length,
+      backUrl:settingsOrigin(req)?'/reglages':fromList(req)||'/devis',originQuery:originQuery(req),saved:req.query.ok==='1'&&!errors.length,
     });
   }
-  const done=(req,res)=>redirect(req,res,route+(settingsOrigin(req)?'?depuis=reglages&ok=1':'?ok=1'));
+  const done=(req,res)=>{
+    if(settingsOrigin(req))return redirect(req,res,'/reglages?modifications=1');
+    const target=fromList(req)||'/devis';
+    return redirect(req,res,target+(target.includes('?')?'&':'?')+'reglages=1');
+  };
   app.get(route,(req,res)=>page(req,res));
   app.get(route+'/conditions.pdf',(req,res)=>{
     const selected=current();

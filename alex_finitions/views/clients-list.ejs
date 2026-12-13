@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="page-head client-directory-title">
   <div><p class="client-directory-kicker">Contacts et entreprises</p><h1>Clients</h1></div>
-  <a class="btn client-directory-add" href="<%= base %>/clients/nouveau">
+  <a class="btn client-directory-add" href="<%= base %>/clients/nouveau<%= origin==='/clients'?'':'?retour='+encodeURIComponent(origin) %>">
     <span class="client-add-text">Nouveau client</span>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </a>
@@ -32,7 +32,7 @@
 <ul class="client-directory-mobile client-directory-list">
   <% clients.forEach(function (client) { %>
     <li>
-      <a class="client-directory-row" href="<%= base %>/clients/<%= client.id %>">
+      <a class="client-directory-row" href="<%= base %>/clients/<%= client.id %><%= origin==='/clients'?'':'?retour='+encodeURIComponent(origin) %>">
         <span class="client-initials" aria-hidden="true"><%= client.initials %></span>
         <span class="client-directory-detail">
           <strong><%= client.name %></strong>
@@ -56,7 +56,7 @@
     <tbody>
       <% clients.forEach(function (client) { %>
         <tr>
-          <td><a href="<%= base %>/clients/<%= client.id %>"><%= client.name %></a></td>
+          <td><a href="<%= base %>/clients/<%= client.id %><%= origin==='/clients'?'':'?retour='+encodeURIComponent(origin) %>"><%= client.name %></a></td>
           <td><%= client.vat_number %></td>
           <td><%= client.email %></td>
           <td><%= client.phone %></td>

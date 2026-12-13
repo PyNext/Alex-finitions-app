@@ -333,6 +333,8 @@ function navFor(req) {
   return '';
 }
 
+const {listReturn,safeSaveReturn}=require('./save-return');
+
 function mobileBack(view, data) {
   switch (view) {
     case 'quotes-list':
@@ -340,13 +342,13 @@ function mobileBack(view, data) {
     case 'fixed-costs-list': return '/';
     case 'fixed-cost-form':
     case 'fixed-cost-import': return '/frais-fixes';
-    case 'client-form': return safeLocalPath(data.retour) || '/clients';
-    case 'article-form': return '/articles';
+    case 'client-form': return data.saveBack || safeLocalPath(data.retour) || '/clients';
+    case 'article-form': return data.saveBack || '/articles';
     case 'settings-hub':
     case 'clients-list':
     case 'articles-list':
     case 'invoices-list': return '/menu';
-    case 'quote-form': return data.invoice ? (data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures') : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis';
+    case 'quote-form': return (data.invoice&&data.chantierRetour?'/chantiers/'+data.chantierRetour+'#facturation-chantier':'') || data.saveBack || (data.invoice ? (data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures') : data.chantierRetour ? '/chantiers/'+data.chantierRetour : '/devis');
     case 'settings': return '/reglages';
     case 'settings-invoices': return data.backUrl || '/reglages';
     case 'quote-settings': return data.backUrl || '/devis';
@@ -356,7 +358,7 @@ function mobileBack(view, data) {
     case 'quote-planning': return '/devis/' + data.quote.id;
     case 'quote-preview':
     case 'quote-send': return '/devis/' + data.quote.id;
-    case 'invoice-details': return data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures';
+    case 'invoice-details': return data.saveBack || (data.projectBill ? '/chantiers/' + data.projectBill.chantier_id + '#facturation-chantier' : '/factures');
     case 'invoice-reminder':
     case 'credit-note-form':
     case 'accounting-check':
@@ -366,7 +368,8 @@ function mobileBack(view, data) {
     case 'bank-receipt': return data.backUrl;
     case 'agenda': return '/menu';
     case 'agenda-form': return data.backUrl;
-    case 'agenda-share-owner': return '/agenda';
+    case 'agenda-share-owner':
+    case 'agenda-booking-owner': return '/agenda';
     case 'agenda-calendar-chooser':
     case 'agenda-diagnostic': return '/agenda/partage';
     case 'chantiers-list': return data.archived ? '/chantiers' : data.fiche ? '/clients/' + data.fiche.id : '/menu';
@@ -430,6 +433,7 @@ function render(req, res, view, data = {}) {
     mailError: '',
     sentNotice: '',
     retour: '',
+    saveBack: '',
     ...data,
   });
 }
@@ -925,10 +929,12 @@ app.post('/frais-fixes/:id/supprimer', (req, res) => {
 app.get('/menu', (req, res) => {
   const company = db.getSettings().company_name || 'Batibot';
   const today=todayISO(), bank=bankFixedReview(today), receipts=credits.bankCount();
+  const purchases=peppolProjectCount(today);
   const proposalCounts={
+    '/a-faire':toDoItems(today,{bank:receipts,purchases}).reduce((sum,item)=>sum+item.count,0),
     '/frais-fixes':fixedProposalCounts(fixedCostStore.listFixedCosts(),today,bank).unique,
     '/banque':bank.count+receipts,
-    '/documents-octopus':peppolProjectCount(today),
+    '/documents-octopus':purchases,
   };
   render(req, res, 'menu', { title: 'Menu', bodyClass: 'batibot-menu', company, menuInitials: nameInitials(company),proposalCounts });
 });
@@ -992,7 +998,7 @@ app.get('/clients', (req, res) => {
       entry.name, entry.town, entry.billing_address, entry.vat_number, entry.vat_number.replace(/[^\p{L}\p{N}]/gu, ''),
     ))
     .sort((a, b) => clientNameOrder.compare(a.name, b.name) || a.id - b.id);
-  render(req, res, 'clients-list', { title: 'Clients', bodyClass: 'clients-directory', clients, query, filter });
+  render(req, res, 'clients-list', { title: 'Clients', bodyClass: 'clients-directory', clients, query, filter, origin:listReturn('/clients',{type:filter,q:query}) });
 });
 
 function safeLocalPath(value) {
@@ -1046,19 +1052,20 @@ app.get('/clients/nouveau', (req, res) => {
       name: '', vat_number: '', email: '', phone: '', billing_address: '',
       jobsite_address: '', default_vat_rate: 21,
     },
-    retour: safeLocalPath(req.query.retour),
+    retour: safeSaveReturn(req.query.retour,['/clients'])||safeLocalPath(req.query.retour),
+    saveBack:safeSaveReturn(req.query.retour,['/clients']),
   });
 });
 
 app.post('/clients', (req, res) => {
-  const retour = safeLocalPath(req.body.retour);
+  const retour = safeSaveReturn(req.body.retour,['/clients'])||safeLocalPath(req.body.retour);
   const { errors, client } = readClient(req.body);
   if (errors.length) {
     return render(req, res.status(400), 'client-form', {
       title: 'Nouveau client',
       fiche: client,
       errors,
-      retour,
+      retour,saveBack:safeSaveReturn(retour,['/clients']),
     });
   }
   const id = db.createClient(client);
@@ -1086,10 +1093,11 @@ app.get('/clients/:id', (req, res) => {
   const client = db.getClient(Number(req.params.id));
   if (!client) return res.status(404).type('text/plain').send('Client introuvable.');
   const chantierRetour=clientChantierSource(req,client.id);
+  const saveBack=chantierRetour?'/chantiers/'+chantierRetour:safeSaveReturn(req.query.retour,['/clients','/agenda/demandes']);
   render(req, res, 'client-form', {
     title: client.name,
     fiche: client,
-    chantierRetour, retour:chantierRetour?'/chantiers/'+chantierRetour:'',
+    chantierRetour,saveBack,
     saved: req.query.ok === '1',
   });
 });
@@ -1099,13 +1107,14 @@ app.post('/clients/:id', (req, res) => {
   const existing = db.getClient(id);
   if (!existing) return res.status(404).type('text/plain').send('Client introuvable.');
   const chantierRetour=clientChantierSource(req,id);
+  const saveBack=chantierRetour?'/chantiers/'+chantierRetour:safeSaveReturn(req.body.retour,['/clients','/agenda/demandes']);
   const { errors, client } = readClient(req.body, existing);
   if (errors.length) {
     return render(req, res.status(400), 'client-form', { title: 'Client', fiche: { ...client, id }, errors,
-      chantierRetour, retour:chantierRetour?'/chantiers/'+chantierRetour:'' });
+      chantierRetour,saveBack });
   }
   db.updateClient(id, client);
-  redirect(req, res, `/clients/${id}?ok=1`+(chantierRetour?'&depuis_chantier='+chantierRetour:''));
+  redirect(req, res, saveBack||'/clients');
 });
 
 app.post('/clients/:id/supprimer', (req, res) => {
@@ -1195,7 +1204,7 @@ app.post('/articles', (req, res) => {
     return render(req, res.status(400), 'article-form', { title: 'Nouvel article', article, errors });
   }
   const id = db.createArticle(article);
-  redirect(req, res, `/articles/${id}?ok=1`);
+  redirect(req, res, '/articles');
 });
 
 app.get('/articles/:id', (req, res) => {
@@ -1216,7 +1225,7 @@ app.post('/articles/:id', (req, res) => {
     return render(req, res.status(400), 'article-form', { title: 'Article', article: { ...article, id }, errors });
   }
   db.updateArticle(id, article);
-  redirect(req, res, `/articles/${id}?ok=1`);
+  redirect(req, res, '/articles');
 });
 
 app.post('/articles/:id/supprimer', (req, res) => {
@@ -1468,9 +1477,11 @@ function renderQuotePage(req, res, quote, formLines, errors, statusCode = 200) {
   res.status(statusCode);
   render(req, res, 'quote-form', {
     title: quote.number ? `Devis ${quote.number}` : 'Nouveau devis',
+    notice:req.query.duree==='1'?'Durée enregistrée.':'',
     invoice: null, pdfJsPath,
     chantier: statusCode === 200 ? linked : null,
-    chantierRetour: linked?.id===chantierSource(req) ? linked.id : 0,
+    chantierRetour: linked&&linked.id===chantierSource(req) ? linked.id : 0,
+    saveBack:safeSaveReturn(req.body?.retour||req.query.retour,['/devis']),
     autoZones,
     zoneNeedsPoint: req.query.zone === 'adresse',
     zoneOverlap: req.query.zone === 'double',
@@ -1576,7 +1587,11 @@ function handleQuotePost(req, res, existing) {
   let hash = '';
   if (action.startsWith('add')) hash = `#line-${formLines.length - 1}`;
   else if (/^(up|down|delete):/.test(action)) hash = '#lignes';
-  return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${chantier?.id===chantierSource(req)?'&depuis_chantier='+chantier.id:''}${hash}`);
+  const chantierBack=chantier&&chantier.id===chantierSource(req)?'/chantiers/'+chantier.id:'';
+  const saveBack=chantierBack||safeSaveReturn(req.body.retour,['/devis']);
+  if(action==='save'&&saveBack&&!zoneMessage)return redirect(req,res,saveBack);
+  const backParam=!chantierBack&&saveBack?'&retour='+encodeURIComponent(saveBack):'';
+  return redirect(req, res, `/devis/${id}?ok=1${zoneMessage ? '&zone=' + zoneMessage : ''}${chantierBack?'&depuis_chantier='+chantier.id:backParam}${hash}`);
 }
 
 const quoteTerms = installQuoteTerms(app, { dataDir, render, redirect });
@@ -1592,7 +1607,7 @@ app.get('/devis', (req, res) => {
       billing: db.invoiceForQuote(quote.id),
       chantierId: db.chantiers().forQuote(quote.id)?.id,
     }));
-  render(req, res, 'quotes-list', { title: 'Devis', quotes, filter, query });
+  render(req, res, 'quotes-list', { title: 'Devis', quotes, filter, query,notice:req.query.reglages==='1'?'Réglages enregistrés.':'',origin:listReturn('/devis',{statut:filter,q:query}) });
 });
 
 app.get('/devis/nouveau', (req, res) => {
@@ -1659,7 +1674,7 @@ app.post('/devis/:id/planning',(req,res)=>{
     saved:false,inputValue:typeof raw==='string'?raw.slice(0,20):'',errors:['Indique une durée de 0,5 à 365 jours, par demi-journée.'],
   });
   db.chantiers().planningEstimate.set(quote.id,days);
-  return redirect(req,res,'/devis/'+quote.id+'/planning?ok=1');
+  return redirect(req,res,'/devis/'+quote.id+'?duree=1');
 });
 
 app.get('/devis/:id', (req, res) => {
@@ -1757,6 +1772,23 @@ app.post('/devis/:id/facturer', (req, res) => {
   return redirect(req, res, `/factures/${result.id}`);
 });
 
+function invoiceChantierSource(req,invoice) {
+  const id=chantierSource(req);
+  if(!id)return 0;
+  if(db.chantiers().billing.info(invoice.id)?.chantier_id===id)return id;
+  return invoice.quote_id&&db.chantiers().forQuote(invoice.quote_id)?.id===id?id:0;
+}
+
+function invoiceQuoteSource(req,invoice) {
+  const raw=req.query.depuis_devis??req.body?.depuis_devis;
+  return typeof raw==='string'&&/^[1-9]\d{0,14}$/.test(raw)&&Number(raw)===invoice.quote_id?invoice.quote_id:0;
+}
+function invoiceSaveBack(req,invoice) {
+  const chantier=invoiceChantierSource(req,invoice),quote=invoiceQuoteSource(req,invoice);
+  return chantier?'/chantiers/'+chantier+'#facturation-chantier':quote?'/devis/'+quote:
+    safeSaveReturn(req.body?.retour||req.query.retour,['/factures']);
+}
+
 function renderInvoiceEdit(req, res, invoice, formLines, errors = [], statusCode = 200) {
   const projectBill = db.chantiers().billing.info(invoice.id);
   const deductions = projectBill?.kind === 'finale' ? db.chantiers().billing.deductions(projectBill.chantier_id) : null;
@@ -1767,6 +1799,7 @@ function renderInvoiceEdit(req, res, invoice, formLines, errors = [], statusCode
     lines: decorateLines(formLines),
     totals: summarize([...linesToDb(formLines, Boolean(projectBill?.reverse_vat)).dbLines,...(deductions?.rows||[])]),
     projectBill, deductions, projectBillKinds,
+    chantierRetour:invoiceChantierSource(req,invoice),quoteRetour:invoiceQuoteSource(req,invoice),saveBack:invoiceSaveBack(req,invoice),
     errors,
     saved: statusCode === 200 && req.query.ok === '1',
     clients: db.listClients(),
@@ -1778,7 +1811,7 @@ function renderInvoiceDetails(req, res, invoice, errors = [], statusCode = 200) 
   const lines = db.getInvoiceLines(invoice.id);
   return render(req, res.status(statusCode), 'invoice-details', {
     title: `Facture ${invoice.number}`,
-    invoice, projectBill:db.chantiers().billing.info(invoice.id), projectBillKinds, reverseVatNotice:REVERSE_VAT_NOTICE,
+    invoice, saveBack:invoiceSaveBack(req,invoice),projectBill:db.chantiers().billing.info(invoice.id), projectBillKinds, reverseVatNotice:REVERSE_VAT_NOTICE,
     lines: decorateLines(formLinesFromDb(lines), true),
     totals: summarize(lines),
     credit: credits.snapshot(invoice,summarize(lines)),
@@ -1811,7 +1844,7 @@ app.get('/factures', (req, res) => {
       return {...invoice, credit, settledByCredit, late:!settledByCredit&&invoiceIsLate(invoice,today),total:totals.tvac};
     })
     .filter(invoice=>!filter||(filter==='retard'?invoice.late:filter==='validee'?invoice.status==='validee'&&!invoice.settledByCredit:invoice.status===filter));
-  render(req, res, 'invoices-list', { title: 'Factures', invoices, filters, filter, query });
+  render(req, res, 'invoices-list', { origin:listReturn('/factures',{statut:filter,q:query}),notice:req.query.reglages==='1'?'Réglages enregistrés.':'',title: 'Factures', invoices, filters, filter, query });
 });
 
 app.get('/factures/:id', (req, res) => {
@@ -1924,6 +1957,10 @@ app.post('/factures/:id', (req, res) => {
     return renderInvoiceEdit(req,res,invoice,formLines,[e.message],409);
   }
   if (final) void zoneSync?.kick();
+  if(!final){
+    const saveBack=invoiceSaveBack(req,current);
+    if(saveBack)return redirect(req,res,saveBack);
+  }
   return redirect(req, res, `/factures/${invoice.id}${final ? '' : '?ok=1'}`);
 });
 
@@ -2079,7 +2116,7 @@ app.get('/reglages', (req, res) => {
   // Retain links from previously installed clients and bookmarks.
   if(req.query.ok==='test') return redirect(req,res,'/reglages/email?ok=test');
   if(req.query.ok==='1') return redirect(req,res,'/reglages/profil?ok=1');
-  return render(req,res,'settings-hub',{title:'Réglages'});
+  return render(req,res,'settings-hub',{title:'Réglages',notice:req.query.modifications==='1'?'Réglages enregistrés.':''});
 });
 app.get('/reglages/profil',(req,res)=>renderSettingsSection(req,res,'profil'));
 app.get('/reglages/email',(req,res)=>renderSettingsSection(req,res,'email',{
@@ -2087,9 +2124,10 @@ app.get('/reglages/email',(req,res)=>renderSettingsSection(req,res,'email',{
 }));
 function invoiceSettingsPage(req,res,extra={}) {
   const fromInvoices=req.query.depuis==='factures';
+  const origin=fromInvoices?safeSaveReturn(req.query.retour,['/factures']):'';
   return render(req,res,'settings-invoices',{
     title:'Réglages des factures',days:invoiceSettings().getDueDays(),saved:req.query.ok==='1',
-    backUrl:fromInvoices?'/factures':'/reglages',originQuery:fromInvoices?'?depuis=factures':'',...extra,
+    backUrl:fromInvoices?origin||'/factures':'/reglages',originQuery:fromInvoices?'?depuis=factures'+(origin?'&retour='+encodeURIComponent(origin):''):'',...extra,
   });
 }
 app.get('/reglages/factures',(req,res)=>invoiceSettingsPage(req,res));
@@ -2099,7 +2137,9 @@ app.post('/reglages/factures',(req,res)=>{
     days:raw,saved:false,errors:['Indique un délai entre 0 et 365 jours.'],
   });
   invoiceSettings().setDueDays(Number(raw));
-  return redirect(req,res,'/reglages/factures?'+(req.query.depuis==='factures'?'depuis=factures&':'')+'ok=1');
+  if(req.query.depuis!=='factures')return redirect(req,res,'/reglages?modifications=1');
+  const origin=safeSaveReturn(req.query.retour,['/factures'])||'/factures';
+  return redirect(req,res,origin+(origin.includes('?')?'&':'?')+'reglages=1');
 });
 
 app.post('/reglages', uploadLogo, (req, res) => {
@@ -2141,7 +2181,7 @@ app.post('/reglages', uploadLogo, (req, res) => {
     settings.logo_path = `uploads/${keep}`;
   }
   db.updateSettings(settings);
-  redirect(req, res, '/reglages/profil?ok=1');
+  redirect(req, res, '/reglages?modifications=1');
 });
 
 function settingsForView(settings, passwordSource) {
@@ -2206,7 +2246,7 @@ app.post('/reglages/email', async (req, res) => {
     return renderSettingsSection(req,res.status(400),'email',{settings:settingsForView(draft,{smtp_password:smtpPassword}),errors});
   }
   db.updateSettings(draft);
-  if (req.body.action !== 'test') return redirect(req, res, '/reglages/email?ok=1');
+  if (req.body.action !== 'test') return redirect(req, res, '/reglages?modifications=1');
   try {
     await sendMessage(db.getSettings(), {
       to: smtpUser,

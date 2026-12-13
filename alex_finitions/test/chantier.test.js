@@ -91,9 +91,9 @@ test('chantier : fiche et adresse obligatoires, association à un devis du même
   }
   assert.match(await(await page('/clients/'+other+suffix)).text(),/aria-label="Retour" href="[^\"]*\/clients"/);
   const savedClient=await page('/clients/'+client,{name:'Client du devis',default_vat_rate:'21',depuis_chantier:chantierId});
-  assert.match(savedClient.headers.get('location'),/\?ok=1&depuis_chantier=\d+$/);
+  assert.equal(savedClient.headers.get('location'),basePath+projectPath);
   const savedQuote=await page('/devis/'+quote,{date:day,validity_days:'30',client_id:String(client),default_vat_rate:'21',depuis_chantier:chantierId});
-  assert.match(savedQuote.headers.get('location'),/\?ok=1&depuis_chantier=\d+$/);
+  assert.equal(savedQuote.headers.get('location'),basePath+projectPath);
   assert.equal((await page('/clients/' + client + '/supprimer', {})).status, 409);
   assert.equal((await page('/devis/' + quote + '/supprimer', {})).status, 409);
   assert.equal((await page('/chantiers', project(client, { zone: 'zone démo' }))).status, 400);

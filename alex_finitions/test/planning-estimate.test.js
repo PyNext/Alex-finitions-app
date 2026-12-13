@@ -43,7 +43,9 @@ test('depuis le devis, l’estimation puis la saisie manuelle préremplissent l�
   assert.match(await(await get(route)).text(),/32 h de main-d’œuvre repérées[\s\S]*2 j estimés pour 2 personnes/);
   const monday=agenda+'&jour=2026-12-14';
   assert.match(await(await get(monday)).text(),/name="end_day"[^>]+value="2026-12-15"/);
-  assert.equal((await post(route,'3,5')).status,302);
+  const saved=await post(route,'3,5');
+  assert.equal(saved.status,302);
+  assert.equal(saved.headers.get('location'),'/devis/'+q+'?duree=1');
   assert.match(await(await get(route)).text(),/Durée retenue : 3,5 j/);
   const planned=await(await get(monday)).text();
   assert.match(planned,/name="end_day"[^>]+value="2026-12-17"/);
