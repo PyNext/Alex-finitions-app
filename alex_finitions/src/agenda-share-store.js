@@ -15,6 +15,9 @@ function createAgendaShareStore(sql) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS agenda_booking_one_confirmed ON agenda_booking_requests(day,period) WHERE status='confirmed';
     CREATE UNIQUE INDEX IF NOT EXISTS agenda_booking_one_pending ON agenda_booking_requests(day,period,fingerprint) WHERE status='pending';`);
+  const columns=sql.prepare('PRAGMA table_info(agenda_booking_requests)').all();
+  if(!columns.some(c=>c.name==='client_id'))sql.exec('ALTER TABLE agenda_booking_requests ADD COLUMN client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL');
+  if(!columns.some(c=>c.name==='notice_state'))sql.exec("ALTER TABLE agenda_booking_requests ADD COLUMN notice_state TEXT NOT NULL DEFAULT ''");
   const read=sql.prepare('SELECT share,google FROM agenda_share_options WHERE id=1');
   return {
     read:()=>read.get(),
@@ -22,11 +25,16 @@ function createAgendaShareStore(sql) {
     enableBookings:value=>sql.prepare('INSERT INTO agenda_booking_mode(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(value)),
     book:(day,period,created,details,fingerprint)=>sql.prepare('INSERT OR IGNORE INTO agenda_booking_requests(day,period,created,details,fingerprint) VALUES(?,?,?,?,?)').run(day,period,created,details,fingerprint),
     booking:key=>sql.prepare('SELECT * FROM agenda_booking_requests WHERE id=?').get(key),
-    bookingList:()=>sql.prepare("SELECT * FROM agenda_booking_requests WHERE status!='closed' ORDER BY status='pending' DESC, day, id DESC").all(),
+    bookingList:()=>sql.prepare("SELECT * FROM agenda_booking_requests WHERE status!='closed' OR notice_state IN ('sending','failed','uncertain') ORDER BY status='pending' DESC, day, id DESC").all(),
     pendingBookings:()=>sql.prepare("SELECT count(*) AS n FROM agenda_booking_requests WHERE status='pending'").get().n,
     confirmedBookings:(from,to)=>sql.prepare("SELECT id,day,period FROM agenda_booking_requests WHERE day BETWEEN ? AND ? AND status='confirmed'").all(from,to),
     confirmBooking:key=>sql.prepare("UPDATE OR IGNORE agenda_booking_requests AS r SET status='confirmed' WHERE id=? AND status='pending' AND NOT EXISTS (       SELECT 1 FROM agenda_booking_requests other WHERE other.day=r.day AND other.status='confirmed'       AND (other.period='journee' OR r.period='journee' OR other.period=r.period)     )").run(key).changes,
-    closeBooking:key=>sql.prepare("DELETE FROM agenda_booking_requests WHERE id=?").run(key).changes,
+    clientIdsByEmail:email=>sql.prepare('SELECT id FROM clients WHERE lower(trim(email))=lower(?) ORDER BY id LIMIT 2').all(email).map(row=>row.id),
+    linkBooking:(key,client)=>sql.prepare('UPDATE agenda_booking_requests SET client_id=? WHERE id=?').run(client,key),
+    closePending:key=>sql.prepare("UPDATE agenda_booking_requests SET status='closed',details='',fingerprint='' WHERE id=? AND status='pending'").run(key).changes,
+    beginCancellation:key=>sql.prepare("UPDATE agenda_booking_requests SET status='closed',notice_state='sending',fingerprint='' WHERE id=? AND (status='confirmed' OR (status='closed' AND notice_state='failed'))").run(key).changes,
+    settleCancellation:(key,state)=>sql.prepare("UPDATE agenda_booking_requests SET notice_state=?,details=CASE WHEN ?='sent' THEN '' ELSE details END WHERE id=? AND status='closed' AND notice_state='sending'").run(state,state,key).changes,
+
     recentBookings:since=>sql.prepare("SELECT count(*) AS n FROM agenda_booking_requests WHERE created>=?").get(since).n,
     setShare:value=>sql.prepare('UPDATE agenda_share_options SET share=? WHERE id=1').run(value),
     setGoogle:value=>sql.prepare('UPDATE agenda_share_options SET google=? WHERE id=1').run(value),

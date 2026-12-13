@@ -104,7 +104,8 @@ function vault(secret) {
   };
 }
 
-function createAgendaShare({config,store,agenda,secret,render,redirect,readCookies,now=Date.now,request}) {
+function createAgendaShare({config,store,agenda,secret,render,redirect,readCookies,now=Date.now,request,
+  saveBookingContact=add=>add(),cancelBookingMail,bookingSender=()=> 'Alex Finitions'}) {
   const box=vault(secret);
   const configs={prive:config.google,pro:config.googlePro};
   const providers=Object.fromEntries(profiles.map(k=>[k,configs[k]?googleAgenda(configs[k],{now,request}):null]));
@@ -209,6 +210,16 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     return !occupiedSlots(day,from,to,slots)&&!busy.some(event=>event.start<max&&event.end>min);
   }
   const clean=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)?value.trim():'';
+  const singleEmail=value=>typeof value==='string'&&value.length<=254&&
+    /^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?\.[A-Z]{2,63}$/i.test(value);
+  const fieldsOf=row=>box.open(row.details,'booking:'+row.day+':'+row.period);
+  function cancellationMessage(row,fields) {
+    const date=LABEL.format(new Date(midnight(row.day)));
+    const subject='Annulation de votre réservation du '+row.day.split('-').reverse().join('/');
+    const sender=clean(bookingSender(),120).replace(/[\r\n]+/g,' ')||'Alex Finitions';
+    return {to:fields.email,subject,text:'Bonjour,\n\nVotre réservation du '+date+', '+PERIODS[row.period].hours+
+      ', est annulée. Nous vous prions de nous excuser pour ce changement. Vous pouvez répondre à cet e-mail pour convenir d’un autre créneau.\n\n'+sender};
+  }
   function bookingFields(body={}) {
     return {name:clean(body.name,100),email:clean(body.email,254),phone:clean(body.phone,45),
       address:clean(body.address,300),tasks:clean(body.tasks,2000),materials:clean(body.materials,1000),
@@ -231,7 +242,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     if(isPost&&!matchesToken(req.body?.csrf,digest))return res.sendStatus(403);
     if(isPost&&req.body?.website)return page(200,{},'',true,false);
     if(isPost&&(!fields.name||!fields.phone||!fields.address||!fields.tasks||!fields.materials||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)||fields.phone.replace(/\D/g,'').length<6)){
+      !singleEmail(fields.email)||fields.phone.replace(/\D/g,'').length<6)){
       return page(400,fields,'Vérifie tes coordonnées et renseigne les travaux et le matériel. Écris « Aucun » si rien n’est à prévoir.');
     }
     if(isPost&&store().recentBookings(now()-3600000)>=40)return page(429,{},'Trop de demandes pour le moment. Réessaie plus tard.',false,false);
@@ -239,7 +250,8 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!ok)return page(409,{},'Ce créneau n’est plus disponible. Choisis une autre plage horaire.',false,false);
       if(!isPost)return page(200,fields);
       const fingerprint=crypto.createHmac('sha256',secret()).update('booking-email:'+fields.email.toLowerCase()).digest('hex');
-      store().book(day,period,now(),box.seal(fields,'booking:'+day+':'+period),fingerprint);
+      saveBookingContact(()=>store().book(day,period,now(),box.seal(fields,'booking:'+day+':'+period),fingerprint),
+        fields,(key,id)=>store().linkBooking(key,id));
       return page(200,{},'',true,false);
     }).catch(next);
   }
@@ -292,8 +304,12 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
     });
     app.get(BOOKINGS,(req,res)=>render(req,res,'agenda-booking-owner',{
       title:'Demandes de réservation',csrf:ownerCsrf(),bookings:store().bookingList()
-        .map(row=>({...row,selection:PERIODS[row.period],fields:box.open(row.details,'booking:'+row.day+':'+row.period)})),
-      conflict:req.query.indisponible==='1',
+        .map(row=>{
+          const fields=fieldsOf(row);
+          return {...row,selection:PERIODS[row.period],fields,
+            notice:fields&&singleEmail(fields.email)?cancellationMessage(row,fields):null};
+        }),
+      conflict:req.query.indisponible==='1',cancelNotice:req.query.annulation,
     }));
     app.post(BOOKINGS+'/:id/:action',protect,async(req,res,next)=>{
       try{
@@ -301,13 +317,39 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         const row=store().booking(key);
         if(!row)return res.sendStatus(404);
         if(req.params.action==='retirer'){
-          if(row.status==='confirmed'&&req.body.liberer!=='1')return res.sendStatus(400);
-          store().closeBooking(key);
+          if(row.status!=='pending')return res.sendStatus(400);
+          store().closePending(key);
           return redirect(req,res,BOOKINGS);
+        }
+        if(req.params.action==='annuler'||req.params.action==='notifier'){
+          const initial=req.params.action==='annuler';
+          if(initial?(row.status!=='confirmed'||req.body.liberer!=='1'):(row.status!=='closed'||row.notice_state!=='failed'))return res.sendStatus(400);
+          const fields=fieldsOf(row);
+          if(!store().beginCancellation(key))return redirect(req,res,BOOKINGS);
+          let outcome='failed';
+          if(fields&&singleEmail(fields.email)&&cancelBookingMail){
+            try{
+              const response=await cancelBookingMail(cancellationMessage(row,fields));
+              const accepted=response?.accepted?.some(address=>String(address).toLowerCase()===fields.email.toLowerCase());
+              outcome=accepted?'sent':response?.rejected?.length?'failed':'uncertain';
+            }catch(error){
+              outcome=error?.code==='NO_PASSWORD'||error?.code==='EAUTH'||Number(error?.responseCode)>=400?'failed':'uncertain';
+            }
+          }
+          store().settleCancellation(key,outcome);
+          return redirect(req,res,BOOKINGS+'?annulation='+outcome);
         }
         if(req.params.action!=='valider'||req.body.accord!=='1'||row.status!=='pending')return res.sendStatus(400);
         const ok=await checkBooking(row.day,row.period,null,true);
-        return redirect(req,res,ok&&store().confirmBooking(key)?BOOKINGS:BOOKINGS+'?indisponible=1');
+        let changes=0;
+        if(ok){
+          const fields=fieldsOf(row);
+          const confirm=()=>({changes:changes=store().confirmBooking(key),lastInsertRowid:key});
+          if(!row.client_id&&fields&&singleEmail(fields.email)){
+            saveBookingContact(confirm,fields,(bookingId,clientId)=>store().linkBooking(bookingId,clientId));
+          }else confirm();
+        }
+        return redirect(req,res,changes?BOOKINGS:BOOKINGS+'?indisponible=1');
       }catch(error){return next(error);}
     });
     function calendarPage(req,res,key,account,{list=[],notice='',status=200}={}){

@@ -437,7 +437,18 @@ function render(req, res, view, data = {}) {
 const signatureDemo = () => db.chantiers().signatureDemo;
 registerPublicSignatureDemo(app,{store:signatureDemo});
 const agendaShare=createAgendaShare({config:calendarConfiguration(process.env,addonOptions),
-  store:()=>db.chantiers().agendaShare,agenda:()=>db.chantiers().agenda,secret:sessionSecret,render,redirect,readCookies});
+  store:()=>db.chantiers().agendaShare,agenda:()=>db.chantiers().agenda,secret:sessionSecret,render,redirect,readCookies,
+  saveBookingContact:(add,fields,link)=>db.withTransaction(()=>{
+    const row=add();
+    if(!row.changes)return;
+    const ids=db.chantiers().agendaShare.clientIdsByEmail(fields.email);
+    if(ids.length>1)return; // Existing duplicate: never attach the request to an arbitrary fiche.
+    const clientId=ids[0]??db.createClient({name:fields.name,email:fields.email,phone:fields.phone,jobsite_address:fields.address});
+    link(Number(row.lastInsertRowid),clientId);
+  },true),
+  cancelBookingMail:message=>sendMessage(db.getSettings(),message),
+  bookingSender:()=>db.getSettings().smtp_from_name||'Alex Finitions',
+});
 agendaShare.openPublic(app);
 
 app.use((req, res, next) => {

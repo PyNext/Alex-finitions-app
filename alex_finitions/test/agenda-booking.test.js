@@ -12,6 +12,7 @@ const host='agenda.example.invalid:8443';
 fs.writeFileSync(path.join(dir,'options.json'),JSON.stringify({password:'fixture-booking',agenda_share_url:'https://'+host}));
 const {directHandler}=require('../src/server');
 const db=require('../src/db');
+const {setTransportFactory,resetTransportFactory}=require('../src/mail');
 const {addDays,todayISO}=require('../src/format');
 const {holiday}=require('../src/belgian-holidays');
 const owner='/agenda/partage',queue='/agenda/demandes';
@@ -28,6 +29,15 @@ test('demande privée, réservation consentie et relecture des conflits',async()
       });r.on('error',reject);r.end(body);
     });
   }
+  const notices=[];
+  let mailOutcome='ok';
+  db.updateSettings({...db.getSettings(),smtp_password:'fixture-password'});
+  setTransportFactory(()=>({sendMail:async message=>{
+    notices.push(message);
+    if(mailOutcome==='auth')throw Object.assign(new Error('authentication failed'),{code:'EAUTH'});
+    if(mailOutcome==='unknown')throw Object.assign(new Error('lost connection after send'),{code:'ECONNECTION'});
+    return {accepted:[message.to],rejected:[]};
+  }}));
   try{
     const today=todayISO();
     const availableDays=Array.from({length:13},(_,i)=>addDays(today,i+1)).filter(day=>![0,6].includes(new Date(day+'T00:00:00Z').getUTCDay())&&!holiday(day));
@@ -56,11 +66,19 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.equal((await req(formPath(day),fields)).status,200);
     assert.match((await req('/a-faire',null,cookie)).text,/Demandes de réservation/);
     assert.equal(db.chantiers().agendaShare.pendingBookings(),1);
+    const contact=db.listClients().find(x=>x.email===fields.email);
+    assert.ok(contact);
+    assert.equal(contact.jobsite_address,fields.address);
+    assert.equal(contact.billing_address,'');
+    assert.equal(db.chantiers().agendaShare.bookingList()[0].client_id,contact.id);
+    assert.equal((await req(formPath(day),{...fields,email:'test@example.invalid,other@example.invalid'})).status,400);
+
     assert.doesNotMatch(JSON.stringify(db.chantiers().agendaShare.bookingList()),/Rue confidentielle|client@example.invalid/);
     assert.doesNotMatch((await req(publicLink)).text,/Rue confidentielle|client@example.invalid/);
     const list=await req(queue,null,cookie);
     assert.equal(list.status,200);
     assert.match(list.text,/Client &lt;script&gt;privé/);
+    assert.match(list.text,new RegExp('/clients/'+contact.id));
     const confirm=list.text.match(/action="([^"]+\/valider)"/)[1];
     assert.equal((await req(confirm,{csrf:admin,accord:'1'})).status,401);
     assert.equal((await req(confirm,{csrf:admin},cookie)).status,400);
@@ -96,11 +114,53 @@ test('demande privée, réservation consentie et relecture des conflits',async()
     assert.doesNotMatch((await approve('apres-midi')).headers.location,/indisponible/);
     assert.equal((await req(afternoon)).status,409);
     const morningId=rows.find(row=>row.period==='matin').id;
-    assert.equal((await req(queue+'/'+morningId+'/retirer',{csrf:admin},cookie)).status,400);
-    assert.equal((await req(queue+'/'+morningId+'/retirer',{csrf:admin,liberer:'1'},cookie)).status,302);
+    const cancelMorning=queue+'/'+morningId+'/annuler';
+    assert.equal((await req(cancelMorning,{csrf:admin},cookie)).status,400);
+    assert.equal((await req(cancelMorning,{csrf:admin,liberer:'1'})).status,401);
+    assert.equal(notices.length,0);
+    mailOutcome='auth';
+    assert.match((await req(cancelMorning,{csrf:admin,liberer:'1'},cookie)).headers.location,/annulation=failed/);
+    assert.match((await req(queue,null,cookie)).text,/Réessayer l’e-mail/);
+    assert.equal((await req(morning)).status,200);
+    mailOutcome='ok';
+    assert.match((await req(queue+'/'+morningId+'/notifier',{csrf:admin},cookie)).headers.location,/annulation=sent/);
+    assert.equal((await req(queue+'/'+morningId+'/notifier',{csrf:admin},cookie)).status,400);
+    assert.equal(notices.length,2);
+    assert.equal(notices[1].to,fields.email);
+    assert.match(notices[1].subject,/Annulation/);
+    assert.match(notices[1].text,/9 h–13 h/);
+    assert.equal(db.getClient(contact.id).email,fields.email);
+    const anotherForm=await req(morning);
+    await req(morning,{...fields,csrf:csrf(anotherForm.text),email:fields.email.toUpperCase(),name:'Changed name'});
+    assert.equal(db.listClients().filter(x=>x.email.toLowerCase()===fields.email).length,1);
+    assert.equal(db.getClient(contact.id).name,fields.name);
+    const afternoonId=rows.find(row=>row.period==='apres-midi').id;
+    mailOutcome='unknown';
+    assert.match((await req(queue+'/'+afternoonId+'/annuler',{csrf:admin,liberer:'1'},cookie)).headers.location,/annulation=uncertain/);
+    assert.equal((await req(queue+'/'+afternoonId+'/notifier',{csrf:admin},cookie)).status,400);
+    assert.equal(notices.length,3);
     assert.equal((await req(morning)).status,200);
     await req(owner+'/reservations',{csrf:admin,enabled:'0'},cookie);
     assert.equal((await req(formPath(day))).status,404);
     assert.match((await req(publicLink)).text,/09:00–17:00/);
-  }finally{await new Promise(resolve=>server.close(resolve));fs.rmSync(dir,{recursive:true,force:true});}
+  }finally{resetTransportFactory();await new Promise(resolve=>server.close(resolve));fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('migration de la 1.8.86 : les créneaux existants restent réservés',()=>{
+  const {DatabaseSync}=require('node:sqlite');
+  const {createAgendaShareStore}=require('../src/agenda-share-store');
+  const sql=new DatabaseSync(':memory:');
+  try{
+    sql.exec(`CREATE TABLE clients(id INTEGER PRIMARY KEY);
+      CREATE TABLE agenda_booking_requests(
+        id INTEGER PRIMARY KEY, day TEXT NOT NULL, period TEXT NOT NULL, created INTEGER NOT NULL,
+        details TEXT NOT NULL, fingerprint TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending'
+      );
+      INSERT INTO agenda_booking_requests VALUES(41,'2027-01-12','matin',1,'ancienne demande','empreinte','confirmed');`);
+    const first=createAgendaShareStore(sql);
+    assert.deepEqual(first.confirmedBookings('2027-01-12','2027-01-12').map(x=>[x.id,x.period]),[[41,'matin']]);
+    assert.equal(first.booking(41).details,'ancienne demande');
+    assert.equal(first.booking(41).client_id,null);
+    assert.equal(createAgendaShareStore(sql).booking(41).notice_state,'');
+  }finally{sql.close();}
 });

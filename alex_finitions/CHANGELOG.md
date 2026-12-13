@@ -1,3 +1,8 @@
+## 1.8.87
+
+- Agenda : une demande de réservation crée ou réutilise la fiche client en préservant ses coordonnées.
+- Annulation : libère le créneau et permet de prévenir par e-mail, avec suivi du statut d’envoi.
+
 ## 1.8.86
 
 - Agenda client : demandes de journée ou demi-journée sur les créneaux libres, à activer depuis le partage.

@@ -2,13 +2,17 @@
 <header class="page-head"><h1>Demandes de réservation</h1></header>
 <p><a href="<%= base %>/agenda">← Retour à l’agenda</a></p>
 <% if(conflict) { %><p class="notice" role="alert">Le créneau n’est plus libre ou les disponibilités ne sont pas vérifiables. Rien n’a été bloqué.</p><% } %>
+<% if(cancelNotice==='sent') { %><p class="notice" role="status">Créneau libéré. Le serveur e-mail a accepté le message d’annulation.</p><% } %>
+<% if(cancelNotice==='failed') { %><p class="notice" role="alert">Créneau libéré, mais le mail n’a pas été envoyé. Vérifie les réglages e-mail avant de réessayer.</p><% } %>
+<% if(cancelNotice==='uncertain') { %><p class="notice" role="alert">Créneau libéré. L’envoi du mail n’a pas pu être confirmé. Vérifie avant de recontacter le client.</p><% } %>
 <% if(!bookings.length) { %><p class="notice">Aucune demande de réservation.</p><% } %>
 <% for(const booking of bookings) { const f=booking.fields; %>
 <section class="card stack">
   <h2><%= booking.day.split('-').reverse().join('/') %> · <%= booking.selection.label %> · <%= booking.selection.hours %></h2>
-  <strong><%= booking.status==='confirmed'?'Créneau bloqué':'Demande à traiter' %></strong>
+  <strong><%= booking.status==='closed'?'Créneau annulé':booking.status==='confirmed'?'Créneau bloqué':'Demande à traiter' %></strong>
   <% if(f) { %>
     <p><strong><%= f.name %></strong> · <%= f.phone %> · <%= f.email %></p>
+    <% if(booking.client_id) { %><p><a href="<%= base %>/clients/<%= booking.client_id %>">Ouvrir la fiche client</a></p><% } %>
     <p>Adresse : <%= f.address %></p>
     <p>Travaux : <%= f.tasks %></p>
     <p>Matériel : <%= f.materials %></p>
@@ -22,11 +26,22 @@
     <button type="submit">Bloquer le créneau</button>
   </form>
   <% } %>
+  <% if(booking.status==='pending') { %>
   <form method="post" action="<%= base %>/agenda/demandes/<%= booking.id %>/retirer">
     <input type="hidden" name="csrf" value="<%= csrf %>">
-    <% if(booking.status==='confirmed') { %><label><input type="checkbox" name="liberer" value="1" required> Je confirme que je veux libérer le créneau.</label><% } %>
-    <button type="submit" class="secondary"><%= booking.status==='confirmed'?'Libérer le créneau et retirer':'Retirer la demande' %></button>
+    <button type="submit" class="secondary">Retirer la demande</button>
   </form>
+  <% } else if(booking.status==='confirmed'||booking.notice_state==='failed') { %>
+    <% if(booking.notice) { %><details><summary>Voir le mail d’annulation</summary>
+      <p>À : <%= booking.notice.to %><br>Objet : <%= booking.notice.subject %></p>
+      <p style="white-space:pre-line"><%= booking.notice.text %></p>
+    </details><% } %>
+    <form method="post" action="<%= base %>/agenda/demandes/<%= booking.id %>/<%= booking.status==='confirmed'?'annuler':'notifier' %>">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <% if(booking.status==='confirmed') { %><label><input type="checkbox" name="liberer" value="1" required> Je confirme l’annulation du créneau.</label><% } %>
+      <button type="submit" class="secondary"><%= booking.status==='confirmed'?'Annuler et prévenir par e-mail':'Réessayer l’e-mail' %></button>
+    </form>
+  <% } else { %><p>Envoi non confirmé. Vérifie avant tout nouvel envoi.</p><% } %>
 </section>
 <% } %>
 <%- include('partials/foot') %>
