@@ -152,7 +152,8 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     agenda_share_url:ORIGIN,google_agenda_client:'fixture.apps.googleusercontent.com',google_agenda_secret:'fixture',
   });
   const state={share:null,google:null};
-  const store={read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
+  let bookings=false;
+  const store={bookingsEnabled:()=>bookings,enableBookings:v=>{bookings=v;},pendingBookings:()=>0,recentBookings:()=>0,confirmedBookings:()=>[],read:()=>({...state}),setShare:v=>state.share=v,setGoogle:v=>state.google=v,clearGoogle:()=>{state.share=null;state.google=null;}};
   const utc=Date.parse('2027-01-01T10:00:00Z');
   let clock=utc,fail=false,failTitles=false,failToken=false,failFamily=false;
   const calls=[], freeBusyWindows=[];
@@ -276,7 +277,18 @@ test('partage avec Google simulé : seuls les statuts sont rendus, panne visible
     assert.match(text,/Fermé toute la journée/);
     assert.match((await request(s,link+'?vue=semaine&jour=2027-01-01')).text,/timeline-holiday-tag[^>]*>Férié/);
     assert.equal(calls.filter(url=>/\/(events|userinfo)$/.test(new URL(url).pathname)).length,privateReads);
-    clock+=61000;fail=true;
+    await request(s,ROOT+'/reservations',{form:{csrf,enabled:'1'}});
+    const bookingForm=await request(s,link+'/demander/2027-01-06');
+    assert.equal(bookingForm.status,200);
+    assert.equal((await request(s,link+'/demander/2027-01-04')).status,409);
+    fail=true;
+    const rejected=await request(s,link+'/demander/2027-01-06',{form:{
+      csrf:bookingForm.text.match(/name="csrf" value="([^"]+)"/)[1],name:'Client',email:'client@example.invalid',
+      phone:'0470123456',address:'Rue test',tasks:'Travaux',materials:'Aucun',
+    }});
+    assert.equal(rejected.status,409);
+    clock+=61000;
+    assert.equal((await request(s,link+'/demander/2027-01-06')).status,409);
     const uncertain=await request(s,link+'?vue=semaine&jour=2027-01-04');
     assert.match((await request(s,link)).text,/<span class="unknown">À vérifier/);
     assert.doesNotMatch((await request(s,link)).text,/<span class="free">Libre/);

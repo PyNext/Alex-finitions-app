@@ -483,7 +483,7 @@ const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db
   enabled:()=>addonOptions.octopus_deposit===true,render,redirect});
 
 agendaShare.openOwner(app);
-installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate,googleEvents:agendaShare.ownerEvents });
+installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate,googleEvents:agendaShare.ownerEvents,bookingSlots:agendaShare.bookingSlots });
 registerChantierPages(app, { render, redirect, invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
@@ -635,7 +635,9 @@ function toDoItems(today,counts={}) {
   demo.tick();
   const bank=counts.bank??credits.bankCount();
   const purchases=counts.purchases??peppolProjectCount(today);
+  const reservations=agendaShare.pendingBookings();
   return [
+    ...(reservations?[{label:'Demandes de réservation',hint:'Journées à examiner et à confirmer',href:'/agenda/demandes',count:reservations,icon:'agenda'}]:[]),
     ...demo.reminders().map(d=>({label:'Acompte à envoyer · Essai',hint:formatMoney(d.amount_cents)+' à vérifier',href:'/a-faire/acompte-essai/'+d.offer_id,count:1,icon:'devis'})),
     ...(purchases?[{label:'Achats à rattacher',hint:'Factures fournisseurs à relier à un chantier',href:'/achats-peppol?chantiers=1',count:purchases,icon:'chantiers'}]:[]),
     ...(bank?[{label:'Paiements à rapprocher',hint:'Mouvements bancaires à relier aux factures',href:'/banque/encaissements',count:bank,icon:'argent'}]:[]),

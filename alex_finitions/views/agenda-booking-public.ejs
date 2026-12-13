@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Demander un créneau · Batibot</title>
+<link rel="stylesheet" href="/agenda-share-public.css?v=9">
+</head><body><main>
+<p class="brand">batibot</p>
+<a class="preview-back" href="<%= back %>">‹ Retour aux disponibilités</a>
+<section class="availability-card booking-card">
+<% if(done) { %>
+  <h1>Demande reçue</h1>
+  <p>Le créneau n’est pas encore réservé. Nous te recontacterons pour vérifier les travaux, confirmer le prix et valider la date. Aucun paiement n’est demandé ici.</p>
+<% } else { %>
+  <h1>Demander un créneau</h1>
+  <% if(showForm) { %>
+  <p><strong><%= day.split('-').reverse().join('/') %> · <%= selection.label %> · <%= selection.hours %></strong></p>
+  <p>Ce formulaire ne réserve pas le créneau et ne t’engage à aucun paiement. Le total à payer détaillera la journée, le déplacement et le matériel éventuel. Il te sera communiqué avant confirmation.</p>
+  <% } %>
+  <% if(message) { %><p class="warning" role="alert"><%= message %></p><% } %>
+  <% if(showForm) { %>
+  <form class="booking-form" action="<%= action %>" method="post">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <div hidden><input name="website" type="text" tabindex="-1" autocomplete="off"></div>
+    <label>Nom <input name="name" required autocomplete="name" maxlength="100" value="<%= fields.name %>"></label>
+    <label>E-mail <input name="email" type="email" required autocomplete="email" maxlength="254" value="<%= fields.email %>"></label>
+    <label>Téléphone <input name="phone" type="tel" required autocomplete="tel" maxlength="45" value="<%= fields.phone %>"></label>
+    <label>Adresse complète du chantier <textarea name="address" required maxlength="300" rows="2" autocomplete="street-address"><%= fields.address %></textarea></label>
+    <label>Quels travaux faut-il faire ? <textarea name="tasks" required maxlength="2000" rows="4"><%= fields.tasks %></textarea></label>
+    <label>Matériel à prévoir, et qui le fournit ? <textarea name="materials" required maxlength="1000" rows="3" placeholder="Indique ce que tu as déjà ou écris « Aucun »."><%= fields.materials %></textarea></label>
+    <label>Si on doit en parler, tu préfères
+      <select name="contact"><% for(const option of ['À décider','Téléphone','Visio','Passage sur place']) { %>
+        <option<% if(fields.contact===option) { %> selected<% } %>><%= option %></option>
+      <% } %></select>
+    </label>
+    <p>Les coordonnées servent uniquement à traiter cette demande. Ne mets pas de données sensibles dans le formulaire.</p>
+    <button class="booking-button" type="submit">Envoyer la demande</button>
+  </form>
+  <% } %>
+<% } %>
+</section>
+</main></body></html>

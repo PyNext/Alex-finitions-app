@@ -144,8 +144,9 @@ function googleAgenda(config,{request=fetch,now=Date.now}={}) {
     }
     return {periods:output,incomplete:failed.length>0,reason:failed[0]||'',checks};
   }
-  async function busyFor(refreshToken,from,to,ids) {
+  async function busyFor(refreshToken,from,to,ids,{fresh=false}={}) {
     if(!Array.isArray(ids)||ids.length===0||ids.length>MAX_CALENDARS)throw failure('agenda-unavailable');
+    if(fresh)return fetchBusy(refreshToken,from,to,ids);
     const key=JSON.stringify([refreshToken,from,to,ids]);
     if(cached?.key===key&&cached.expires>now())return cached.result;
     if(flight?.key===key)return flight.promise;

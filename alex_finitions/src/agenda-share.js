@@ -25,11 +25,17 @@ const googleFlash=Object.freeze({
 });
 const ROOT='/agenda/partage';
 const PREVIEW=ROOT+'/apercu';
+const BOOKINGS='/agenda/demandes';
 const DIAGNOSTIC=ROOT+'/google/verification';
 const PUBLIC='/disponibilites';
 const COOKIE='batibot_agenda_oauth';
 const DAY=86400000;
 const WINDOW_MONTHS=6;
+const PERIODS=Object.freeze({
+  journee:{label:'Journée',hours:'9 h–17 h',from:9,to:17,price:400},
+  matin:{label:'Matin',hours:'9 h–13 h',from:9,to:13,price:320},
+  'apres-midi':{label:'Après-midi',hours:'13 h–17 h',from:13,to:17,price:320},
+});
 const WEEK=7;
 const MONTH=new Intl.DateTimeFormat('fr-BE',{month:'long',year:'numeric',timeZone:'UTC'});
 const monthStart=day=>day.slice(0,7)+'-01';
@@ -54,12 +60,20 @@ function localTime(day,hour) {
   return utc-(offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3]))*60000;
 }
 
-function availability(days,slots,busy,unknown=false) {
+function occupiedSlots(day,from,to,slots) {
+  return slots.some(slot=>{
+    if(slot.start_day>day||slot.end_day<day)return false;
+    const opening=slot.booking?(slot.period==='apres-midi'?13:9):
+      slot.start_day===day&&slot.start_half===1?12:8;
+    const closing=slot.booking?(slot.period==='matin'?13:17):
+      slot.end_day===day&&slot.end_half===0?12:18;
+    return opening<to&&closing>from;
+  });
+}
+function availability(days,slots,busy,unknown=false,bookingMode=false) {
   return days.map(day=>({day,label:LABEL.format(new Date(midnight(day))),
-    halves:[[8,12],[12,18]].map(([from,to],half)=>{
-      const booked=slots.some(s=>(s.start_day<day||(s.start_day===day&&s.start_half<=half))&&
-        (s.end_day>day||(s.end_day===day&&s.end_half>=half)));
-      if(booked)return 'Occupé';
+    halves:((bookingMode||slots.some(s=>s.booking&&s.start_day===day))?[[9,13],[13,17]]:[[8,12],[12,18]]).map(([from,to])=>{
+      if(occupiedSlots(day,from,to,slots))return 'Occupé';
       if(busy===null)return 'À vérifier';
       const min=localTime(day,from),max=localTime(day,to);
       if(busy.some(event=>event.start<max&&event.end>min))return 'Occupé';
@@ -138,7 +152,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       results.some(x=>x.status==='reconnect')?'reconnect':'';
     return {slots:results.flatMap(x=>x.slots||[]),warning};
   }
-  async function checkSources(state,windows,showNames=false) {
+  async function checkSources(state,windows,showNames=false,fresh=false) {
     return Promise.all(profiles.filter(key=>state.google[key]).map(async key=>{
       const account=state.google[key],ids=selectedIds(account);
       const group={label:labels[key],calendarUrl:chooserPath(key)};
@@ -146,7 +160,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         return {...group,entries:[],reason:'reconnect',busy:null};
       }
       const provider=providers[key];
-      const readWindow=([from,to])=>provider.busyFor(account.credential,localTime(from,0),localTime(to,0),ids)
+      const readWindow=([from,to])=>provider.busyFor(account.credential,localTime(from,0),localTime(to,0),ids,{fresh})
         .catch(error=>({periods:[],incomplete:true,reason:error?.kind||'google-unavailable',
           checks:ids.map(id=>({id,reason:error?.kind||'google-unavailable'}))}));
       const [checks,list]=await Promise.all([
@@ -171,6 +185,64 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       })};
     }));
   }
+  const bookingSlots=(from,to)=>store().confirmedBookings(from,to).map(({id,day,period})=>({
+    booking:true,id,period,name:'Intervention réservée · '+PERIODS[period].hours,start_day:day,end_day:day,
+    start_half:period==='apres-midi'?1:0,end_half:period==='matin'?0:1,status:'confirmed',
+  }));
+  function sourcesUnverified(state,active) {
+    return state.unreadable||(googleConfigured&&!active.length)||active.some(group=>!group.busy||group.busy.incomplete);
+  }
+  function bookableDay(day,today) {
+    return typeof day==='string'&&isValidISODate(day)&&day>today&&day<=lastShareDay(today)&&
+      ![0,6].includes(new Date(midnight(day)).getUTCDay())&&!holiday(day);
+  }
+  async function checkBooking(day,period,linkToken=null,fresh=false) {
+    const today=todayISO(new Date(now())),state=read();
+    if(!bookableDay(day,today)||!Object.hasOwn(PERIODS,period))return false;
+    const active=await checkSources(state,[[day,addDays(day,1)]],false,fresh);
+    const updated=read();
+    if((linkToken&&(!store().bookingsEnabled()||!matchesToken(linkToken,currentLink(updated)?.token)))||
+      updated.googleRevision!==state.googleRevision||sourcesUnverified(state,active))return false;
+    const busy=active.flatMap(x=>x.busy.periods);
+    const slots=[...agenda().occupancy(day,day),...bookingSlots(day,day)];
+    const {from,to}=PERIODS[period], min=localTime(day,from),max=localTime(day,to);
+    return !occupiedSlots(day,from,to,slots)&&!busy.some(event=>event.start<max&&event.end>min);
+  }
+  const clean=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)?value.trim():'';
+  function bookingFields(body={}) {
+    return {name:clean(body.name,100),email:clean(body.email,254),phone:clean(body.phone,45),
+      address:clean(body.address,300),tasks:clean(body.tasks,2000),materials:clean(body.materials,1000),
+      contact:['Téléphone','Visio','Passage sur place','À décider'].includes(body.contact)?body.contact:'À décider'};
+  }
+  function publicBooking(req,res,next) {
+    const path=PUBLIC+'/'+req.params.token, day=req.params.day, isPost=req.method==='POST';
+    const period=req.params.period||'journee';
+    const state=read(),share=currentLink(state);
+    res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+      'X-Robots-Tag':'noindex, nofollow, noarchive',
+      'Content-Security-Policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+    const invalid=()=>res.status(404).type('text').send('Ce lien de disponibilités est invalide ou expiré.');
+    if(!onOrigin(req)||!share||!matchesToken(req.params.token,share.token)||!store().bookingsEnabled()||!Object.hasOwn(PERIODS,period))return invalid();
+    const back=path+'?vue=semaine&jour='+encodeURIComponent(day);
+    const digest=crypto.createHmac('sha256',secret()).update('agenda-rendez-vous:'+share.token+':'+day+':'+period).digest('base64url');
+    const page=(code,fields,message='',done=false,showForm=true)=>res.status(code).render('agenda-booking-public',{
+      action:path+'/demander/'+encodeURIComponent(day)+'/'+period,back,fields,message,done,showForm,csrf:digest,day,selection:PERIODS[period]});
+    const fields=bookingFields(isPost?req.body:undefined);
+    if(isPost&&!matchesToken(req.body?.csrf,digest))return res.sendStatus(403);
+    if(isPost&&req.body?.website)return page(200,{},'',true,false);
+    if(isPost&&(!fields.name||!fields.phone||!fields.address||!fields.tasks||!fields.materials||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)||fields.phone.replace(/\D/g,'').length<6)){
+      return page(400,fields,'Vérifie tes coordonnées et renseigne les travaux et le matériel. Écris « Aucun » si rien n’est à prévoir.');
+    }
+    if(isPost&&store().recentBookings(now()-3600000)>=40)return page(429,{},'Trop de demandes pour le moment. Réessaie plus tard.',false,false);
+    return checkBooking(day,period,share.token,isPost).then(ok=>{
+      if(!ok)return page(409,{},'Ce créneau n’est plus disponible. Choisis une autre plage horaire.',false,false);
+      if(!isPost)return page(200,fields);
+      const fingerprint=crypto.createHmac('sha256',secret()).update('booking-email:'+fields.email.toLowerCase()).digest('hex');
+      store().book(day,period,now(),box.seal(fields,'booking:'+day+':'+period),fingerprint);
+      return page(200,{},'',true,false);
+    }).catch(next);
+  }
   function openOwner(app) {
     app.get(ROOT,(req,res)=>{
       const state=read(),share=currentLink(state);
@@ -184,6 +256,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         error:'Connexion Google non terminée. Aucun accès n’a été ajouté.',
       };
       return render(req,res,'agenda-share-owner',{title:'Partager mes disponibilités',csrf:ownerCsrf(),
+        bookingsEnabled:store().bookingsEnabled(),pendingBookings:store().pendingBookings(),
         link:share&&config.origin?config.origin+PUBLIC+'/'+share.token:'',preview:PREVIEW,diagnostic:DIAGNOSTIC,
         expiry:share?LABEL.format(new Date(midnight(todayISO(new Date(share.expires))))):'',
         canEnable:Boolean(config.origin),googleConfigured,googleConnected:profiles.some(key=>matchesConfig(state,key)),
@@ -212,6 +285,31 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       if(!matchesToken(req.body?.csrf,ownerCsrf()))return res.status(403).type('text').send('Action non autorisée.');
       next();
     }
+    app.post(ROOT+'/reservations',protect,(req,res)=>{
+      if(!['0','1'].includes(req.body.enabled))return res.sendStatus(400);
+      store().enableBookings(req.body.enabled==='1');
+      return redirect(req,res,ROOT);
+    });
+    app.get(BOOKINGS,(req,res)=>render(req,res,'agenda-booking-owner',{
+      title:'Demandes de réservation',csrf:ownerCsrf(),bookings:store().bookingList()
+        .map(row=>({...row,selection:PERIODS[row.period],fields:box.open(row.details,'booking:'+row.day+':'+row.period)})),
+      conflict:req.query.indisponible==='1',
+    }));
+    app.post(BOOKINGS+'/:id/:action',protect,async(req,res,next)=>{
+      try{
+        const key=/^[1-9]\d{0,14}$/.test(req.params.id)?Number(req.params.id):0;
+        const row=store().booking(key);
+        if(!row)return res.sendStatus(404);
+        if(req.params.action==='retirer'){
+          if(row.status==='confirmed'&&req.body.liberer!=='1')return res.sendStatus(400);
+          store().closeBooking(key);
+          return redirect(req,res,BOOKINGS);
+        }
+        if(req.params.action!=='valider'||req.body.accord!=='1'||row.status!=='pending')return res.sendStatus(400);
+        const ok=await checkBooking(row.day,row.period,null,true);
+        return redirect(req,res,ok&&store().confirmBooking(key)?BOOKINGS:BOOKINGS+'?indisponible=1');
+      }catch(error){return next(error);}
+    });
     function calendarPage(req,res,key,account,{list=[],notice='',status=200}={}){
       const ids=new Set(selectedIds(account));
       return render(req,res.status(status),'agenda-calendar-chooser',{title:'Agendas · '+labels[key],
@@ -335,13 +433,14 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       for(let d=start;d<nextPeriod&&d<=last;d=addDays(d,1))if(d>=today)days.push(d);
       if(!days.length)return invalid();
       const active=await checkSources(state,[[days[0],addDays(days.at(-1),1)]]);
-      let unavailable=state.unreadable||(googleConfigured&&!active.length)||active.some(group=>!group.busy||group.busy.incomplete);
+      let unavailable=sourcesUnverified(state,active);
       let busy=active.flatMap(group=>group.busy?.periods||[]);
       const updated=read();
       if(!matchesToken(share.token,currentLink(updated)?.token))return invalid();
       if(state.googleRevision!==updated.googleRevision){busy=[];unavailable=true;}
-      const slots=agenda().occupancy(days[0],days.at(-1));
-      const table=availability(days,slots,busy,unavailable)
+      const slots=[...agenda().occupancy(days[0],days.at(-1)),...bookingSlots(days[0],days.at(-1))];
+      const bookingMode=store().bookingsEnabled();
+      const table=availability(days,slots,busy,unavailable,bookingMode)
         .map(row=>{
           if(holiday(row.day))return {...row,halves:['Férié','Férié']};
           const weekday=new Date(midnight(row.day)).getUTCDay();
@@ -367,6 +466,10 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
         }
       }
       return res.render('agenda-share-public',{scriptNonce,assetBase:prefix,back:preview?prefix+ROOT:'',table,timeline,monthRows,view,anchor,googleUnavailable:unavailable,
+        bookingDays:!preview&&bookingMode?table.filter(r=>r.day>today&&r.halves.includes('Libre'))
+          .map(({day,label,halves})=>({day,label,choices:Object.entries(PERIODS)
+            .filter(([key])=>key==='journee'?halves.every(h=>h==='Libre'):halves[key==='matin'?0:1]==='Libre')
+            .map(([key,{label,hours}])=>({label,hours,href:pathname+'/demander/'+day+'/'+key}))})):[],
         month:MONTH.format(new Date(midnight(anchor))),today,
         monthLink:href('mois',anchor),weekLink:href('semaine',anchor),
         previous:start>(view==='semaine'?monday(today):monthStart(today))?href(view,prevPeriod<today?today:prevPeriod):'',
@@ -375,8 +478,10 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
   }
   function openPublic(app) {
     app.get(PUBLIC+'/:token',(req,res,next)=>showAvailability(req,res).catch(next));
+    app.get(PUBLIC+'/:token/demander/:day/:period?',publicBooking);
+    app.post(PUBLIC+'/:token/demander/:day/:period?',publicBooking);
     app.all(PUBLIC+'/:token',(req,res)=>res.set('Allow','GET, HEAD').sendStatus(405));
   }
-  return {openOwner,openPublic,ownerEvents};
+  return {openOwner,openPublic,ownerEvents,bookingSlots,pendingBookings:()=>store().pendingBookings()};
 }
 module.exports={availability,createAgendaShare,localTime,lastShareDay};

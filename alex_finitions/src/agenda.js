@@ -96,7 +96,7 @@ function weekCalendar(start,slots) {
   return {bars:monthBars(start,full),halves:partial.map(items=>Array.from({length:7},(_,i)=>
     items.filter(x=>x.day===addDays(start,i)).map(x=>x.slot)))};
 }
-function installAgenda(app,{projects,render,redirect,planningFor=()=>null,googleEvents=async()=>({slots:[],warning:""})}) {
+function installAgenda(app,{projects,render,redirect,planningFor=()=>null,googleEvents=async()=>({slots:[],warning:""}),bookingSlots=()=>[]}) {
   const root='/agenda';
   const viewOf=value=>value==='mois'?'mois':'semaine';
   const link=(day,view='semaine')=>view==='mois'?root+'?vue=mois&jour='+day:root+'?semaine='+monday(day)+(day===monday(day)?'':'&jour='+day);
@@ -121,7 +121,7 @@ function installAgenda(app,{projects,render,redirect,planningFor=()=>null,google
     const month=monthStart(anchor), start=monday(view==='mois'?month:anchor);
     const end=view==='mois'?addDays(monday(addDays(shiftMonth(month,1),-1)),6):addDays(start,6);
     const google=await googleEvents(start,end);
-    const slots=[...projects().agenda.list(start,end),...google.slots];
+    const slots=[...projects().agenda.list(start,end),...bookingSlots(start,end),...google.slots];
     const prev=clampDay(view==='mois'?shiftMonth(anchor,-1):addDays(anchor,-7));
     const next=clampDay(view==='mois'?shiftMonth(anchor,1):addDays(anchor,7));
     const arg='vue='+view+'&origine='+anchor;

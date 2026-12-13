@@ -3,7 +3,7 @@
 <% if(notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <section class="card stack">
   <h2>Lien client</h2>
-  <p>Le client voit seulement les créneaux libres ou occupés. Il ne voit aucun nom et ne peut rien modifier, proposer ni réserver.</p>
+  <p>Le client voit seulement les créneaux libres ou occupés. Il ne voit aucun nom et ne peut rien modifier. Les demandes de réservation sont facultatives.</p>
   <% if(!googleExpected&&googleConfigured) { %><p class="notice">Aucun agenda Google connecté. Le lien signale les créneaux non vérifiés.</p>
   <% } else if(!googleExpected) { %><p>Sans connexion Google, le lien tient compte uniquement du planning Batibot.</p><% } %>
   <% if(link) { %>
@@ -16,6 +16,12 @@
       <a class="btn secondary" href="<%= base+preview %>">Voir comme le client</a>
     </div>
     <span id="agenda-copy-notice" role="status"></span>
+    <form class="stack" method="post" action="<%= base %>/agenda/partage/reservations">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <input type="hidden" name="enabled" value="<%= bookingsEnabled?'0':'1' %>">
+      <button type="submit" class="secondary"><%= bookingsEnabled?'Désactiver les demandes client':'Autoriser les demandes client' %></button>
+    </form>
+    <p><a href="<%= base %>/agenda/demandes">Voir les demandes<% if(pendingBookings) { %> · <%= pendingBookings %> à traiter<% } %></a></p>
     <form method="post" action="<%= base %>/agenda/partage/desactiver">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <button type="submit" class="secondary">Désactiver le lien</button>

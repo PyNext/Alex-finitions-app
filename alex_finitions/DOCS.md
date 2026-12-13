@@ -203,3 +203,9 @@ L’autorisation `calendar.calendarlist.readonly` peut nécessiter de reconnecte
 les comptes déjà liés. Ces réglages filtrent l’agenda interne et les plages
 occupées du lien client. Aucun nom de calendrier ni de rendez-vous n’est
 partagé avec les clients.
+
+### Demandes de réservation de journées
+
+Dans **Agenda → Partager mes disponibilités**, activer **Autoriser les demandes client** sur le lien en cours. L’option est désactivée initialement. Une demande n’est ni une réservation automatique, ni un paiement. À partir de demain, le client peut demander une journée de 9 h à 17 h ou une demi-journée de 9 h à 13 h ou de 13 h à 17 h, du lundi au vendredi hors jours fériés. Seules les plages libres et vérifiables sont proposées.
+
+Les demandes sont privées et apparaissent dans **À faire** et **Agenda → Demandes de réservation**. La base pour une personne est 400 € HTVA par journée, 320 € HTVA par demi-journée et 30 € HTVA de déplacement jusqu’à 20 km à l’aller par la route depuis Les Bons Villers. Le trajet, le matériel et la TVA ne sont pas calculés automatiquement. Communiquer le total au client (TTC pour un particulier) et recueillir son accord avant de cliquer **Bloquer la journée**. Batibot revérifie alors le planning et les agendas Google retenus. Ce créneau est enregistré uniquement dans Batibot et apparaît sur le lien public sans coordonnées ni intitulé client. Aucun e-mail automatique n’est envoyé. Retirer une demande efface ses coordonnées ; retirer une réservation après confirmation libère sa journée.

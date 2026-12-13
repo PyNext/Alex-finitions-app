@@ -1,3 +1,8 @@
+## 1.8.86
+
+- Agenda client : demandes de journée ou demi-journée sur les créneaux libres, à activer depuis le partage.
+- Batibot : demandes privées dans À faire, validation manuelle avec vérification Google et planning, sans e-mail ni paiement automatique.
+
 ## 1.8.85
 
 - Agenda Google : la vue client demande uniquement la période affichée. Le diagnostic privé vérifie les six mois par tranches courtes, sans modifier les connexions.

@@ -1,0 +1,32 @@
+<%- include('partials/head') %>
+<header class="page-head"><h1>Demandes de réservation</h1></header>
+<p><a href="<%= base %>/agenda">← Retour à l’agenda</a></p>
+<% if(conflict) { %><p class="notice" role="alert">Le créneau n’est plus libre ou les disponibilités ne sont pas vérifiables. Rien n’a été bloqué.</p><% } %>
+<% if(!bookings.length) { %><p class="notice">Aucune demande de réservation.</p><% } %>
+<% for(const booking of bookings) { const f=booking.fields; %>
+<section class="card stack">
+  <h2><%= booking.day.split('-').reverse().join('/') %> · <%= booking.selection.label %> · <%= booking.selection.hours %></h2>
+  <strong><%= booking.status==='confirmed'?'Créneau bloqué':'Demande à traiter' %></strong>
+  <% if(f) { %>
+    <p><strong><%= f.name %></strong> · <%= f.phone %> · <%= f.email %></p>
+    <p>Adresse : <%= f.address %></p>
+    <p>Travaux : <%= f.tasks %></p>
+    <p>Matériel : <%= f.materials %></p>
+    <p>Contact souhaité : <%= f.contact %></p>
+  <% } else { %><p>Les coordonnées de cette demande ne sont pas lisibles.</p><% } %>
+  <% if(booking.status==='pending'&&f) { %>
+  <p><strong>Base : <%= booking.selection.price %> € HTVA + 30 € HTVA jusqu’à 20 km par la route à l’aller depuis Les Bons Villers.</strong> Vérifie le trajet et le matériel. Au-delà, confirme le déplacement sur devis. Communique le total TVA comprise au particulier avant son accord.</p>
+  <form class="stack" method="post" action="<%= base %>/agenda/demandes/<%= booking.id %>/valider">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label><input type="checkbox" name="accord" value="1" required> Le client a accepté le prix total et le créneau.</label>
+    <button type="submit">Bloquer le créneau</button>
+  </form>
+  <% } %>
+  <form method="post" action="<%= base %>/agenda/demandes/<%= booking.id %>/retirer">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <% if(booking.status==='confirmed') { %><label><input type="checkbox" name="liberer" value="1" required> Je confirme que je veux libérer le créneau.</label><% } %>
+    <button type="submit" class="secondary"><%= booking.status==='confirmed'?'Libérer le créneau et retirer':'Retirer la demande' %></button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/foot') %>

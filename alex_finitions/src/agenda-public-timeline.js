@@ -46,8 +46,8 @@ function publicWeek(start,days,slots,periods,localTime) {
     }
     for(const slot of slots) {
       if(slot.start_day>day||slot.end_day<day)continue;
-      const opening=slot.start_day===day&&slot.start_half===1?720:480;
-      const closing=slot.end_day===day&&slot.end_half===0?720:1080;
+      const opening=slot.booking?(slot.period==='apres-midi'?780:540):slot.start_day===day&&slot.start_half===1?720:480;
+      const closing=slot.booking?(slot.period==='matin'?780:1020):slot.end_day===day&&slot.end_half===0?720:1080;
       if(opening<closing)ranges.push([opening,closing]);
     }
     column.blocks=merge(ranges).map(([from,to],j)=>({

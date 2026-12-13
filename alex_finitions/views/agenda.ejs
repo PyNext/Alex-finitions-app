@@ -12,7 +12,7 @@
     </nav>
     <a class="agenda-now" href="<%= base + todayLink %>">Aujourd’hui</a>
   </div>
-  <p class="agenda-share-link"><a href="<%= base %>/agenda/partage">Partager mes disponibilités</a></p>
+  <p class="agenda-share-link"><a href="<%= base %>/agenda/partage">Partager mes disponibilités</a> · <a href="<%= base %>/agenda/demandes">Demandes de réservation</a></p>
   <div class="agenda-calendar-period">
     <% if (prev) { %><a href="<%= base + prev %>" aria-label="<%= view==='mois'?'Mois précédent':'Semaine précédente' %>" data-agenda-previous>‹</a><% } else { %><span></span><% } %>
     <h2><%= periodLabel %></h2>
@@ -27,7 +27,7 @@
   <% const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; %>
   <% const slotLabel=slot=>slot.name+' · '+statuses[slot.status]+' · '+duration(slot); %>
   <% const googleLabel=slot=>[slot.name,slot.displayTime,slot.profile].filter(Boolean).join(' · '); %>
-  <% const slotHref=slot=>base+'/agenda/'+slot.id+'/modifier?'+arg; %>
+  <% const slotHref=slot=>slot.booking?base+'/agenda/demandes':base+'/agenda/'+slot.id+'/modifier?'+arg; %>
   <div class="agenda-swipe-viewport" data-agenda-swipe><div class="agenda-grid" data-agenda-slide>
     <div class="agenda-grid-head agenda-seven" aria-hidden="true">
       <% for(let i=0;i<7;i++) { %><span class="<%= i>=5?'agenda-weekend':'' %>"><%= weekdays[i] %></span><% } %>

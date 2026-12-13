@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=8">
+  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=9">
 </head>
 <body class="<%= view==='mois'?'month-view':'week-view' %>">
   <main>
@@ -104,7 +104,22 @@
       </section>
     <% } %>
     </section>
-    <p class="availability-timezone">Horaire de Bruxelles · Lecture seule</p>
+    <% if(bookingDays.length) { %>
+    <section class="availability-card booking-card">
+      <h2>Demander un créneau</h2>
+      <p>Choisis une journée ou une demi-journée libre. Le créneau n’est bloqué qu’après confirmation.</p>
+      <ul class="booking-days">
+      <% for(const option of bookingDays) { %><li>
+        <strong><%= option.label %></strong>
+        <div class="booking-choices">
+          <% for(const choice of option.choices) { %>
+          <a href="<%= choice.href %>" aria-label="<%= option.label %> · <%= choice.label %> · <%= choice.hours %>"><%= choice.hours %></a>
+          <% } %>
+        </div></li><% } %>
+      </ul>
+    </section>
+    <% } %>
+    <p class="availability-timezone">Horaire de Bruxelles</p>
   </main>
   <script nonce="<%= scriptNonce %>" src="<%= assetBase %>/agenda-swipe.js?v=3" defer></script>
 </body>
