@@ -500,7 +500,7 @@ function createAgendaShare({config,store,agenda,secret,render,redirect,readCooki
       const scriptNonce=crypto.randomBytes(16).toString('base64');
       res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
         'X-Robots-Tag':'noindex, nofollow, noarchive',
-        'Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'self'; frame-ancestors "+(prefix?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'"});
+        'Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'self'; img-src 'self'; frame-ancestors "+(prefix?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'"});
       const invalid=()=>res.status(404).type('text').send('Ce lien de disponibilités est invalide ou expiré.');
       if(!preview&&!onOrigin(req))return invalid();
       const state=read(),share=currentLink(state);

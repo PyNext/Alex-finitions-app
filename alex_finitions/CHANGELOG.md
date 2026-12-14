@@ -1,3 +1,8 @@
+## 1.8.95
+
+- Agenda client : logo Alex Finitions crème sur fond transparent, centré en haut.
+- Aperçu « Voir comme le client » : flèche de retour seule, en haut à gauche.
+
 ## 1.8.94
 
 - Répartit une facture fournisseur Peppol entre chantiers par articles ou par montant HTVA, sans toucher à l’original.

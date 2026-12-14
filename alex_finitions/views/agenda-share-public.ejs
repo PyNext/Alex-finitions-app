@@ -5,12 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Disponibilités</title>
-  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=11">
+  <link rel="stylesheet" href="<%= assetBase %>/agenda-share-public.css?v=13">
 </head>
 <body class="<%= view==='mois'?'month-view':'week-view' %>">
   <main>
-    <% if(back) { %><a class="preview-back" href="<%= back %>">‹ Retour aux réglages de l’agenda</a><% } %>
-    <p class="brand">batibot</p>
+    <header class="availability-branding">
+      <% if(back) { %>
+      <a class="preview-back" aria-label="Retour aux réglages de l’agenda" href="<%= back %>">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+      </a>
+      <% } %>
+      <span class="availability-logo" role="img" aria-label="Alex Finitions"></span>
+    </header>
     <section class="availability-card" aria-labelledby="availability-heading">
     <header class="availability-heading"><h1 id="availability-heading">Disponibilités</h1>
     <nav class="view-switch" aria-label="Vue des disponibilités">
