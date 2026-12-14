@@ -1778,3 +1778,32 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .purchase-article-quantity { display: flex; align-items: center; justify-self: end; gap: .3rem; }
 .purchase-article-quantity input { width: 4.5rem; min-height: 44px; padding: 6px; text-align: center; }
 .purchase-article-quantity input[aria-invalid="true"] { border-color: #d92a35; }
+
+/* Réglages du partage d’agenda */
+.agenda-share-settings { display: grid; gap: .75rem; }
+.agenda-share-settings > .card { margin: 0; min-width: 0; }
+.agenda-share-settings .agenda-share-line { column-gap: .55rem; }
+.agenda-share-primary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.6rem),1fr)); gap: .45rem; }
+.agenda-share-primary form { margin: 0; }
+.agenda-share-primary button, .agenda-share-primary .btn { width: 100%; text-align: center; justify-content: center; font-size: .88rem; }
+.agenda-share-manage { border-top: 1px solid var(--line); }
+.agenda-share-row {
+  cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+  min-height: 44px; gap: .45rem; list-style: none; font-weight: 650;
+}
+.agenda-share-row::-webkit-details-marker { display: none; }
+.agenda-share-row::after {
+  content: ""; width: .44rem; height: .44rem; flex: 0 0 .44rem;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); margin-right: .25rem;
+}
+details[open] > .agenda-share-row::after { transform: rotate(45deg); }
+.agenda-share-revoke { justify-items: start; padding: 0 0 .35rem; }
+.agenda-share-shortcut { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; font-size: .87rem; }
+.agenda-booking-status { border: 1px solid var(--line); border-radius: 999px; padding: .18rem .48rem; font-size: .73rem; }
+.agenda-share-settings .agenda-booking-status.is-active { color: #d3efba; background: #425437; }
+.agenda-bookings-tools button { font-size: .84rem; }
+.agenda-share-settings .agenda-share-account { padding: .22rem 0 0; }
+.agenda-account-name { min-width: 0; flex: 1; }
+.agenda-account-name .agenda-account-email { display: block; font-size: .82rem; font-weight: 400; overflow-wrap: anywhere; }
+.agenda-share-settings .agenda-share-account .agenda-share-row > small { text-align: right; font-weight: 500; }

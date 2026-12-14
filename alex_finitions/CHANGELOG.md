@@ -1,3 +1,7 @@
+## 1.8.98
+
+- Réorganise les réglages de partage en trois cartes compactes : lien client, réservations et Google Agenda.
+
 ## 1.8.97
 
 - Permet de saisir une quantité par article et conserve le reste pour un autre chantier.
