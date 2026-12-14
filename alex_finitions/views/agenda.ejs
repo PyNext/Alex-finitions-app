@@ -10,9 +10,11 @@
         <a href="<%= base + link(anchor,code) %>"<% if(view===code) { %> aria-current="page"<% } %>><%= label %></a>
       <% } %>
     </nav>
-    <a class="agenda-now" href="<%= base + todayLink %>">Aujourd’hui</a>
+    <nav class="agenda-actions" aria-label="Partage et réservations">
+      <a class="agenda-action" href="<%= base %>/agenda/partage" aria-label="Partager mes disponibilités"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12v8h14v-8M12 15V4m-4 4 4-4 4 4"/></svg>Partager</a>
+      <a class="agenda-action" href="<%= base %>/agenda/demandes" aria-label="Demandes de réservation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 10h16"/></svg>Demandes</a>
+    </nav>
   </div>
-  <p class="agenda-share-link"><a href="<%= base %>/agenda/partage">Partager mes disponibilités</a> · <a href="<%= base %>/agenda/demandes">Demandes de réservation</a></p>
   <div class="agenda-calendar-period">
     <% if (prev) { %><a href="<%= base + prev %>" aria-label="<%= view==='mois'?'Mois précédent':'Semaine précédente' %>" data-agenda-previous>‹</a><% } else { %><span></span><% } %>
     <h2><%= periodLabel %></h2>

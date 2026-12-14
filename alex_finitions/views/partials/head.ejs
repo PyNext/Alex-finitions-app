@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Batibot</title>
-  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.98">
+  <link rel="stylesheet" href="<%= base %>/style.css?v=1.8.99">
   <link rel="stylesheet" href="<%= base %>/desktop.css?v=1.8.85" media="screen and (min-width: 1000px)">
-  <% if (typeof agendaCalendar !== "undefined" && agendaCalendar) { %><link rel="stylesheet" href="<%= base %>/agenda-calendar.css?v=5"><% } %>
+  <% if (typeof agendaCalendar !== "undefined" && agendaCalendar) { %><link rel="stylesheet" href="<%= base %>/agenda-calendar.css?v=6"><% } %>
   <% if(showNav) { %><script src="<%= base %>/app-back.js?v=2" data-app-base="<%= base %>" defer></script><% } %>
   <% if ((typeof chantierMap !== 'undefined' && chantierMap) || (typeof autoZones !== 'undefined' && autoZones && typeof invoice !== 'undefined' && !invoice && clients.length)) { %>
   <link rel="stylesheet" href="<%= base %>/cartes/leaflet-1.9.4.css">

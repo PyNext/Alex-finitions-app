@@ -1,11 +1,18 @@
 .agenda-calendar {max-width: 62rem;margin-inline:auto;--ag-line:#59624d;--ag-base:#353c2b;--ag-end:#282e21;--ag-weekend:repeating-linear-gradient(135deg,#ffffff06 0 1px,transparent 1px 5px),var(--ag-end)}
 .agenda-calendar .agenda-head {margin-bottom:.55rem}
 .agenda-calendar .agenda-head .btn {padding:.45rem .7rem;min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:.3rem}
-.agenda-toolbar {display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.agenda-toolbar {display:flex;align-items:stretch;justify-content:space-between;gap:.4rem}
+.agenda-actions {display:flex;gap:.4rem}
+.agenda-action {display:inline-flex;align-items:center;justify-content:center;gap:.28rem;min-height:44px;padding:0 clamp(.32rem,1.3vw,.66rem);border:1px solid var(--ag-line);border-radius:.5rem;background:#3e4835;color:var(--ink);text-decoration:none;font-size:.78rem;font-weight:650;white-space:nowrap}
+.agenda-action svg {width:1rem;height:1rem;flex:none}
+@media(max-width:350px) {
+  .agenda-toolbar {flex-wrap:wrap}
+  .agenda-actions {flex:1}
+  .agenda-action {flex:1}
+}
 .agenda-views {display:inline-flex;gap:.18rem;padding:.2rem;background:#252b20;border-radius:.72rem;border:1px solid var(--ag-line)}
-.agenda-views a,.agenda-now {color:var(--ink);text-decoration:none;padding:0 .72rem;display:inline-flex;align-items:center;min-height:44px;border-radius:.5rem;font-size:.81rem;font-weight:650}
+.agenda-views a {color:var(--ink);text-decoration:none;padding:0 clamp(.42rem,1.6vw,.72rem);display:inline-flex;align-items:center;min-height:44px;border-radius:.5rem;font-size:.81rem;font-weight:650}
 .agenda-views a[aria-current] {background:var(--accent);color:var(--accent-ink)}
-.agenda-now {color:var(--muted);border:1px solid var(--ag-line)}
 .agenda-calendar-period {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;margin:.45rem 0}
 .agenda-calendar-period h2 {margin:0;font-size:clamp(.95rem,4vw,1.3rem)}
 .agenda-calendar-period a {color:var(--ink);text-decoration:none;background:#3e4835;border-radius:.5rem;display:grid;place-items:center;min-height:44px;font-size:1.55rem}
@@ -48,8 +55,6 @@
 }
 
 .agenda-calendar-period h2::first-letter {text-transform:uppercase}
-.agenda-share-link {margin:.3rem 0 0;text-align:right}
-.agenda-share-link a {display:inline-flex;align-items:center;min-height:44px;font-size:.81rem;color:var(--ink)}
 .agenda-calendar .is-google-prive {background:#473858;color:#f8e9ff;border-color:#947ca6}
 .agenda-calendar .is-google-pro {background:#2b4660;color:#e5f3ff;border-color:#7d9ec3}
 .agenda-google-list {list-style:none;padding:0;margin:0}

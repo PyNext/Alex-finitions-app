@@ -1,3 +1,7 @@
+## 1.8.99
+
+- Simplifie la barre de l’agenda : retire Aujourd’hui et aligne les boutons Partager et Demandes avec Mois / Semaine.
+
 ## 1.8.98
 
 - Réorganise les réglages de partage en trois cartes compactes : lien client, réservations et Google Agenda.
