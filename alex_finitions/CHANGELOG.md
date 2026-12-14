@@ -1,3 +1,8 @@
+## 1.8.96
+
+- Affiche les achats Peppol proposés directement dans le chantier correspondant.
+- Présélectionne les articles et met à jour le total HTVA avant validation, sans modifier la facture d’origine.
+
 ## 1.8.95
 
 - Agenda client : logo Alex Finitions crème sur fond transparent, centré en haut.

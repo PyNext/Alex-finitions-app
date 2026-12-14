@@ -23,6 +23,17 @@
   </div>
 </header>
 <%- include('partials/alerts') %>
+<% if (purchaseProposals.length) { %>
+<section class="card stack" id="achats-proposes">
+  <h2>Achats à rattacher <%- include('partials/proposal-badge',{count:purchaseProposals.length,description:'achats à rattacher'}) %></h2>
+  <% for (const purchase of purchaseProposals) { %>
+    <a class="record" href="<%= base %>/chantiers/<%= p.id %>/achats-peppol/<%= purchase.id %>">
+      <span><strong><%= purchase.supplier %></strong><br><small><%= purchase.reference %> · <%= formatDate(purchase.day) %></small></span>
+      <strong><%= formatMoney(purchase.ht) %> HTVA</strong>
+    </a>
+  <% } %>
+</section>
+<% } %>
 <section class="card chantier-summary" aria-labelledby="titre-synthese" data-chantier-summary="<%= base %>/chantiers/<%= p.id %>/synthese">
   <div><h2 id="titre-synthese">Total à facturer HTVA</h2><strong class="chantier-total" data-sum="billable"><%= formatMoney(summary.billable) %></strong></div>
   <dl>
@@ -119,6 +130,8 @@
 </section>
 <section class="card" id="depenses">
   <div class="page-head"><h2>Dépenses</h2><a class="btn secondary" href="<%= base %>/chantiers/<%= p.id %>/depenses/nouvelle">Ajouter une dépense</a></div>
+  <% if (purchaseStatus==='ajoute') { %><p class="notice" role="status">Achat ajouté aux dépenses du chantier.</p><% } %>
+  <% if (purchaseStatus==='indisponible') { %><p class="notice" role="status">Cette proposition n’est plus disponible.</p><% } %>
   <% if (duplicateAlerts.length) { %>
   <details class="chantier-duplicate-alert">
     <summary><%- include('partials/proposal-badge',{count:duplicateAlerts.length,description:'doublon(s)'}) %>

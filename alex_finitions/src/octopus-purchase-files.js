@@ -55,7 +55,7 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
   function renderFile(req,res,data,status=200) {
     res.set('Cache-Control','no-store');
     return render(req,res.status(status),'octopus-purchase-file',{title:'Facture Peppol',error:'',originalAvailable:false,
-      canCorrect:false,values:null,refs:[],pdfHref:'',pdfJsPath,...data});
+      canCorrect:false,proposalProject:null,values:null,refs:[],pdfHref:'',pdfJsPath,...data});
   }
   function linkedDocument(bytes,company,invoice) {
     const doc=bytes && readInvoice(bytes,{purchaseMode:true,details:true});
@@ -68,9 +68,24 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     const configResult=config(), key=fileId(req.params.id);
     return {...configResult,invoice:key&&store.invoice(configResult.company,key)};
   };
+  const projectRoute='/chantiers/:chantier/achats-peppol/:id';
+  function proposalFor(req,invoice) {
+    const id=fileId(req.params.chantier);
+    if(!id || !invoice || invoice.direction!=='purchase' || invoice.credit || invoice.day>now()
+      || invoice.project_ignored || store.existingProject(invoice)) return null;
+    const active=projects().filter(p=>!p.archived);
+    const matches=suggestFromReferences(references(invoice.job_refs),active);
+    return matches.some(m=>m.id===id && m.score===matches[0].score) ? active.find(p=>p.id===id) : null;
+  }
   async function showInvoice(req,res,notice='',status=200,fetchDocument=true) {
     const {company,credentials,invoice}=locateInvoice(req);
     if(!invoice) return errorPage(req,res,404);
+    const proposalProject=proposalFor(req,invoice);
+    const allocations=store.allocations(company,invoice.id);
+    if(req.params.chantier && (!proposalProject || allocations.length)) {
+      const id=fileId(req.params.chantier);
+      return id ? redirect(req,res,'/chantiers/'+id+'?achat=indisponible#depenses') : errorPage(req,res,404);
+    }
     const file=invoice.file_id&&store.file(company,invoice.file_id);
     const got=fetchDocument&&file&&await original(company,credentials,file);
     const document=linkedDocument(got?.bytes,company,invoice);
@@ -78,27 +93,33 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     const refs=document?.jobRefs||references(invoice.job_refs);
     const candidates=invoice.direction==='purchase'&&!invoice.credit ? projects() : [];
     const existingProject=candidates.length ? store.existingProject(invoice) : null;
-    const allocations=store.allocations(company,invoice.id);
     const remaining=invoice.ht-allocations.reduce((sum,l)=>sum+l.amount,0);
     const linePicker=selectableLines(document,invoice);
     const matches=allocations.length || invoice.project_ignored || existingProject ? [] : suggestFromReferences(refs,candidates);
-    return renderFile(req,res,{invoice,document,refs,matches,allocations,remaining,linePicker,splitSaved:req.query.reparti==='1',existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
+    const checkedLines=proposalProject && req.method==='POST' && req.body.mode==='lines'
+      ? new Set(req.body.digest===linePicker?.digest ? [req.body.line].flat() : []) : null;
+    return renderFile(req,res,{invoice,document,refs,matches,allocations,remaining,linePicker,proposalProject,checkedLines,splitSaved:req.query.reparti==='1',existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
       back:vatQuarter(invoice.day).from,category:invoice.credit?'avoirs':invoice.direction==='sale'?'ventes':'achats',
       pdfHref:document?.pdf ? PAGE+'/factures/'+invoice.id+'/pdf' : '',pdfJsPath,originalAvailable:Boolean(invoice.file_id)},status);
   }
   app.get(route,safeRoute((req,res)=>showInvoice(req,res)));
-  app.post(route+'/chantier',safeRoute(async(req,res)=>{
+  app.get(projectRoute,safeRoute((req,res)=>showInvoice(req,res)));
+  app.post([route+'/chantier',projectRoute],safeRoute(async(req,res)=>{
     if(!sameSite(req)) return res.sendStatus(403);
-    const {company,credentials,invoice}=locateInvoice(req), project=fileId(req.body?.project);
+    const {company,credentials,invoice}=locateInvoice(req);
+    const inProject=Boolean(req.params.chantier);
+    const proposalProject=inProject ? proposalFor(req,invoice) : null;
+    const project=inProject ? proposalProject?.id : fileId(req.body?.project);
     if(!invoice || invoice.credit || invoice.direction!=='purchase') return errorPage(req,res,404);
-    if(['ignore','restore'].includes(req.body?.action) && !invoice.project_id) {
+    if(!inProject && ['ignore','restore'].includes(req.body?.action) && !invoice.project_id) {
       store.ignoreProject(company,invoice.id,req.body.action==='ignore');
       return redirect(req,res,PAGE+'/factures/'+invoice.id+'#chantier-peppol');
     }
-    if(req.body?.action==='detach' && project && store.allocations(company,invoice.id).some(l=>l.project_id===project)) {
+    if(!inProject && req.body?.action==='detach' && project && store.allocations(company,invoice.id).some(l=>l.project_id===project)) {
       store.detachProject(company,invoice.id,project);
       return redirect(req,res,PAGE+'/factures/'+invoice.id+'#chantier-peppol');
     }
+    if(inProject && !project) return showInvoice(req,res,'Cette proposition n’est plus disponible.',409,false);
     if(req.body?.action!=='attach'||!project||!projects().some(p=>p.id===project)) return res.sendStatus(400);
     const mode=req.body.mode||'full';
     let split=null;
@@ -114,10 +135,11 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
         || new Set(requested).size!==requested.length)
         return showInvoice(req,res,'Vérifie les articles : choisis au moins une ligne de la facture actuelle.',409);
       const ids=requested.map(Number).sort((a,b)=>a-b);
-      split={amount:ids.reduce((sum,id)=>sum+picker.lines[id].amount,0),lineIds:JSON.stringify(ids),digest:picker.digest};
+      if(!inProject || ids.length!==picker.lines.length) split={amount:ids.reduce((sum,id)=>sum+picker.lines[id].amount,0),lineIds:JSON.stringify(ids),digest:picker.digest};
     } else if(mode!=='full') return res.sendStatus(400);
-    const state=store.attachProject(company,invoice.id,project,split);
+    const state=store.attachProject(company,invoice.id,project,split,inProject);
     if(state==='ok') {
+      if(inProject) return redirect(req,res,'/chantiers/'+project+'?achat=ajoute#depenses');
       if(split) return redirect(req,res,PAGE+'/factures/'+invoice.id+'?reparti=1#chantier-peppol');
       const period={...vatQuarter(invoice.day),today:now()};
       const pending=store.projectProposals(company,period,projects()).length>0;

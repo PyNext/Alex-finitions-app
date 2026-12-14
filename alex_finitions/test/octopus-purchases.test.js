@@ -525,3 +525,62 @@ test('répartition Peppol par articles : lecture du document, doublons et factur
   assert.equal(store.invoice(buyer,id).gross,12100);
   assert.equal(store.invoice(buyer,id).ht,10000);
 });
+
+test('propositions dans le chantier : bon code, choix présélectionnés, retour et protection des répartitions',async t=>{
+  const file=path.join(temp(t),'db'),store=purchaseStore(file);
+  const db=new (require('node:sqlite').DatabaseSync)(file);
+  db.exec('CREATE TABLE chantiers(id INTEGER PRIMARY KEY); INSERT INTO chantiers VALUES (1),(2)');
+  t.after(()=>db.close());
+  const projects=[{id:1,name:'Client démo',reference:'C2601'},{id:2,name:'Autre client',reference:'C2602'}];
+  const line=(name,value)=>'<a:InvoiceLine><c:LineExtensionAmount currencyID="EUR">'+value+'</c:LineExtensionAmount>'+
+    '<a:Item><c:Name>'+name+'</c:Name></a:Item></a:InvoiceLine>';
+  const entries=['entier','partiel','sans-lignes','autre','historique'].map(name=>{
+    const day=name==='historique'?'2026-09-20':'2026-12-29';
+    const file=fakeFile(name,day);
+    return [file.fileName,{file,xml:xml({number:name,day}).replace('</Invoice>',
+      '<c:BuyerReference>'+(name==='autre'?'C2602':'C2601')+'</c:BuyerReference>'
+      +(name==='sans-lignes'?'':line('Câble','60.00')+line('Prise','40.00'))+'</Invoice>')}];
+  });
+  const fake=api(new Map(entries));
+  const now=()=>'2026-12-30';
+  await createPurchaseSync({store,config:configuration,fetchImpl:fake.request,now:()=>new Date(now()+'T12:00Z')}).tick();
+  const suggestions=store.projectProposalDetails(buyer,now(),projects,1);
+  assert.deepEqual(suggestions.map(row=>row.reference).sort(),['entier','historique','partiel','sans-lignes']);
+  assert.deepEqual(store.projectProposalDetails(buyer,now(),projects,2).map(row=>row.reference),['autre']);
+  const ids=Object.fromEntries(suggestions.map(row=>[row.reference,row.id]));
+  const express=require('express'),app=express();
+  app.use(express.urlencoded({extended:false}));
+  app.set('view engine','ejs');
+  app.set('views',path.join(__dirname,'../views'));
+  require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:configuration,store,projects:()=>projects,now,fetchImpl:fake.request,
+    render:(_req,res,view,model)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatMoney:String,formatDate:String,...model}),redirect:(_req,res,to)=>res.redirect(to)});
+  const live=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>live.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>live.close(resolve)));
+  const origin='http://127.0.0.1:'+live.address().port;
+  const href=(name,project=1)=>origin+'/chantiers/'+project+'/achats-peppol/'+ids[name];
+  const page=async name=>(await fetch(href(name))).text();
+  const form=await page('partiel');
+  assert.match(form,/Câble/);
+  assert.match(form,/Prise/);
+  assert.equal((form.match(/name="line"[^>]+ checked/g)||[]).length,2);
+  assert.doesNotMatch(form,/name="project"|Choisir le chantier/);
+  const digest=form.match(/name="digest" value="([^"]+)"/)[1];
+  const send=(name,lines,project=1,hash=digest)=>fetch(href(name,project),{redirect:'manual',method:'POST',
+    headers:{origin},body:new URLSearchParams([['action','attach'],['mode','lines'],['digest',hash],['project','2'],...lines.map(id=>['line',id])])});
+  assert.equal((await send('partiel',[0],2)).status,302);
+  assert.equal((await send('partiel',[])).status,409);
+  assert.deepEqual(store.allocations(buyer,ids.partiel),[]);
+  assert.equal((await send('partiel',[0],1,'obsolète')).status,409);
+  const ok=await send('partiel',[0]);
+  assert.equal(ok.headers.get('location'),'/chantiers/1?achat=ajoute#depenses');
+  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>[row.project_id,row.amount,row.full]),[[1,6000,0]]);
+  await send('partiel',[1]);
+  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>row.amount),[6000]);
+  assert.equal(store.invoice(buyer,ids.partiel).ht,10000);
+  assert.equal((await send('entier',[0,1])).status,302);
+  assert.deepEqual(store.allocations(buyer,ids.entier).map(row=>[row.project_id,row.amount,row.full]),[[1,10000,1]]);
+  assert.match(await page('sans-lignes'),/Ajouter la facture entière/);
+  store.ignoreProject(buyer,ids['sans-lignes'],true);
+  assert.deepEqual(store.projectProposalDetails(buyer,now(),projects,1).map(row=>row.reference),['historique']);
+});

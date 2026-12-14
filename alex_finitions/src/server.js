@@ -387,7 +387,7 @@ function mobileBack(view, data) {
     case 'vat-inbox': return '/';
     case 'octopus': return '/reglages';
     case 'octopus-deposit': return '/achats-peppol';
-    case 'octopus-purchase-file': return '/achats-peppol?trimestre='+data.back+'&type='+data.category;
+    case 'octopus-purchase-file': return data.proposalProject ? '/chantiers/'+data.proposalProject.id+'#achats-proposes' : '/achats-peppol?trimestre='+data.back+'&type='+data.category;
     case 'vat-purchase': return '/tva-estimee?periode=' + data.period.from;
     case 'chantier-expense': return '/chantiers/' + data.p.id + '#depenses';
     default: return '';
@@ -499,7 +499,7 @@ const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db
 
 agendaShare.openOwner(app);
 installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate,googleEvents:agendaShare.ownerEvents,bookingSlots:agendaShare.bookingSlots });
-registerChantierPages(app, { render, redirect, autoZones, syncZones:()=>zoneSync?.kick(), invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
+registerChantierPages(app, { render, redirect, autoZones, syncZones:()=>zoneSync?.kick(), invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectProposals:id=>peppolPurchases.projectProposalDetails(peppolConfig().company,todayISO(),db.chantiers().list().filter(p=>!p.archived),id), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {

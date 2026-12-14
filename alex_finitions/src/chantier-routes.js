@@ -45,7 +45,7 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false, autoZones=false, syncZones=()=>{} }) {
+function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectProposals=()=>[], projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false, autoZones=false, syncZones=()=>{} }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: req.query.anciens === '1' ? 'Anciens chantiers' : 'Chantiers',
     archived: req.query.anciens === '1', projects: store().list().filter(p => Boolean(p.archived) === (req.query.anciens === '1')),
@@ -143,7 +143,7 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     const expenses = store().expenses(p.id);
     const supplierPurchases = uniqueProjectPurchases(expenses,projectPurchases(p.id));
     return render(req, res, 'chantier-detail', {
-      title: p.name, p, days, expenses, supplierPurchases, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases], p.rate_cents),
+      title: p.name, p, days, expenses, supplierPurchases, purchaseProposals:p.archived ? [] : projectProposals(p.id), purchaseStatus:req.query.achat, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases], p.rate_cents),
       gpsStatus: req.query.gps, canActivateGps: autoZones && !p.archived && !p.quote_id && !p.managed_state,
       clientGpsPoint: autoZones && !p.archived && !p.quote_id && !p.managed_state
         ? (JSON.stringify(clientSitePoint(db.getClient(p.client_id), p.address)) || '') : '',

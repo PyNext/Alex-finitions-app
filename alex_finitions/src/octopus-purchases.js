@@ -114,6 +114,23 @@ function purchaseStore(file) {
     const {manual,vat}=projectInvoiceSources(db);
     return new Map([...vat,...manual].map(row=>[invoiceKey(row),row.project_id]).filter(([key])=>key));
   }
+  function projectProposalRows(db,buyer,period,projects,project) {
+    const existing=existingExpenses(db);
+    return db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.ht,a.job_refs
+      FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ? AND a.direction='purchase' AND a.credit=0
+      AND a.job_refs IS NOT NULL AND a.job_refs <> '[]'
+      AND NOT EXISTS (SELECT 1 FROM peppol_project_assignments WHERE invoice_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM peppol_project_ignored WHERE invoice_id=a.id)
+      ORDER BY a.day DESC,a.id DESC`)
+      .all(buyer,period.from,period.today<period.to?period.today:period.to)
+      .flatMap(row=>{
+        if(existing.has(invoiceKey(row))) return [];
+        const matches=suggestFromReferences(references(row.job_refs),projects);
+        const match=project ? matches.find(m=>m.id===project && m.score===matches[0]?.score) : matches[0];
+        return match ? [{...row,reason:match.reason}] : [];
+      });
+  }
+
   return {
     rememberRefs: (buyer,id,invoice)=>dbUse(db=>rememberRefs(db,buyer,id,invoice)),
     // The calling chantier write holds BEGIN IMMEDIATE; this read sees the
@@ -124,14 +141,10 @@ function purchaseStore(file) {
     }),
     existingProject: invoice=>dbUse(db=>existingExpenses(db).get(invoiceKey(invoice)) || null),
     projectProposals: (buyer,period,projects)=> projects?.length ? dbUse(db=>{
-      const existing=existingExpenses(db);
-      return db.prepare(`SELECT a.id,a.supplier,a.reference,a.job_refs
-      FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ? AND a.direction='purchase' AND a.credit=0
-      AND a.job_refs IS NOT NULL AND a.job_refs <> '[]'
-      AND NOT EXISTS (SELECT 1 FROM peppol_project_assignments WHERE invoice_id=a.id)
-      AND NOT EXISTS (SELECT 1 FROM peppol_project_ignored WHERE invoice_id=a.id)`)
-      .all(buyer,period.from,period.today<period.to?period.today:period.to)
-      .filter(row=>!existing.has(invoiceKey(row)) && suggestFromReferences(references(row.job_refs),projects).length).map(row=>row.id);
+      return projectProposalRows(db,buyer,period,projects).map(row=>row.id);
+    }) : [],
+    projectProposalDetails: (buyer,today,projects,project)=> buyer && projects?.length ? dbUse(db=>{
+      return projectProposalRows(db,buyer,{from:'0001-01-01',to:today},projects,project);
     }) : [],
     ignoreProject: (buyer,id,ignore)=>dbUse(db=>ignore
       ? db.prepare(`INSERT OR IGNORE INTO peppol_project_ignored SELECT id FROM peppol_purchase_invoices WHERE buyer=? AND id=?
@@ -141,7 +154,7 @@ function purchaseStore(file) {
     allocations: (buyer,id)=>dbUse(db=>db.prepare(`SELECT l.project_id, COALESCE(l.net_cents,a.ht) AS amount,
       l.net_cents IS NULL AS full,l.line_ids,l.line_digest FROM peppol_project_assignments l
       JOIN peppol_purchase_invoices a ON a.id=l.invoice_id WHERE a.buyer=? AND a.id=? ORDER BY l.project_id`).all(buyer,id)),
-    attachProject: (buyer,id,project,split=null)=>dbUse(db=>{
+    attachProject: (buyer,id,project,split=null,onlyUnassigned=false)=>dbUse(db=>{
       db.exec('BEGIN IMMEDIATE');
       let committed=false;
       try {
@@ -149,6 +162,7 @@ function purchaseStore(file) {
         if(!invoice || !db.prepare('SELECT 1 FROM chantiers WHERE id=?').get(project)) return 'invalid';
         if(existingExpenses(db).has(invoiceKey(invoice))) return 'duplicate';
         const links=db.prepare('SELECT * FROM peppol_project_assignments WHERE invoice_id=?').all(id);
+        if(onlyUnassigned && (links.length || db.prepare('SELECT 1 FROM peppol_project_ignored WHERE invoice_id=?').get(id))) return 'assigned';
         const whole=links.find(r=>r.net_cents===null);
         if(whole) return !split && whole.project_id===project ? 'ok' : 'assigned';
         if(!split) {

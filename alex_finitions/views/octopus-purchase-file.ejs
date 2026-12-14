@@ -14,7 +14,7 @@
   <div class="actions">
     <% if(originalAvailable && fileId) { %><a class="btn secondary" href="<%= base %>/achats-peppol/documents/<%= fileId %>/original">Télécharger l’original</a><% } %>
     <% if(!originalAvailable || !fileId) { %><a class="btn secondary" href="https://portal.octopus.be/portal/documents/overview" target="_blank" rel="noopener noreferrer">Ouvrir Octopus</a><% } %>
-    <a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= back %>&amp;type=<%= category %>">Retour à la liste</a>
+    <% if(!proposalProject) { %><a class="btn secondary" href="<%= base %>/achats-peppol?trimestre=<%= back %>&amp;type=<%= category %>">Retour à la liste</a><% } %>
   </div>
   <% if(typeof originalName !== 'undefined') { %><details><summary>Nom du fichier</summary><p class="peppol-source-title"><%= originalName %></p></details><% } %>
 </section>
@@ -29,7 +29,9 @@
 </section>
 <script src="<%= base %>/quote-preview.js?v=1.8.36" defer></script>
 <% } %>
-<% if(typeof invoice !== 'undefined' && invoice.direction==='purchase' && !invoice.credit) { %>
+<% if(proposalProject) { %>
+  <%- include('partials/purchase-project-selection') %>
+<% } else if(typeof invoice !== 'undefined' && invoice.direction==='purchase' && !invoice.credit) { %>
 <section class="card stack" id="chantier-peppol">
   <h2>Chantier <%- include('partials/proposal-badge', {count:!allocations.length&&matches.length?1:0,description:'achat à rattacher'}) %></h2>
   <% if(notice) { %><p class="error" role="alert"><%= notice %></p><% } %>
@@ -95,7 +97,7 @@
   <% } %>
 </section>
 <% } %>
-<% if(typeof document !== 'undefined' && document && (typeof invoice !== 'undefined' || canCorrect)) { %>
+<% if(!proposalProject && typeof document !== 'undefined' && document && (typeof invoice !== 'undefined' || canCorrect)) { %>
 <section class="card stack">
   <h2><%= pdfHref ? 'Détail des lignes' : 'Aperçu de la facture Peppol' %></h2>
   <% if(document.buyerName) { %><p>Client : <%= document.buyerName %></p><% } %>

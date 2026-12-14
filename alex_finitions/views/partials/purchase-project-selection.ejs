@@ -1,0 +1,48 @@
+<% const actionUrl=base+'/chantiers/'+proposalProject.id+'/achats-peppol/'+invoice.id; %>
+<section class="card stack" id="chantier-peppol">
+  <h2>Articles à rattacher</h2>
+  <% if(notice) { %><p class="error" role="alert"><%= notice %></p><% } %>
+  <% if(document?.buyerName) { %><p>Client : <%= document.buyerName %></p><% } %>
+  <% if(linePicker) { %>
+    <form class="stack" method="post" action="<%= actionUrl %>" data-project-purchase-lines>
+      <input type="hidden" name="mode" value="lines">
+      <input type="hidden" name="digest" value="<%= linePicker.digest %>">
+      <p class="hint">Appuie sur une ligne pour la cocher ou la décocher. Seuls les articles cochés seront ajoutés.</p>
+      <% for(const line of linePicker.lines) { %>
+        <label class="record purchase-article">
+          <input type="checkbox" name="line" value="<%= line.id %>" data-cents="<%= line.amount %>"<% if(!checkedLines || checkedLines.has(String(line.id))) { %> checked<% } %>>
+          <span><strong><%= line.label %></strong>
+            <% if(line.description && line.description!==line.label) { %><small><%= line.description %></small><% } %>
+            <small><%= line.quantity ? 'Qté : '+line.quantity+' · ' : '' %><%= formatMoney(line.amount) %> HTVA</small>
+          </span>
+        </label>
+      <% } %>
+      <p><strong>Total sélectionné : <output aria-live="polite"><%= formatMoney(linePicker.lines.filter(line=>!checkedLines || checkedLines.has(String(line.id))).reduce((sum,line)=>sum+line.amount,0)) %></output> HTVA</strong></p>
+      <button type="submit" class="btn" name="action" value="attach">Ajouter aux dépenses</button>
+    </form>
+  <% } else { %>
+    <p class="hint">Les articles ne peuvent pas être répartis individuellement pour cette facture. Ajoute la facture entière ou saisis la part HTVA de ce chantier.</p>
+    <% if(document?.lines?.length) { %>
+      <ul class="peppol-invoice-lines">
+        <% for(const line of document.lines) { %>
+          <li><strong><%= line.name || line.description || 'Ligne de facture' %></strong>
+            <% if(line.description && line.name && line.description!==line.name) { %><span><%= line.description %></span><% } %>
+            <% if(line.quantity || line.net!==null) { %><small><%= [line.quantity && 'Qté : '+line.quantity,line.net!==null && Number(line.net).toLocaleString('fr-BE',{maximumFractionDigits:4})+' '+document.currency+' HTVA'].filter(Boolean).join(' · ') %></small><% } %>
+          </li>
+        <% } %>
+      </ul>
+      <% if(document.lineCount>document.lines.length) { %><p>Les 100 premières lignes sont affichées. Télécharge l’original pour le document complet.</p><% } %>
+    <% } %>
+    <form method="post" action="<%= actionUrl %>">
+      <button type="submit" class="btn" name="action" value="attach">Ajouter la facture entière</button>
+    </form>
+    <% if(invoice.ht>0) { %><details><summary>Saisir une part HTVA</summary>
+      <form class="stack" method="post" action="<%= actionUrl %>">
+        <input type="hidden" name="mode" value="amount">
+        <label>Montant HTVA (€)<input name="amount" type="text" inputmode="decimal" maxlength="12" required></label>
+        <button type="submit" class="btn" name="action" value="attach">Ajouter cette part</button>
+      </form>
+    </details><% } %>
+  <% } %>
+</section>
+<% if(linePicker) { %><script src="<%= base %>/purchase-project-selection.js?v=1" defer></script><% } %>

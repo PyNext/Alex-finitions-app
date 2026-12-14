@@ -1745,3 +1745,26 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 .agenda-share-account summary > .agenda-share-line { display: inline-flex; width: calc(100% - 1.25rem); }
 .agenda-share-account summary > .agenda-account-email { display: block; padding-left: 1rem; }
 .agenda-share-account[open] > .agenda-share-actions { margin-top: .45rem; }
+
+/* Suggestions d’achat depuis la fiche chantier */
+#achats-proposes > .record { flex-direction: row; justify-content: space-between; align-items: center; gap: .75rem; }
+#achats-proposes > .record > span { min-width: 0; overflow-wrap: anywhere; }
+#achats-proposes > .record > strong { flex: 0 0 auto; font-size: .9rem; }
+label.purchase-article.record {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  justify-content: start;
+  gap: .75rem;
+  min-height: 48px;
+  cursor: pointer;
+}
+.purchase-article input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.purchase-article span { overflow-wrap: anywhere; }
+.purchase-article small { display: block; }
+.purchase-article:not(:has(input:checked)) span { opacity: .7; }
