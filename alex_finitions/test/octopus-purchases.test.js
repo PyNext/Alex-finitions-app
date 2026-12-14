@@ -401,8 +401,8 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
     CREATE TABLE chantier_expenses(id INTEGER PRIMARY KEY,chantier_id,supplier,invoice_number,kind);
     CREATE TABLE vat_purchase_register(id INTEGER PRIMARY KEY,supplier,reference,project_id,chantier_expense_id);`);
   t.after(()=>db.close());
-  function add(name,credit=false,client=buyer) {
-    const invoice=readInvoice(Buffer.from(xml({number:name,credit,client}).replace(/(<c:ID>[^<]+<\/c:ID>)/,'$1<c:BuyerReference>Waterloo</c:BuyerReference>')),{purchaseMode:true});
+  function add(name,credit=false,client=buyer,ref='Waterloo') {
+    const invoice=readInvoice(Buffer.from(xml({number:name,credit,client}).replace(/(<c:ID>[^<]+<\/c:ID>)/,'$1<c:BuyerReference>'+ref+'</c:BuyerReference>')),{purchaseMode:true});
     const owner=client===buyer?buyer:client;
     const values=classify(invoice,owner,true);
     store.record(owner,fakeFile(name),'imported',1,invoice,values);
@@ -410,7 +410,7 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   }
   const id=add('W-01'), credit=add('W-02',true), other=add('W-03',false,'BE0234567891'), duplicate=add('W-04');
   db.exec("INSERT INTO chantier_expenses VALUES (1,1,'SRL exemple Fournisseur','W - 04','facture')");
-  const projects=[1,2].map(n=>({id:n,name:'Chantier '+n,address:n+' rue du Test, Waterloo',client_name:'Client '+n,quote_number:'2026-00'+n}));
+  const projects=[1,2].map(n=>({id:n,name:'Chantier '+n,address:n+' rue du Test, Waterloo',client_name:'Client '+n,quote_number:'2026-00'+n,reference:'C260'+n}));
   const express=require('express'),app=express();
   app.use(express.urlencoded({extended:false}));
   require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:()=>({company:buyer}),store,
@@ -449,7 +449,10 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   assert.equal((await (await fetch(base+id)).json()).invoice.project_ignored,1);
   assert.equal((await send(id,'restore','')).status,302);
   assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
-  const last=add('W-05');
+  const last=add('W-05',false,buyer,'C2601');
+  const codeMatch=await (await fetch(base+last)).json();
+  assert.deepEqual(codeMatch.matches.map(x=>[x.id,x.reason]),[[1,'Référence du chantier']]);
+  assert.equal(store.projectPurchases(buyer,1).length,0);
   const accepted=await send(id,'attach','2');
   assert.equal(accepted.status,302);
   assert.equal(accepted.headers.get('location'),'/achats-peppol?trimestre=2026-10-01&type=achats&chantiers=1&rattache=1');

@@ -1057,6 +1057,8 @@ body.login main {
 .chantier-address { white-space: pre-line; }
 .chantier-list-row { display: grid; gap: 5px; text-decoration: none; overflow-wrap: anywhere; }
 .chantier-list-row > span { color: var(--muted, #555); }
+.chantier-list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.chantier-list-reference { justify-self: end; white-space: nowrap; color: var(--muted, #555); font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (min-width: 1000px) {
   .chantier-summary { background: #edf0e3; }
 }

@@ -31,7 +31,9 @@ function suggestChantiers(raw,projects) {
     const places=words(address).filter(x=>x.length>=4||/^\d{4}$/.test(x));
     const quote=normalize(p.quote_number);
     let score=0,reason='';
-    if(quote&&quote.length>=4&&phrase(input,quote)) {score=100;reason='Numéro du devis';}
+    const projectRef=normalize(p.reference);
+    if(p.id&&/^c[0-9]{4,}$/.test(projectRef)&&phrase(input,projectRef)) {score=110;reason='Référence du chantier';}
+    else if(quote&&quote.length>=4&&phrase(input,quote)) {score=100;reason='Numéro du devis';}
     else if([label,customer].some(x=>x.length>=3&&words(x).length&&phrase(input,x))) {score=85;reason='Nom du chantier ou du client';}
     else if(tokens.some(t=>names.includes(t))) {score=72;reason='Mot du nom du chantier ou du client';}
     else if(tokens.some(t=>places.includes(t))) {score=60 + Math.min(7,tokens.filter(t=>places.includes(t)).length);reason='Adresse du chantier';}

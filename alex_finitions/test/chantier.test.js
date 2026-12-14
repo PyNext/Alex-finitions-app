@@ -99,6 +99,9 @@ test('chantier : fiche et adresse obligatoires, association à un devis du même
   assert.equal((await page('/chantiers', project(client, { zone: 'zone démo' }))).status, 400);
   assert.equal((await page('/chantiers', project(client, { zone: 'Autre chantier' }))).status, 302);
   assert.match(await (await page('/chantiers')).text(), /Sans devis/);
+  const list = await (await page('/chantiers')).text();
+  assert.match(list, /<strong>Cuisine test<\/strong>\s*<span class="chantier-list-reference">C\d{2}02<\/span>/);
+  assert.match(list, /<span class="chantier-list-reference">C\d{2}01<\/span>/);
 });
 
 test('webhook direct : clé par chantier, zone contrôlée, pas de dates futures, heures Bruxelles, appels inversés et doublons', async () => {

@@ -9,6 +9,7 @@ const { createPlanningEstimateStore } = require('./planning-estimate');
 const { createInvoiceSettings } = require('./invoice-settings');
 const { createProjectBilling, migrateInvoiceQuote } = require('./project-billing');
 const { migrateInvoiceLineRates } = require('./reverse-vat');
+const { installChantierReferences, createWithChantierReference } = require('./chantier-reference');
 
 const ZONE = 'Europe/Brussels';
 const RATE_CENTS = 4500;
@@ -163,15 +164,18 @@ function createChantierStore(sql, transaction) {
 
   migrateInvoiceQuote(sql, transaction);
   migrateInvoiceLineRates(sql, transaction);
+  installChantierReferences(sql, transaction);
   const archived = `EXISTS(SELECT 1 FROM invoices i WHERE i.quote_id=p.quote_id AND i.status IN ('validee','payee'))
     OR EXISTS(SELECT 1 FROM chantier_bills b JOIN invoices i ON i.id=b.invoice_id
       WHERE b.chantier_id=p.id AND b.kind='finale' AND i.status IN ('validee','payee'))`;
   const joined = `SELECT p.id, p.name, p.address, p.zone, p.client_id, p.quote_id,
       c.name AS client_name, q.number AS quote_number, m.sync_state AS managed_state,
+      CASE WHEN r.sequence IS NOT NULL THEN printf('C%02d%02d', r.year % 100, r.sequence) END AS reference,
       COALESCE(crew.people, ${DEFAULT_PEOPLE}) AS default_people,
       COALESCE(rate.rate_cents, ${RATE_CENTS}) AS rate_cents,
       CASE WHEN ${archived} THEN 1 ELSE 0 END AS archived
     FROM chantiers p JOIN clients c ON c.id = p.client_id LEFT JOIN quotes q ON q.id = p.quote_id
+    LEFT JOIN chantier_references r ON r.chantier_id = p.id
     LEFT JOIN chantier_managed_zones m ON m.chantier_id = p.id
     LEFT JOIN chantier_crew_defaults crew ON crew.chantier_id=p.id
     LEFT JOIN chantier_labor_rates rate ON rate.chantier_id=p.id`;
@@ -256,9 +260,9 @@ function createChantierStore(sql, transaction) {
     forClient: (id) => sql.prepare(joined + ' WHERE p.client_id = ? ORDER BY p.id DESC').all(id),
     forQuote: (id) => sql.prepare(joined + ' WHERE p.quote_id = ?').get(id),
     hasZone: (zone) => Boolean(sql.prepare('SELECT 1 FROM chantiers WHERE zone_key = ?').get(zoneKey(zone))),
-    create(p) {
-      return Number(sql.prepare(`INSERT INTO chantiers (client_id, quote_id, name, address, zone, zone_key, token)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.client, p.quote, p.name, p.address, p.zone, zoneKey(p.zone), randomBytes(32).toString('hex')).lastInsertRowid);
+    create(p, now = Date.now()) {
+      return createWithChantierReference(sql, Number(dayKey(now).slice(0, 4)), () => Number(sql.prepare(`INSERT INTO chantiers (client_id, quote_id, name, address, zone, zone_key, token)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.client, p.quote, p.name, p.address, p.zone, zoneKey(p.zone), randomBytes(32).toString('hex')).lastInsertRowid));
     },
     rename(id, name) {
       if (typeof name !== 'string' || name !== name.trim() || !name || name.length > 120 || /[\x00-\x1f\x7f]/.test(name)) return false;

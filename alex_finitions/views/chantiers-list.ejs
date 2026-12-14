@@ -13,7 +13,10 @@
 <div class="stack">
   <% for (const p of projects) { %>
   <a class="card chantier-list-row" href="<%= base %>/chantiers/<%= p.id %>">
-    <strong><%= p.name %></strong>
+    <div class="chantier-list-head">
+      <strong><%= p.name %></strong>
+      <% if (p.reference) { %><span class="chantier-list-reference"><%= p.reference %></span><% } %>
+    </div>
     <span><%= p.client_name %> · <%= p.archived ? 'Archivé · ' : '' %><%= p.quote_number ? 'Devis ' + p.quote_number : 'Sans devis' %></span>
     <span><%= p.address %></span>
   </a>

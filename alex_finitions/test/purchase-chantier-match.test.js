@@ -24,3 +24,12 @@ test('lecture d’une référence client distincte du numéro de facture',()=>{
   assert.equal(buyerReference('Référence client : Catleen\nProject reference : Waterloo'),'');
   assert.equal(buyerReference('Référence clientèle : passe-partout'),'');
 });
+
+test('le code chantier exact prime sur le devis et le nom sans correspondance partielle',()=>{
+  const examples=projects.map(p=>({...p,reference:'C260'+p.id}));
+  const matches=suggestChantiers('Réf. C2603 · 2026-031 · Émilie',examples);
+  assert.deepEqual(matches.map(x=>x.id),[3,1,2]);
+  assert.equal(matches[0].reason,'Référence du chantier');
+  assert.equal(suggestChantiers('c2603',examples)[0].id,3);
+  assert.deepEqual(suggestChantiers('XC2603 C26030',examples),[]);
+});
