@@ -182,6 +182,14 @@ function createChantierStore(sql, transaction) {
   const managedSQL = `SELECT p.id, p.zone, p.address, p.quote_id, m.lat, m.lon, m.remote_id, m.attempted, m.sync_state,
       CASE WHEN q.status = 'refuse' OR ${archived} THEN 1 ELSE 0 END AS closed
       FROM chantier_managed_zones m JOIN chantiers p ON p.id = m.chantier_id LEFT JOIN quotes q ON q.id = p.quote_id`;
+  // Keep the manual webhook's zone name intact. Only the HA-owned zone gets this
+  // separate stable name so syncing never claims a manually configured zone.
+  function managedZoneName(row) {
+    if (!row || row.quote_id !== null) return row;
+    const token = sql.prepare('SELECT token FROM chantiers WHERE id = ?').get(row.id).token;
+    const suffix = createHash('sha256').update('batibot-managed-standalone:' + token).digest('hex').slice(0, 16);
+    return { ...row, zone: 'batibot_chantier_' + row.id + '_' + suffix };
+  }
   function overnightExit(previous, current) {
     if (!previous || !current) return null;
     const enter = previous.events.at(-1);
@@ -268,8 +276,8 @@ function createChantierStore(sql, transaction) {
       if (typeof name !== 'string' || name !== name.trim() || !name || name.length > 120 || /[\x00-\x1f\x7f]/.test(name)) return false;
       return sql.prepare('UPDATE chantiers SET name = ? WHERE id = ?').run(name, id).changes === 1;
     },
-    managed: (id) => sql.prepare(managedSQL + ' WHERE p.id = ?').get(id),
-    managedList: () => sql.prepare(managedSQL).all(),
+    managed: (id) => managedZoneName(sql.prepare(managedSQL + ' WHERE p.id = ?').get(id)),
+    managedList: () => sql.prepare(managedSQL).all().map(managedZoneName),
     saveManaged(id, point, address) {
       sql.prepare(`INSERT INTO chantier_managed_zones (chantier_id, lat, lon) VALUES (?, ?, ?)
         ON CONFLICT(chantier_id) DO UPDATE SET
@@ -296,6 +304,9 @@ function createChantierStore(sql, transaction) {
       const managed = sql.prepare(managedSQL + ' WHERE p.id = ?').get(id);
       if (managed && (managed.closed || managed.lat === null || managed.lon === null)) {
         return { status: 409, error: 'Le pointage est arrêté pour ce chantier.' };
+      }
+      if (managed?.quote_id === null && managed.sync_state === 'active') {
+        return { status: 409, error: 'Cette zone est maintenant gérée par le pointage GPS automatique.' };
       }
       return writeEvent(id, body.event, at);
     },

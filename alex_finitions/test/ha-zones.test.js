@@ -276,3 +276,72 @@ test('la carte du devis utilise des assets locaux et le point du client sélecti
   assert.equal(db.chantiers().managed(project.id).lat, moved.lat);
   assert.deepEqual(JSON.parse(db.getClient(cid).billing_address_point), point);
 });
+
+test('sans devis : confirme l’adresse, crée la zone et enregistre les passages sans doublon', async () => {
+  const site = 'Rue Fictive 17, 1400 Nivelles';
+  const point = JSON.stringify({ address: site, lat: 50.62217, lon: 4.32217 });
+  const client = db.createClient({ name: 'Client fictif GPS', billing_address: site, billing_address_point: point });
+  const form = await request('/chantiers/nouveau?client=' + client).then(r => r.text());
+  assert.match(form, /name="jobsite_point".*50\.62217/);
+  assert.match(form, /Choisir sur la carte/);
+  const fields = { client, name: 'Chantier sans devis', address: site };
+  const id = idFrom(await request('/chantiers', fields));
+  const project = db.chantiers().get(id);
+  assert.equal(project.quote_id, null);
+  const managed = db.chantiers().managed(id);
+  assert.equal(managed.lat, 50.62217);
+  assert.equal(managed.sync_state, 'pending');
+  assert.match(managed.zone, /^batibot_chantier_\d+_[a-f0-9]{16}$/);
+  assert.notEqual(managed.zone, project.zone);
+  const duplicate = await request('/chantiers', { ...fields, name: 'Sur la même adresse' });
+  assert.match(duplicate.headers.get('location'), /gps=double/);
+  assert.equal(db.chantiers().managed(idFrom(duplicate)), undefined);
+  const before = db.chantiers().days(id);
+  assert.deepEqual(before, []);
+  const ha = fakeHA();
+  const sync = createZoneSync({ store: db.chantiers, entity: 'person.test', connect: async () => ha });
+  try {
+    await sync.kick();
+    const zone = ha.zones.find(z => z.name === managed.zone);
+    assert.ok(zone?.passive);
+    assert.equal(zone.radius, 80);
+    assert.match(await request('/chantiers/' + id).then(r => r.text()), /Pointage GPS actif/);
+    const subscription = [...ha.callbacks.values()].find(c => c.zone === 'zone.' + managed.zone);
+    assert.ok(subscription);
+    for (const [event, hour] of [['enter', '08'], ['leave', '12']]) {
+      subscription.cb({ variables: { trigger: { entity_id: 'person.test', zone: { entity_id: subscription.zone },
+        event, to_state: { last_updated: day + 'T' + hour + ':00:00+01:00' } } } });
+    }
+    assert.equal(db.chantiers().days(id).length, 1);
+    assert.equal(db.chantiers().day(id, day).seconds, 4 * 3600);
+    const legacy = db.chantiers().event(id, db.chantiers().token(id), {
+      zone: project.zone, event: 'enter', at: day + 'T08:01:00+01:00',
+    });
+    assert.equal(legacy.status, 409);
+  } finally { sync.stop(); }
+});
+
+test('sans devis déjà créé : pas de GPS sur adresse approximative, puis activation sans perdre l’historique', async () => {
+  const client = db.createClient({ name: 'Client fictif existant' });
+  const address = 'Rue Fictive 25, 1400 Nivelles';
+  const validPoint = { address, lat: 50.62225, lon: 4.32225 };
+  const badPoint = JSON.stringify({ ...validPoint, address: 'Autre rue' });
+  const r = await request('/chantiers', { client, name: 'Existant', zone: 'Zone manuelle', address, jobsite_point: badPoint });
+  const id = idFrom(r);
+  const p = '/chantiers/' + id;
+  assert.match(r.headers.get('location'), /gps=adresse/);
+  assert.equal(db.chantiers().managed(id), undefined);
+  const page = await request(p).then(r => r.text());
+  assert.match(page, /Activer le pointage GPS/);
+  assert.match(page, /Configurer le pointage Home Assistant/);
+  assert.equal(db.chantiers().event(id, db.chantiers().token(id), {
+    zone: 'Zone manuelle', event: 'enter', at: day + 'T09:00:00+01:00',
+  }).status, 200);
+  assert.match((await request(p + '/pointage-gps', { address, jobsite_point: badPoint })).headers.get('location'), /gps=adresse/);
+  assert.equal(db.chantiers().managed(id), undefined);
+  assert.equal((await request(p + '/pointage-gps', { address, jobsite_point: JSON.stringify(validPoint) })).status, 302);
+  assert.equal(db.chantiers().managed(id).lat, validPoint.lat);
+  assert.equal(db.chantiers().get(id).zone, 'Zone manuelle');
+  assert.equal(db.chantiers().days(id).length, 1);
+  assert.equal((await request(p + '/pointage-gps', { address, jobsite_point: JSON.stringify(validPoint) })).status, 409);
+});

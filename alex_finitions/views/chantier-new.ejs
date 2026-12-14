@@ -1,4 +1,4 @@
-<%- include('partials/head') %>
+<%- include('partials/head', { chantierMap: autoZones && fields.client }) %>
 <div class="page-head"><h1>Nouveau chantier</h1><a class="btn secondary" href="<%= base %>/chantiers">Liste</a></div>
 <%- include('partials/alerts') %>
 <% if (clients.length) { %>
@@ -20,15 +20,24 @@
   <form method="post" action="<%= base %>/chantiers" class="card stack">
     <input type="hidden" name="client" value="<%= client.id %>">
     <label>Nom du chantier<input name="name" maxlength="120" required value="<%= fields.name %>"></label>
+    <% if (autoZones) { %>
+      <%- include('partials/chantier-gps-field', { address: fields.address, point: fields.point }) %>
+    <% } else { %>
     <label>Adresse du chantier<textarea name="address" maxlength="500" required rows="2"><%= fields.address %></textarea></label>
+    <% } %>
     <label>Devis <span class="hint">facultatif</span>
       <select name="quote">
         <option value="">Sans devis · suivi direct du client</option>
         <% for (const q of quotes) { %><option value="<%= q.id %>" <%= q.id === fields.quote ? 'selected' : '' %>><%= q.number %><%= q.reference ? ' · ' + q.reference : '' %></option><% } %>
       </select>
     </label>
-    <label>Nom exact de la zone Home Assistant<input name="zone" required maxlength="120" value="<%= fields.zone %>"><small>Exemple : le nom « Chantier test » affiché dans Home Assistant.</small></label>
+    <% if (autoZones) { %><details<%= errors.length && fields.zone ? ' open' : '' %>><summary>Zone pour pointage manuel</summary>
+      <label>Nom de la zone<input name="zone" maxlength="120" value="<%= fields.zone %>"></label>
+    </details><% } else { %>
+      <label>Nom exact de la zone Home Assistant<input name="zone" required maxlength="120" value="<%= fields.zone %>"><small>Exemple : le nom « Chantier test » affiché dans Home Assistant.</small></label>
+    <% } %>
     <button type="submit">Créer le chantier</button>
   </form>
+<% if (autoZones) { %><%- include('partials/chantier-gps-scripts') %><% } %>
 <% } %>
 <%- include('partials/foot') %>

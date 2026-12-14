@@ -1,4 +1,4 @@
-<%- include('partials/head') %>
+<%- include('partials/head', { chantierMap: canActivateGps }) %>
 <header class="page-head">
   <div class="chantier-name-area" id="nom-chantier">
     <details class="chantier-name-editor"<% if(nameError) { %> open<% } %>>
@@ -58,6 +58,23 @@
 <% } %>
 <section class="card" id="heures">
   <h2>Heures</h2>
+  <% if (!p.quote_id && !p.archived) { %>
+    <% if (p.managed_state === 'active') { %><p class="hint" role="status">Pointage GPS actif.</p>
+    <% } else if (p.managed_state) { %><p class="hint" role="status"><%= p.managed_state === 'conflict' ? 'La zone GPS est à vérifier dans Home Assistant.' : 'Synchronisation du pointage GPS avec Home Assistant.' %></p>
+    <% } %>
+    <% if (canActivateGps) { %>
+      <% if (gpsStatus === 'adresse') { %><p class="hint" role="status">Pointage non activé : confirme l’emplacement exact.</p><% } %>
+      <% if (gpsStatus === 'double') { %><p class="notice" role="status">Un chantier actif pointe déjà à cet emplacement. Ce chantier n’a pas activé le pointage GPS.</p><% } %>
+      <details<%= gpsStatus === 'adresse' || gpsStatus === 'double' ? ' open' : '' %>>
+        <summary>Activer le pointage GPS</summary>
+        <form method="post" class="stack" action="<%= base %>/chantiers/<%= p.id %>/pointage-gps">
+          <%- include('partials/chantier-gps-field', { address: p.address, point: clientGpsPoint }) %>
+          <p class="hint">Les heures déjà enregistrées sont conservées. Les arrivées passées ne sont pas ajoutées.</p>
+          <button type="submit">Activer le pointage</button>
+        </form>
+      </details>
+    <% } %>
+  <% } %>
   <div class="chantier-hours-tools">
     <form class="chantier-hours-picker" method="get" action="<%= base %>/chantiers/<%= p.id %>/heures">
       <label>Choisir une journée<input type="date" name="date" max="<%= today %>" required data-chantier-day-picker></label>
@@ -166,5 +183,6 @@
   <p class="hint">Clé privée pour ce chantier : conserve-la dans les secrets de Home Assistant. Ne partage pas de capture de cet écran ouvert.</p>
 </details>
 <% } %>
+<% if (canActivateGps) { %><%- include('partials/chantier-gps-scripts') %><% } %>
 <script src="<%= base %>/chantier.js?v=1.8.65" defer></script>
 <%- include('partials/foot') %>

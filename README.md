@@ -211,7 +211,16 @@ Références : [RESTful Command](https://www.home-assistant.io/integrations/rest
 
 Ce mode est facultatif. Il ne modifie pas les zones créées à la main ni les
 automatisations Google Sheets. La configuration du webhook manuel ci-dessus reste
-valable pour un chantier créé directement depuis une fiche client.
+valable si le pointage automatique n’est pas utilisé.
+
+Depuis la version 1.8.93, la même configuration Home Assistant permet le
+pointage automatique sans devis. À la création du chantier, choisis une adresse
+avec numéro ou confirme le repère sur la carte. Une adresse client déjà
+confirmée est reprise si elle correspond à celle du chantier. Pour un chantier
+existant sans devis, ouvre **Heures → Activer le pointage GPS** et confirme son
+emplacement. Les heures existantes sont conservées et les passages antérieurs
+à la synchronisation ne sont pas reconstitués. Si un autre chantier pointe déjà
+au même emplacement, Batibot laisse le pointage du nouveau chantier désactivé.
 
 1. Dans la **Configuration** de l’app Batibot dans Home Assistant, renseigne
    `pointage_entite` avec un `person.…` ou un `device_tracker.…` dont la position

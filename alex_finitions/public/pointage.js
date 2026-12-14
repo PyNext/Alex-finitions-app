@@ -6,7 +6,7 @@
   const view = document.getElementById('chantier-map-view');
   const address = document.getElementById('jobsite');
   const state = document.getElementById('pointage-confirmation');
-  const gps = document.querySelector('#quote-form [name=jobsite_point]');
+  const gps = address?.form?.elements.namedItem('jobsite_point');
   if (!opening || !dialog || !view || !address || !state || !gps) return;
   const client = document.getElementById('client_id');
   const different = document.getElementById('jobsite-different');
@@ -40,7 +40,7 @@
     }
     chosen = confirmed ? { lat: point.lat, lon: point.lon } : null;
     confirm.disabled = !chosen;
-    hint.textContent = chosen ? 'Repère placé. Confirme pour l’utiliser sur le devis.' : 'Déplace le repère ou touche la carte pour choisir un emplacement.';
+    hint.textContent = chosen ? 'Repère placé. Confirme pour l’utiliser pour le pointage.' : 'Déplace le repère ou touche la carte pour choisir un emplacement.';
   }
   function chooseAt(point) {
     touched = true;

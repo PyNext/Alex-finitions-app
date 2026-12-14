@@ -1,0 +1,10 @@
+<label>Adresse du chantier
+  <textarea name="address" id="jobsite" maxlength="500" required rows="2" autocomplete="off"><%= address %></textarea>
+  <small>Pour le pointage automatique, sélectionne l’adresse avec son numéro ou place le repère sur la carte.</small>
+</label>
+<input type="hidden" name="jobsite_point" value="<%= point || '' %>">
+<div class="chantier-map-choice">
+  <button type="button" class="secondary" id="pointage-carte" aria-haspopup="dialog" aria-controls="chantier-map-dialog"
+    data-clients-url="<%= base %>/clients">Choisir sur la carte</button>
+  <p class="hint" id="pointage-confirmation" role="status"><%= point && point !== 'null' ? 'Emplacement disponible pour cette adresse.' : '' %></p>
+</div>

@@ -1,3 +1,8 @@
+## 1.8.93
+
+- Chantiers : une adresse confirmée active le pointage Home Assistant même sans devis.
+- Chantiers existants : activation depuis la section Heures, sans recréer la fiche ni effacer les heures.
+
 ## 1.8.88
 
 - Agenda client : un appui sur le jour ouvre le formulaire et le choix des plages encore libres.

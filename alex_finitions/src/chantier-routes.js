@@ -1,10 +1,11 @@
 'use strict';
 
 const express = require('express');
+const { randomBytes } = require('node:crypto');
 const db = require('./db');
 const { MAX_PHOTOS, EXTENSIONS, photoType, receiptUpload } = require('./receipt-photos');
 const { readReceiptPhoto } = require('./receipt-ocr');
-const { defaultSite } = require('./chantier-gps');
+const { defaultSite, parsePoint, clientSitePoint } = require('./chantier-gps');
 const { isValidISODate, parseDecimal, formatQtyInput, formatFixed, formatMoney } = require('./format');
 const { totals, purchaseVat, dayKey, adjacentDay, timeLabel, readLocalTime, MARGIN, STOCK } = require('./chantier');
 
@@ -44,7 +45,7 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false }) {
+function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false, autoZones=false, syncZones=()=>{} }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: req.query.anciens === '1' ? 'Anciens chantiers' : 'Chantiers',
     archived: req.query.anciens === '1', projects: store().list().filter(p => Boolean(p.archived) === (req.query.anciens === '1')),
@@ -61,7 +62,7 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     const clients = db.listClients();
     const quotes = db.listQuotes().filter(q => q.client_id === fields.client);
     return render(req, res.status(errors.length ? 400 : 200), 'chantier-new', {
-      title: 'Nouveau chantier', clients, quotes, fields, errors,
+      title: 'Nouveau chantier', clients, quotes, fields, errors, autoZones,
     });
   };
   app.get('/chantiers/nouveau', (req, res) => {
@@ -75,15 +76,19 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     }
     const existing = quote && store().forQuote(quote.id);
     if (existing) return redirect(req, res, root(existing));
+    const address = quote?.jobsite_address || defaultSite(client);
+    const point = autoZones && clientSitePoint(client, address);
     return createForm(req, res, {
-      client: client?.id || 0, quote: quote?.id || null, name: client?.name || '', zone: client?.name || '',
-      address: quote?.jobsite_address || defaultSite(client),
+      point: point ? JSON.stringify(point) : '', client: client?.id || 0, quote: quote?.id || null, name: client?.name || '', zone: autoZones ? '' : (client?.name || ''),
+      address,
     });
   });
   app.post('/chantiers', (req, res) => {
+    if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
     const fields = {
       client: numId(req.body.client), quote: numId(req.body.quote) || null,
       name: text(req.body.name), zone: text(req.body.zone), address: text(req.body.address),
+      point: parsePoint(req.body.jobsite_point, req.body.address) ? req.body.jobsite_point : '',
     };
     const client = db.getClient(fields.client);
     const quote = fields.quote && db.getQuote(fields.quote);
@@ -93,11 +98,28 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     if (quote && store().forQuote(quote.id)) errors.push('Ce devis est déjà lié à un chantier.');
     if (!fields.name || fields.name.length > 120) errors.push('Indique un nom de chantier (120 caractères maximum).');
     if (!fields.address || fields.address.length > 500) errors.push('Indique l’adresse du chantier (500 caractères maximum).');
-    if (!fields.zone || fields.zone.length > 120) errors.push('Indique le nom de la zone Home Assistant (120 caractères maximum).');
-    else if (store().hasZone(fields.zone)) errors.push('Cette zone Home Assistant est déjà liée à un chantier.');
+    if ((!fields.zone && !autoZones) || fields.zone.length > 120) errors.push('Indique le nom de la zone Home Assistant (120 caractères maximum).');
+    else if (fields.zone && store().hasZone(fields.zone)) errors.push('Cette zone Home Assistant est déjà liée à un chantier.');
     if (errors.length) return createForm(req, res, fields, errors);
-    return redirect(req, res, '/chantiers/' + store().create(fields));
+    let gpsStatus = '';
+    const id = db.withTransaction(() => {
+      const zone = fields.zone || (!store().hasZone(fields.name) ? fields.name : 'batibot_manuel_' + randomBytes(8).toString('hex'));
+      const id = store().create({ ...fields, zone });
+      if (autoZones && !quote) {
+        const gps = parsePoint(fields.point, fields.address) || clientSitePoint(client, fields.address);
+        if (!gps) gpsStatus = 'adresse';
+        else if (hasManagedOverlap(gps, id)) gpsStatus = 'double';
+        else store().saveManaged(id, gps);
+      }
+      return id;
+    }, true);
+    if (autoZones && !quote && !gpsStatus) void syncZones();
+    return redirect(req, res, '/chantiers/' + id + (gpsStatus ? '?gps=' + gpsStatus : ''));
   });
+
+  function hasManagedOverlap(gps, id) {
+    return store().managedList().some(z => z.id !== id && !z.closed && z.lat === gps.lat && z.lon === gps.lon);
+  }
 
   function project(req, res, next) {
     req.chantier = store().get(numId(req.params.id));
@@ -122,6 +144,9 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     const supplierPurchases = uniqueProjectPurchases(expenses,projectPurchases(p.id));
     return render(req, res, 'chantier-detail', {
       title: p.name, p, days, expenses, supplierPurchases, duplicateAlerts:projectDuplicates(p.id), summary: totals(days, [...expenses,...supplierPurchases], p.rate_cents),
+      gpsStatus: req.query.gps, canActivateGps: autoZones && !p.archived && !p.quote_id && !p.managed_state,
+      clientGpsPoint: autoZones && !p.archived && !p.quote_id && !p.managed_state
+        ? (JSON.stringify(clientSitePoint(db.getClient(p.client_id), p.address)) || '') : '',
       today: dayKey(), token: p.managed_state ? '' : store().token(p.id), purchaseVat, clock, hourFormat,
       crewMessage: req.query.equipe==='defaut' ? 'Effectif par défaut enregistré pour les prochaines journées.'
         : req.query.equipe==='jour' ? 'Effectif de la journée enregistré.'
@@ -134,6 +159,21 @@ function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, p
     });
   }
   app.get('/chantiers/:id', project, (req, res) => detail(req, res));
+  app.post('/chantiers/:id/pointage-gps', project, (req, res) => {
+    if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
+    const p = req.chantier;
+    if (!autoZones || p.archived || p.quote_id || p.managed_state) return res.sendStatus(409);
+    const address = text(req.body.address);
+    const gps = address.length <= 500 && parsePoint(req.body.jobsite_point, address);
+    const result = db.withTransaction(() => {
+      if (!gps) return 'adresse';
+      if (hasManagedOverlap(gps, p.id)) return 'double';
+      store().saveManaged(p.id, gps, address);
+      return '';
+    }, true);
+    if (!result) void syncZones();
+    return redirect(req, res, root(p) + (result ? '?gps=' + result : '') + '#heures');
+  });
   app.post('/chantiers/:id/nom', project, (req, res) => {
     if (req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(403);
     const p = req.chantier, name = text(req.body?.name);
