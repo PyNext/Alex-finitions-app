@@ -1,5 +1,7 @@
 'use strict';
 
+const {invoiceKey,projectInvoiceSources}=require('./project-invoice-key');
+
 const { DatabaseSync } = require('node:sqlite');
 const { createHash } = require('node:crypto');
 const { fixedCostVatCents } = require('./fixed-costs');
@@ -152,6 +154,11 @@ function vatStore(file) {
     save: (p, file, id, bank) => withDb(db => {
       db.exec('BEGIN IMMEDIATE');
       try {
+        if(p.projectId) {
+          const key=invoiceKey(p);
+          if(key && projectInvoiceSources(db).peppol(null).some(doc=>invoiceKey(doc)===key))
+            throw Object.assign(new Error('Facture Peppol déjà répartie'),{code:'PEPPOL_ALREADY_ASSIGNED'});
+        }
         const args = [p.day,p.supplier,p.reference,p.key,p.gross,p.vat,p.deductible,p.fixedId,p.fixedMonth,p.chantierId,p.jobReference,p.bucket,p.projectId,p.regime||'normal'];
         const result = id ? db.prepare(`UPDATE vat_purchase_register SET day=?, supplier=?, reference=?, identity_key=?, gross=?, vat=?,vat_deductible=?,
           fixed_id=?,fixed_month=?,chantier_expense_id=?,job_reference=?,bucket=?,project_id=?,vat_regime=?,mime=COALESCE(?,mime),document=COALESCE(?,document) WHERE id=?`)

@@ -13,13 +13,13 @@ function projectInvoiceKey(supplier, number) {
   return vendor.length && /[\p{L}\p{N}]/u.test(ref) ? JSON.stringify([vendor.join(' '), ref]) : '';
 }
 function projectInvoiceSources(db) {
-  const tables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('chantier_expenses','vat_purchase_register','peppol_project_links')").all().map(row=>row.name));
+  const tables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type IN ('table','view') AND name IN ('chantier_expenses','vat_purchase_register','peppol_project_links','peppol_project_assignments')").all().map(row=>row.name));
   return {
     manual: tables.has('chantier_expenses') ? db.prepare("SELECT id,chantier_id AS project_id,supplier,invoice_number AS reference FROM chantier_expenses WHERE kind='facture' AND trim(invoice_number)<>''").all() : [],
     vat: tables.has('vat_purchase_register') ? db.prepare("SELECT id,project_id,supplier,reference FROM vat_purchase_register WHERE project_id IS NOT NULL AND chantier_expense_id IS NULL").all() : [],
     peppol(buyer) {
-      return tables.has('peppol_project_links') && buyer ? db.prepare(`SELECT a.id,l.project_id,a.supplier,a.reference FROM peppol_project_links l
-        JOIN peppol_purchase_invoices a ON a.id=l.invoice_id WHERE a.buyer=? AND a.direction='purchase' AND a.credit=0`).all(buyer) : [];
+      return tables.has('peppol_project_links') && (buyer || buyer===null) ? db.prepare(`SELECT a.id,l.project_id,a.supplier,a.reference FROM ${tables.has('peppol_project_assignments') ? 'peppol_project_assignments' : 'peppol_project_links'} l
+        JOIN peppol_purchase_invoices a ON a.id=l.invoice_id WHERE a.direction='purchase' AND a.credit=0${buyer?' AND a.buyer=?':''}`).all(...(buyer?[buyer]:[])) : [];
     },
   };
 }

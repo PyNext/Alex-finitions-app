@@ -1,5 +1,6 @@
 'use strict';
 
+const {createHash}=require('node:crypto');
 const {listOctopus,downloadOctopus} = require('./octopus-direct');
 const {readInvoice} = require('./octopus-ubl');
 const {references,suggestFromReferences} = require('./purchase-chantier-match');
@@ -20,6 +21,18 @@ function signedInput(raw) {
   if(typeof raw!=='string') return null;
   const normalized=raw.trim().replace(',','.');
   return /^\d{1,9}(?:\.\d{1,2})?$/.test(normalized) ? normalized : null;
+}
+function cents(raw) {
+  const value=signedInput(raw);
+  if(value===null) return null;
+  const [whole,fraction='']=value.split('.');
+  return Number(whole)*100+Number(fraction.padEnd(2,'0'));
+}
+function selectableLines(document,invoice) {
+  if(!document?.lines?.length || document.lineCount!==document.lines.length || document.currency!=='EUR') return null;
+  const lines=document.lines.map((l,i)=>({id:i,label:l.name||l.description||'Article '+(i+1),description:l.description,quantity:l.quantity,amount:cents(l.net?.replace(/(\.\d{2})0+$/,'$1'))}));
+  if(lines.some(l=>!l.amount) || lines.reduce((sum,l)=>sum+l.amount,0)!==invoice.ht) return null;
+  return {lines,digest:createHash('sha256').update(JSON.stringify(lines)).digest('hex')};
 }
 function sameSite(req) {
   const origin=req.get('origin'), site=req.get('sec-fetch-site');
@@ -65,34 +78,55 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     const refs=document?.jobRefs||references(invoice.job_refs);
     const candidates=invoice.direction==='purchase'&&!invoice.credit ? projects() : [];
     const existingProject=candidates.length ? store.existingProject(invoice) : null;
-    const matches=invoice.project_ignored || existingProject ? [] : suggestFromReferences(refs,candidates);
-    const assigned=candidates.find(p=>p.id===invoice.project_id);
-    return renderFile(req,res,{invoice,document,refs,matches,assigned,existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
+    const allocations=store.allocations(company,invoice.id);
+    const remaining=invoice.ht-allocations.reduce((sum,l)=>sum+l.amount,0);
+    const linePicker=selectableLines(document,invoice);
+    const matches=allocations.length || invoice.project_ignored || existingProject ? [] : suggestFromReferences(refs,candidates);
+    return renderFile(req,res,{invoice,document,refs,matches,allocations,remaining,linePicker,splitSaved:req.query.reparti==='1',existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
       back:vatQuarter(invoice.day).from,category:invoice.credit?'avoirs':invoice.direction==='sale'?'ventes':'achats',
       pdfHref:document?.pdf ? PAGE+'/factures/'+invoice.id+'/pdf' : '',pdfJsPath,originalAvailable:Boolean(invoice.file_id)},status);
   }
   app.get(route,safeRoute((req,res)=>showInvoice(req,res)));
-  app.post(route+'/chantier',safeRoute((req,res)=>{
+  app.post(route+'/chantier',safeRoute(async(req,res)=>{
     if(!sameSite(req)) return res.sendStatus(403);
-    const {company,invoice}=locateInvoice(req), project=fileId(req.body?.project);
+    const {company,credentials,invoice}=locateInvoice(req), project=fileId(req.body?.project);
     if(!invoice || invoice.credit || invoice.direction!=='purchase') return errorPage(req,res,404);
     if(['ignore','restore'].includes(req.body?.action) && !invoice.project_id) {
       store.ignoreProject(company,invoice.id,req.body.action==='ignore');
       return redirect(req,res,PAGE+'/factures/'+invoice.id+'#chantier-peppol');
     }
-    if(req.body?.action==='detach' && project && project===invoice.project_id) {
+    if(req.body?.action==='detach' && project && store.allocations(company,invoice.id).some(l=>l.project_id===project)) {
       store.detachProject(company,invoice.id,project);
       return redirect(req,res,PAGE+'/factures/'+invoice.id+'#chantier-peppol');
     }
     if(req.body?.action!=='attach'||!project||!projects().some(p=>p.id===project)) return res.sendStatus(400);
-    const state=store.attachProject(company,invoice.id,project);
+    const mode=req.body.mode||'full';
+    let split=null;
+    if(mode==='amount') {
+      split={amount:cents(req.body.amount)};
+    } else if(mode==='lines') {
+      const file=invoice.file_id&&store.file(company,invoice.file_id);
+      const got=file&&await original(company,credentials,file);
+      const picker=selectableLines(linkedDocument(got?.bytes,company,invoice),invoice);
+      const requested=[req.body.line].flat();
+      if(!picker || req.body.digest!==picker.digest || !requested.length || requested.length>100
+        || requested.some(x=>typeof x!=='string'||!/^(0|[1-9]\d?)$/.test(x)||!picker.lines[Number(x)])
+        || new Set(requested).size!==requested.length)
+        return showInvoice(req,res,'Vérifie les articles : choisis au moins une ligne de la facture actuelle.',409);
+      const ids=requested.map(Number).sort((a,b)=>a-b);
+      split={amount:ids.reduce((sum,id)=>sum+picker.lines[id].amount,0),lineIds:JSON.stringify(ids),digest:picker.digest};
+    } else if(mode!=='full') return res.sendStatus(400);
+    const state=store.attachProject(company,invoice.id,project,split);
     if(state==='ok') {
+      if(split) return redirect(req,res,PAGE+'/factures/'+invoice.id+'?reparti=1#chantier-peppol');
       const period={...vatQuarter(invoice.day),today:now()};
       const pending=store.projectProposals(company,period,projects()).length>0;
       return redirect(req,res,PAGE+'?trimestre='+period.from+'&type=achats'+(pending?'&chantiers=1':'')+'&rattache=1');
     }
     return showInvoice(req,res,state==='duplicate'?'Cette facture existe déjà dans les dépenses d’un chantier. Aucun doublon ajouté.'
-      :'Cette facture est déjà liée à un chantier ou le chantier a changé.',409,false);
+      :state==='amount'?'Saisis un montant HTVA positif qui ne dépasse pas le montant encore disponible.'
+      :state==='lines'?'Une ligne est déjà attribuée, la facture a changé ou un autre chantier utilise un montant manuel. Vérifie la répartition.'
+      :'Cette facture est déjà liée à un chantier ou le chantier a changé.',409);
   }));
   const replyPdf=(res,pdf)=>res.set({
     'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="facture.pdf"',

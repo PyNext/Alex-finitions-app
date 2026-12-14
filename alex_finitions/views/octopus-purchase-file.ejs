@@ -31,40 +31,68 @@
 <% } %>
 <% if(typeof invoice !== 'undefined' && invoice.direction==='purchase' && !invoice.credit) { %>
 <section class="card stack" id="chantier-peppol">
-  <h2>Chantier <%- include('partials/proposal-badge', {count:!assigned&&matches.length?1:0,description:'achat à rattacher'}) %></h2>
+  <h2>Chantier <%- include('partials/proposal-badge', {count:!allocations.length&&matches.length?1:0,description:'achat à rattacher'}) %></h2>
   <% if(notice) { %><p class="error" role="alert"><%= notice %></p><% } %>
+  <% if(splitSaved) { %><p role="status">Répartition enregistrée.</p><% } %>
   <% if(existingProject && candidates.some(p=>p.id===existingProject)) { %>
     <a class="record" href="<%= base %>/chantiers/<%= existingProject %>#depenses">Déjà enregistrée dans les dépenses du chantier</a>
-  <% } else if(assigned) { %>
-    <a class="record" href="<%= base %>/chantiers/<%= assigned.id %>#depenses"><%= assigned.name %> · Voir les dépenses</a>
-    <form method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
-      <input type="hidden" name="project" value="<%= assigned.id %>">
-      <button class="btn secondary" type="submit" name="action" value="detach">Retirer du chantier</button>
-    </form>
-  <% } else if(candidates.length) { %>
-    <% if(invoice.project_ignored) { %><p>Proposition ignorée. Tu peux toujours choisir un chantier manuellement.</p><% } else { %>
-    <p><%= matches.length ? 'Chantiers proposés d’après la référence. Choisis le bon avant d’ajouter la facture.' :
-      refs.length ? 'Aucun chantier trouvé pour cette référence.' : 'Pas de référence chantier détectée sur cette facture.' %></p><% } %>
-    <form class="stack" method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
-      <label>Choisir le chantier
-        <select name="project" required>
-          <option value="" selected>Choisir…</option>
-          <% if(matches.length) { %><optgroup label="Suggestions">
-            <% for(const p of matches) { %><option value="<%= p.id %>"><%= [p.name,p.address,p.quote,p.reason].filter(Boolean).join(' · ') %></option><% } %>
-          </optgroup><% } %>
-          <% const others=candidates.filter(p=>!matches.some(m=>m.id===p.id)); if(others.length) { %><optgroup label="<%= matches.length ? 'Autres chantiers' : 'Chantiers' %>">
-            <% for(const p of others) { %><option value="<%= p.id %>"><%= [p.name,p.address,p.quote_number].filter(Boolean).join(' · ') %></option><% } %>
-          </optgroup><% } %>
-        </select>
-      </label>
-      <button class="btn" type="submit" name="action" value="attach">Ajouter aux dépenses du chantier</button>
-    </form>
-    <% if(matches.length || invoice.project_ignored) { %>
-      <form method="post" action="<%= base %>/achats-peppol/factures/<%= invoice.id %>/chantier">
-        <button class="btn secondary" type="submit" name="action" value="<%= invoice.project_ignored?'restore':'ignore' %>"><%= invoice.project_ignored?'Réafficher la proposition':'Ignorer la proposition' %></button>
+  <% } else { %>
+    <% const actionUrl=base+'/achats-peppol/factures/'+invoice.id+'/chantier'; %>
+    <% for(const allocation of allocations) { const assigned=candidates.find(p=>p.id===allocation.project_id); %>
+      <a class="record" href="<%= base %>/chantiers/<%= allocation.project_id %>#depenses"><%= assigned?.name || 'Chantier '+allocation.project_id %> · <%= formatMoney(allocation.amount) %> HTVA<%= allocation.full ? ' · Facture entière' : '' %></a>
+      <form method="post" action="<%= actionUrl %>">
+        <input type="hidden" name="project" value="<%= allocation.project_id %>">
+        <button class="btn secondary" type="submit" name="action" value="detach"><%= allocation.full ? 'Retirer du chantier' : 'Retirer cette part' %></button>
       </form>
     <% } %>
-  <% } else { %><p>Aucun chantier disponible.</p><% } %>
+    <% if(allocations.length) { %><p><strong>Reste à répartir : <%= formatMoney(remaining) %> HTVA</strong></p><% } %>
+    <% if(allocations.some(l=>l.full)) { %><p>Pour répartir la facture, retire d’abord le lien avec ce chantier. La facture d’origine reste intacte.</p><% } %>
+    <% if(candidates.length && !allocations.some(l=>l.full)) { %>
+      <% if(invoice.project_ignored && !allocations.length) { %><p>Proposition ignorée. Tu peux toujours choisir un chantier manuellement.</p><% } else if(!allocations.length) { %>
+        <p><%= matches.length ? 'Chantiers proposés d’après la référence. Choisis le bon avant d’ajouter la facture.' :
+          refs.length ? 'Aucun chantier trouvé pour cette référence.' : 'Pas de référence chantier détectée sur cette facture.' %></p>
+      <% } %>
+      <% const hasAmount=allocations.some(l=>!l.line_ids); const hasLines=allocations.some(l=>l.line_ids);
+         const used=new Set(allocations.flatMap(l=>l.line_ids && l.line_digest===linePicker?.digest ? JSON.parse(l.line_ids):[]));
+         const modes=[...(!allocations.length?['full']:[]), ...(invoice.ht>0&&!hasLines?['amount']:[]), ...(linePicker&&!hasAmount?['lines']:[])]; %>
+      <% for(const mode of modes) { %>
+      <details<%- mode==='full'?' open':'' %>>
+        <summary><%= {full:'Facture entière',amount:'Une partie · Saisir un montant HTVA',lines:'Une partie · Choisir les articles'}[mode] %></summary>
+        <form class="stack" method="post" action="<%= actionUrl %>">
+          <input type="hidden" name="mode" value="<%= mode %>">
+          <label>Choisir le chantier
+            <select name="project" required>
+              <option value="" selected>Choisir…</option>
+              <% for(const p of [...matches,...candidates.filter(p=>!matches.some(m=>m.id===p.id))]) {
+                if(mode==='lines' && allocations.some(l=>l.project_id===p.id)) continue; %>
+                <option value="<%= p.id %>"><%= [p.name,p.address,p.reference||p.quote||p.quote_number,p.reason].filter(Boolean).join(' · ') %></option>
+              <% } %>
+            </select>
+          </label>
+          <% if(mode==='amount') { %>
+            <label>Montant HTVA à attribuer (en €)<input name="amount" type="text" inputmode="decimal" maxlength="12" placeholder="0,00" required></label>
+            <p>Pour un chantier déjà dans la liste, saisis sa part totale pour la remplacer. Le reste peut être ajouté à un autre chantier.</p>
+          <% } %>
+          <% if(mode==='lines') { %>
+            <input type="hidden" name="digest" value="<%= linePicker.digest %>">
+            <fieldset><legend>Coche uniquement les articles de ce chantier</legend>
+              <% for(const line of linePicker.lines) { %>
+              <label class="record"><span><input type="checkbox" name="line" value="<%= line.id %>" <%= used.has(line.id)?'disabled':'' %>> <%= line.label %><% if(line.quantity) { %> (Qté : <%= line.quantity %>)<% } %></span> <%= formatMoney(line.amount) %> HTVA<%= used.has(line.id)?' · Déjà attribué':'' %></label>
+              <% } %>
+            </fieldset>
+            <% if(hasLines) { %><p>Pour modifier les articles d’un chantier déjà dans la liste, retire sa part avant de la refaire.</p><% } %>
+          <% } %>
+          <button class="btn" type="submit" name="action" value="attach"><%= mode==='full'?'Ajouter aux dépenses du chantier':'Enregistrer cette part' %></button>
+        </form>
+      </details>
+      <% } %>
+      <% if((matches.length || invoice.project_ignored) && !allocations.length) { %>
+        <form method="post" action="<%= actionUrl %>">
+          <button class="btn secondary" type="submit" name="action" value="<%= invoice.project_ignored?'restore':'ignore' %>"><%= invoice.project_ignored?'Réafficher la proposition':'Ignorer la proposition' %></button>
+        </form>
+      <% } %>
+    <% } else if(!candidates.length) { %><p>Aucun chantier disponible.</p><% } %>
+  <% } %>
 </section>
 <% } %>
 <% if(typeof document !== 'undefined' && document && (typeof invoice !== 'undefined' || canCorrect)) { %>

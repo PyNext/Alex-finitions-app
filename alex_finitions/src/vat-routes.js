@@ -236,6 +236,7 @@ function installVatRoutes(app,{file,db,fixedCostStore,render,redirect,invoiceTot
       if(errors.length) return form(req,res,period,fields,existing,errors);
       try {store.save({...values,fixedId,fixedMonth:fixedId?month:null,chantierId,projectId,jobReference,bucket},doc,existing?.id,bank?{period:period.from,hash:bank.hash}:null);}
       catch(error) {
+        if(error.code==='PEPPOL_ALREADY_ASSIGNED') return form(req,res,period,fields,existing,['Cette facture est déjà rattachée à un chantier dans Documents Peppol. Modifie sa répartition depuis la facture d’origine.']);
         if(!/UNIQUE constraint/.test(error.message)) return next(error);
         return form(req,res,period,fields,existing,['Cette facture ou échéance est déjà enregistrée.']);
       }

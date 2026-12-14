@@ -425,8 +425,8 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   t.after(()=>new Promise(resolve=>live.close(resolve)));
   const origin='http://127.0.0.1:'+live.address().port;
   const base=origin+'/achats-peppol/factures/';
-  const send=(i,action,project,auth=origin)=>fetch(base+i+'/chantier',{redirect:'manual',method:'POST',
-    headers:{origin:auth},body:new URLSearchParams({action,project})});
+  const send=(i,action,project,auth=origin,extra={})=>fetch(base+i+'/chantier',{redirect:'manual',method:'POST',
+    headers:{origin:auth},body:new URLSearchParams({action,project,...extra})});
   const period=vatQuarter('2026-12-30');
   assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
   const filtered=store.details(buyer,period,0,'achats',[id]);
@@ -476,4 +476,52 @@ test('rattachement d’achat : confirmation, choix de Waterloo, protection des d
   assert.equal((await send(id,'detach','2')).status,302);
   assert.equal(store.projectPurchases(buyer,2).length,0);
   assert.deepEqual(store.projectProposals(buyer,period,projects),[id]);
+  const totalsBefore=store.details(buyer,period,0,'achats').stats;
+  const amount=(p,value)=>send(id,'attach',String(p),origin,{mode:'amount',amount:value});
+  assert.equal((await amount(1,'60,00')).status,302);
+  assert.equal((await amount(1,'60,00')).status,302);
+  assert.equal((await amount(2,'40,01')).status,409);
+  assert.equal((await amount(2,'-1')).status,409);
+  assert.equal((await send(id,'attach','2')).status,409);
+  assert.equal((await amount(2,'40')).status,302);
+  assert.deepEqual(store.details(buyer,period,0,'achats').stats,totalsBefore);
+  assert.deepEqual(store.projectPurchases(buyer,2).map(p=>p.net_cents),[4000]);
+  assert.equal(store.projectPurchases(buyer,1).find(p=>p.id===id).net_cents,6000);
+  assert.equal((await (await fetch(base+id)).json()).remaining,0);
+  assert.equal((await send(id,'detach','2')).status,302);
+  assert.equal((await (await fetch(base+id)).json()).remaining,4000);
+  assert.equal(store.projectPurchases(buyer,1).find(p=>p.id===id).net_cents,6000);
+});
+
+test('répartition Peppol par articles : lecture du document, doublons et facture inchangée',async t=>{
+  const file=path.join(temp(t),'db'),store=purchaseStore(file);
+  const db=new (require('node:sqlite').DatabaseSync)(file);
+  db.exec('CREATE TABLE chantiers(id INTEGER PRIMARY KEY); INSERT INTO chantiers VALUES (1),(2)');
+  t.after(()=>db.close());
+  const line=(name,value)=>'<a:InvoiceLine><c:LineExtensionAmount currencyID="EUR">'+value+'</c:LineExtensionAmount>'+
+    '<a:Item><c:Name>'+name+'</c:Name></a:Item></a:InvoiceLine>';
+  const supplier=fakeFile('split'),fake=api(new Map([[supplier.fileName,{file:supplier,
+    xml:xml().replace('</Invoice>',line('Câble','60.0000')+line('Prise','40.00')+'</Invoice>')}]]));
+  const period=vatQuarter('2026-12-30');
+  await createPurchaseSync({store,config:configuration,fetchImpl:fake.request,now:()=>new Date('2026-12-30T12:00Z')}).tick();
+  const id=store.details(buyer,period,0,'achats').rows[0].id;
+  const app=require('express')();
+  app.use(require('express').urlencoded({extended:false}));
+  require('../src/octopus-purchase-files').installPurchaseFiles(app,{config:configuration,store,fetchImpl:fake.request,
+    projects:()=>[{id:1,name:'Un'},{id:2,name:'Deux'}],render:(_req,res,_view,model)=>res.json(model),redirect:(_req,res,to)=>res.redirect(to)});
+  const live=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>live.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>live.close(resolve)));
+  const origin='http://127.0.0.1:'+live.address().port,href=origin+'/achats-peppol/factures/'+id;
+  const model=await (await fetch(href)).json();
+  assert.deepEqual(model.linePicker.lines.map(p=>[p.label,p.amount]),[['Câble',6000],['Prise',4000]]);
+  const send=(project,line,digest=model.linePicker.digest)=>fetch(href+'/chantier',{redirect:'manual',method:'POST',headers:{origin},
+    body:new URLSearchParams({mode:'lines',action:'attach',project,line,digest})});
+  assert.equal((await send('1','0','incorrect')).status,409);
+  assert.equal((await send('1','0')).status,302);
+  assert.equal((await send('2','0')).status,409);
+  assert.equal((await send('2','1')).status,302);
+  assert.deepEqual(store.allocations(buyer,id).map(p=>p.amount),[6000,4000]);
+  assert.equal(store.invoice(buyer,id).gross,12100);
+  assert.equal(store.invoice(buyer,id).ht,10000);
 });

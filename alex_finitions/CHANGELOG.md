@@ -1,3 +1,8 @@
+## 1.8.94
+
+- Répartit une facture fournisseur Peppol entre chantiers par articles ou par montant HTVA, sans toucher à l’original.
+- Affiche chaque part et le reste disponible, et empêche le double rattachement.
+
 ## 1.8.93
 
 - Chantiers : une adresse confirmée active le pointage Home Assistant même sans devis.
