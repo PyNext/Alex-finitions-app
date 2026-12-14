@@ -1058,6 +1058,7 @@ body.login main {
 .chantier-list-row { display: grid; gap: 5px; text-decoration: none; overflow-wrap: anywhere; }
 .chantier-list-row > span { color: var(--muted, #555); }
 .chantier-list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.chantier-list-meta { display: inline-flex; align-items: center; gap: .45rem; flex-shrink: 0; }
 .chantier-list-reference { justify-self: end; white-space: nowrap; color: var(--muted, #555); font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (min-width: 1000px) {
   .chantier-summary { background: #edf0e3; }
@@ -1750,21 +1751,30 @@ a.chantier-expense-row:is(:hover, :focus-visible) .chantier-expense-supplier { t
 #achats-proposes > .record { flex-direction: row; justify-content: space-between; align-items: center; gap: .75rem; }
 #achats-proposes > .record > span { min-width: 0; overflow-wrap: anywhere; }
 #achats-proposes > .record > strong { flex: 0 0 auto; font-size: .9rem; }
-label.purchase-article.record {
+.purchase-article.record {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: .55rem;
+  padding: .55rem .7rem;
+}
+.purchase-article-toggle {
   display: grid;
   grid-template-columns: auto minmax(0,1fr);
   align-items: center;
-  justify-content: start;
-  gap: .75rem;
-  min-height: 48px;
+  gap: .6rem;
+  min-height: 44px;
   cursor: pointer;
 }
-.purchase-article input[type="checkbox"] {
+.purchase-article-toggle input[type="checkbox"] {
   width: 18px;
   height: 18px;
   margin: 0;
   accent-color: var(--accent);
 }
-.purchase-article span { overflow-wrap: anywhere; }
+.purchase-article-toggle span { overflow-wrap: anywhere; }
 .purchase-article small { display: block; }
 .purchase-article:not(:has(input:checked)) span { opacity: .7; }
+.purchase-article-quantity { display: flex; align-items: center; justify-self: end; gap: .3rem; }
+.purchase-article-quantity input { width: 4.5rem; min-height: 44px; padding: 6px; text-align: center; }
+.purchase-article-quantity input[aria-invalid="true"] { border-color: #d92a35; }

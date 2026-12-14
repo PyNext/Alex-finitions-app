@@ -4,6 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { listOctopus, previewOctopus } = require('./octopus-direct');
 const { invoiceKey, projectInvoiceSources } = require('./project-invoice-key');
 const {references,suggestFromReferences} = require('./purchase-chantier-match');
+const { allocateLines } = require('./purchase-line-allocation');
 const { safeDate } = require('./octopus-ubl');
 const { vatQuarter } = require('./dashboard');
 const { todayISO, addDays } = require('./format');
@@ -99,6 +100,9 @@ function purchaseStore(file) {
       invoice_id INTEGER PRIMARY KEY REFERENCES peppol_purchase_invoices(id) ON DELETE CASCADE
     );
   `);
+    if(!db.prepare('PRAGMA table_info(peppol_project_allocations)').all().some(col=>col.name==='line_quantities')) {
+      db.exec('ALTER TABLE peppol_project_allocations ADD COLUMN line_quantities TEXT');
+    }
     if(!db.prepare('PRAGMA table_info(peppol_purchase_invoices)').all().some(col=>col.name==='direction')) {
       db.exec(`ALTER TABLE peppol_purchase_invoices ADD COLUMN direction TEXT NOT NULL DEFAULT 'purchase'
         CHECK(direction IN ('purchase','sale'))`);
@@ -114,7 +118,7 @@ function purchaseStore(file) {
     const {manual,vat}=projectInvoiceSources(db);
     return new Map([...vat,...manual].map(row=>[invoiceKey(row),row.project_id]).filter(([key])=>key));
   }
-  function projectProposalRows(db,buyer,period,projects,project) {
+  function projectProposalRows(db,buyer,period,projects) {
     const existing=existingExpenses(db);
     return db.prepare(`SELECT a.id,a.supplier,a.reference,a.day,a.ht,a.job_refs
       FROM peppol_purchase_invoices a WHERE a.buyer=? AND a.day BETWEEN ? AND ? AND a.direction='purchase' AND a.credit=0
@@ -126,8 +130,9 @@ function purchaseStore(file) {
       .flatMap(row=>{
         if(existing.has(invoiceKey(row))) return [];
         const matches=suggestFromReferences(references(row.job_refs),projects);
-        const match=project ? matches.find(m=>m.id===project && m.score===matches[0]?.score) : matches[0];
-        return match ? [{...row,reason:match.reason}] : [];
+        if(!matches.length) return [];
+        const best=matches.filter(m=>m.score===matches[0].score);
+        return [{...row,best}];
       });
   }
 
@@ -144,15 +149,26 @@ function purchaseStore(file) {
       return projectProposalRows(db,buyer,period,projects).map(row=>row.id);
     }) : [],
     projectProposalDetails: (buyer,today,projects,project)=> buyer && projects?.length ? dbUse(db=>{
-      return projectProposalRows(db,buyer,{from:'0001-01-01',to:today},projects,project);
+      return projectProposalRows(db,buyer,{from:'0001-01-01',to:today},projects).flatMap(({best,...row})=>{
+        const match=best.find(m=>m.id===project);
+        return match ? [{...row,reason:match.reason}] : [];
+      });
     }) : [],
+    projectProposalCounts: (buyer,today,projects)=> buyer && projects?.length ? dbUse(db=>{
+      const counts=new Map();
+      for(const row of projectProposalRows(db,buyer,{from:'0001-01-01',to:today},projects)) {
+        for(const {id} of row.best) counts.set(id,(counts.get(id)||0)+1);
+      }
+      return counts;
+    }) : new Map(),
     ignoreProject: (buyer,id,ignore)=>dbUse(db=>ignore
       ? db.prepare(`INSERT OR IGNORE INTO peppol_project_ignored SELECT id FROM peppol_purchase_invoices WHERE buyer=? AND id=?
         AND direction='purchase' AND credit=0 AND NOT EXISTS (SELECT 1 FROM peppol_project_assignments WHERE invoice_id=?)`).run(buyer,id,id).changes
       : db.prepare(`DELETE FROM peppol_project_ignored WHERE invoice_id=?
         AND EXISTS (SELECT 1 FROM peppol_purchase_invoices WHERE buyer=? AND id=?)`).run(id,buyer,id).changes),
     allocations: (buyer,id)=>dbUse(db=>db.prepare(`SELECT l.project_id, COALESCE(l.net_cents,a.ht) AS amount,
-      l.net_cents IS NULL AS full,l.line_ids,l.line_digest FROM peppol_project_assignments l
+      l.net_cents IS NULL AS full,l.line_ids,l.line_digest,p.line_quantities FROM peppol_project_assignments l
+      LEFT JOIN peppol_project_allocations p USING(invoice_id,project_id)
       JOIN peppol_purchase_invoices a ON a.id=l.invoice_id WHERE a.buyer=? AND a.id=? ORDER BY l.project_id`).all(buyer,id)),
     attachProject: (buyer,id,project,split=null,onlyUnassigned=false)=>dbUse(db=>{
       db.exec('BEGIN IMMEDIATE');
@@ -161,7 +177,8 @@ function purchaseStore(file) {
         const invoice=db.prepare("SELECT * FROM peppol_purchase_invoices WHERE buyer=? AND id=? AND direction='purchase' AND credit=0").get(buyer,id);
         if(!invoice || !db.prepare('SELECT 1 FROM chantiers WHERE id=?').get(project)) return 'invalid';
         if(existingExpenses(db).has(invoiceKey(invoice))) return 'duplicate';
-        const links=db.prepare('SELECT * FROM peppol_project_assignments WHERE invoice_id=?').all(id);
+        const links=db.prepare(`SELECT l.*,p.line_quantities FROM peppol_project_assignments l
+          LEFT JOIN peppol_project_allocations p USING(invoice_id,project_id) WHERE l.invoice_id=?`).all(id);
         if(onlyUnassigned && (links.length || db.prepare('SELECT 1 FROM peppol_project_ignored WHERE invoice_id=?').get(id))) return 'assigned';
         const whole=links.find(r=>r.net_cents===null);
         if(whole) return !split && whole.project_id===project ? 'ok' : 'assigned';
@@ -169,19 +186,19 @@ function purchaseStore(file) {
           if(links.length) return 'assigned';
           db.prepare('INSERT INTO peppol_project_links VALUES (?,?)').run(id,project);
         } else {
-          const amount=split.amount;
-          if(!Number.isSafeInteger(amount)||amount<=0||invoice.ht<=0) return 'amount';
           const current=links.find(r=>r.project_id===project);
-          if(current?.net_cents===amount && current.line_ids===(split.lineIds||null) && current.line_digest===(split.digest||null)) return 'ok';
-          if(amount+links.filter(r=>r.project_id!==project).reduce((sum,r)=>sum+r.net_cents,0)>invoice.ht) return 'amount';
-          if(split.lineIds) {
-            const ids=JSON.parse(split.lineIds);
-            if(links.some(r=>r.project_id!==project && (!r.line_ids || r.line_digest!==split.digest
-              || JSON.parse(r.line_ids).some(n=>ids.includes(n))))) return 'lines';
-          } else if(links.some(r=>r.project_id!==project && r.line_ids)) return 'lines';
-          db.prepare(`INSERT INTO peppol_project_allocations VALUES (?,?,?,?,?)
-            ON CONFLICT(invoice_id,project_id) DO UPDATE SET net_cents=excluded.net_cents,line_ids=excluded.line_ids,line_digest=excluded.line_digest`)
-            .run(id,project,amount,split.lineIds||null,split.digest||null);
+          const others=links.filter(r=>r.project_id!==project);
+          if(split.picker) {
+            if(current) return 'lines';
+            split=allocateLines(split.picker,others,split.quantities);
+            if(!split) return 'lines';
+          } else if(links.some(r=>r.line_ids)) return 'lines';
+          const amount=split.amount;
+          if(!Number.isSafeInteger(amount)||amount<=0||invoice.ht<=0
+            || amount+others.reduce((sum,r)=>sum+r.net_cents,0)>invoice.ht) return 'amount';
+          db.prepare(`INSERT INTO peppol_project_allocations(invoice_id,project_id,net_cents,line_ids,line_digest,line_quantities) VALUES (?,?,?,?,?,?)
+            ON CONFLICT(invoice_id,project_id) DO UPDATE SET net_cents=excluded.net_cents,line_ids=excluded.line_ids,line_digest=excluded.line_digest,line_quantities=excluded.line_quantities`)
+            .run(id,project,amount,split.lineIds||null,split.digest||null,split.lineQuantities||null);
         }
         db.prepare('DELETE FROM peppol_project_ignored WHERE invoice_id=?').run(id);
         db.exec('COMMIT'); committed=true;

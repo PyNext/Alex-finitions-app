@@ -2,6 +2,7 @@
 
 const {createHash}=require('node:crypto');
 const {listOctopus,downloadOctopus} = require('./octopus-direct');
+const {remainingLines,toUnits,display,partCents}=require('./purchase-line-allocation');
 const {readInvoice} = require('./octopus-ubl');
 const {references,suggestFromReferences} = require('./purchase-chantier-match');
 const {classify,invoiceIdentity} = require('./octopus-purchases');
@@ -96,9 +97,11 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     const remaining=invoice.ht-allocations.reduce((sum,l)=>sum+l.amount,0);
     const linePicker=selectableLines(document,invoice);
     const matches=allocations.length || invoice.project_ignored || existingProject ? [] : suggestFromReferences(refs,candidates);
-    const checkedLines=proposalProject && req.method==='POST' && req.body.mode==='lines'
+    const checkedLines=req.method==='POST' && req.body.mode==='lines'
       ? new Set(req.body.digest===linePicker?.digest ? [req.body.line].flat() : []) : null;
-    return renderFile(req,res,{invoice,document,refs,matches,allocations,remaining,linePicker,proposalProject,checkedLines,splitSaved:req.query.reparti==='1',existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
+    const qtyInput=checkedLines && req.body.digest===linePicker?.digest ? req.body : {};
+    const availableLines=remainingLines(linePicker,allocations);
+    return renderFile(req,res,{invoice,document,refs,matches,allocations,remaining,linePicker,proposalProject,checkedLines,qtyInput,availableLines,display,partCents,toUnits,splitSaved:req.query.reparti==='1',existingProject,candidates,notice,fileId:invoice.file_id,sourceName:invoice.supplier,
       back:vatQuarter(invoice.day).from,category:invoice.credit?'avoirs':invoice.direction==='sale'?'ventes':'achats',
       pdfHref:document?.pdf ? PAGE+'/factures/'+invoice.id+'/pdf' : '',pdfJsPath,originalAvailable:Boolean(invoice.file_id)},status);
   }
@@ -135,7 +138,18 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
         || new Set(requested).size!==requested.length)
         return showInvoice(req,res,'Vérifie les articles : choisis au moins une ligne de la facture actuelle.',409);
       const ids=requested.map(Number).sort((a,b)=>a-b);
-      if(!inProject || ids.length!==picker.lines.length) split={amount:ids.reduce((sum,id)=>sum+picker.lines[id].amount,0),lineIds:JSON.stringify(ids),digest:picker.digest};
+      const quantities=ids.map(id=>{
+        const line=picker.lines[id];
+        const total=toUnits(line.quantity);
+        const field=req.body['qty_'+id];
+        return [id,total && field!==undefined ? toUnits(field) : total];
+      });
+      if(quantities.some(([id,units])=>{
+        const max=toUnits(picker.lines[id].quantity);
+        return max && (units===null || units>max);
+      })) return showInvoice(req,res,'Vérifie les quantités : elles doivent être positives et ne pas dépasser la quantité disponible.',409);
+      const whole=inProject && ids.length===picker.lines.length && quantities.every(([id,units])=>units===toUnits(picker.lines[id].quantity));
+      if(!whole) split={picker,quantities};
     } else if(mode!=='full') return res.sendStatus(400);
     const state=store.attachProject(company,invoice.id,project,split,inProject);
     if(state==='ok') {
@@ -147,7 +161,7 @@ function installPurchaseFiles(app,{config,store,render,redirect,fetchImpl=fetch,
     }
     return showInvoice(req,res,state==='duplicate'?'Cette facture existe déjà dans les dépenses d’un chantier. Aucun doublon ajouté.'
       :state==='amount'?'Saisis un montant HTVA positif qui ne dépasse pas le montant encore disponible.'
-      :state==='lines'?'Une ligne est déjà attribuée, la facture a changé ou un autre chantier utilise un montant manuel. Vérifie la répartition.'
+      :state==='lines'?'Quantité disponible dépassée, facture modifiée ou répartition incompatible. Vérifie les articles et le solde.'
       :'Cette facture est déjà liée à un chantier ou le chantier a changé.',409);
   }));
   const replyPdf=(res,pdf)=>res.set({

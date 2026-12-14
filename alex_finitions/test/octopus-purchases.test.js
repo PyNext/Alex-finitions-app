@@ -532,14 +532,14 @@ test('propositions dans le chantier : bon code, choix présélectionnés, retour
   db.exec('CREATE TABLE chantiers(id INTEGER PRIMARY KEY); INSERT INTO chantiers VALUES (1),(2)');
   t.after(()=>db.close());
   const projects=[{id:1,name:'Client démo',reference:'C2601'},{id:2,name:'Autre client',reference:'C2602'}];
-  const line=(name,value)=>'<a:InvoiceLine><c:LineExtensionAmount currencyID="EUR">'+value+'</c:LineExtensionAmount>'+
-    '<a:Item><c:Name>'+name+'</c:Name></a:Item></a:InvoiceLine>';
+  const line=(name,value,qty)=>'<a:InvoiceLine><c:LineExtensionAmount currencyID="EUR">'+value+'</c:LineExtensionAmount>'+
+    '<c:InvoicedQuantity>'+qty+'</c:InvoicedQuantity><a:Item><c:Name>'+name+'</c:Name></a:Item></a:InvoiceLine>';
   const entries=['entier','partiel','sans-lignes','autre','historique'].map(name=>{
     const day=name==='historique'?'2026-09-20':'2026-12-29';
     const file=fakeFile(name,day);
     return [file.fileName,{file,xml:xml({number:name,day}).replace('</Invoice>',
       '<c:BuyerReference>'+(name==='autre'?'C2602':'C2601')+'</c:BuyerReference>'
-      +(name==='sans-lignes'?'':line('Câble','60.00')+line('Prise','40.00'))+'</Invoice>')}];
+      +(name==='sans-lignes'?'':line('Câble','60.00',50)+line('Prise','40.00',2))+'</Invoice>')}];
   });
   const fake=api(new Map(entries));
   const now=()=>'2026-12-30';
@@ -547,6 +547,7 @@ test('propositions dans le chantier : bon code, choix présélectionnés, retour
   const suggestions=store.projectProposalDetails(buyer,now(),projects,1);
   assert.deepEqual(suggestions.map(row=>row.reference).sort(),['entier','historique','partiel','sans-lignes']);
   assert.deepEqual(store.projectProposalDetails(buyer,now(),projects,2).map(row=>row.reference),['autre']);
+  assert.deepEqual([...store.projectProposalCounts(buyer,now(),projects)].sort(),[[1,4],[2,1]]);
   const ids=Object.fromEntries(suggestions.map(row=>[row.reference,row.id]));
   const express=require('express'),app=express();
   app.use(express.urlencoded({extended:false}));
@@ -572,15 +573,28 @@ test('propositions dans le chantier : bon code, choix présélectionnés, retour
   assert.equal((await send('partiel',[])).status,409);
   assert.deepEqual(store.allocations(buyer,ids.partiel),[]);
   assert.equal((await send('partiel',[0],1,'obsolète')).status,409);
-  const ok=await send('partiel',[0]);
+  const postQuantity=(target,fields)=>fetch(target,{redirect:'manual',method:'POST',
+    headers:{origin},body:new URLSearchParams({action:'attach',mode:'lines',line:'0',digest,...fields})});
+  for(const qty of ['51','0','-1','1,0000001','abc'])
+    assert.equal((await postQuantity(href('partiel'),{qty_0:qty})).status,409);
+  assert.deepEqual(store.allocations(buyer,ids.partiel),[]);
+  const ok=await postQuantity(href('partiel'),{qty_0:'10'});
   assert.equal(ok.headers.get('location'),'/chantiers/1?achat=ajoute#depenses');
-  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>[row.project_id,row.amount,row.full]),[[1,6000,0]]);
+  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>[row.project_id,row.amount,row.full]),[[1,1200,0]]);
   await send('partiel',[1]);
-  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>row.amount),[6000]);
+  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>row.amount),[1200]);
+  const shared=origin+'/achats-peppol/factures/'+ids.partiel;
+  const sharedHtml=await (await fetch(shared)).text();
+  assert.match(sharedHtml,/Câble × 10/);
+  assert.match(sharedHtml,/name="qty_0"[^>]+value="40"/);
+  assert.equal((await postQuantity(shared+'/chantier',{project:'2',qty_0:'41'})).status,409);
+  assert.equal((await postQuantity(shared+'/chantier',{project:'2',qty_0:'40'})).status,302);
+  assert.deepEqual(store.allocations(buyer,ids.partiel).map(row=>row.amount),[1200,4800]);
   assert.equal(store.invoice(buyer,ids.partiel).ht,10000);
   assert.equal((await send('entier',[0,1])).status,302);
   assert.deepEqual(store.allocations(buyer,ids.entier).map(row=>[row.project_id,row.amount,row.full]),[[1,10000,1]]);
   assert.match(await page('sans-lignes'),/Ajouter la facture entière/);
   store.ignoreProject(buyer,ids['sans-lignes'],true);
   assert.deepEqual(store.projectProposalDetails(buyer,now(),projects,1).map(row=>row.reference),['historique']);
+  assert.deepEqual([...store.projectProposalCounts(buyer,now(),projects)].sort(),[[1,1],[2,1]]);
 });

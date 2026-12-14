@@ -499,7 +499,8 @@ const octopusDeposit=installOctopusDeposit(app,{dbPath:path.join(dataDir,'app.db
 
 agendaShare.openOwner(app);
 installAgenda(app, { projects:db.chantiers, render, redirect, planningFor:quotePlanningEstimate,googleEvents:agendaShare.ownerEvents,bookingSlots:agendaShare.bookingSlots });
-registerChantierPages(app, { render, redirect, autoZones, syncZones:()=>zoneSync?.kick(), invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectProposals:id=>peppolPurchases.projectProposalDetails(peppolConfig().company,todayISO(),db.chantiers().list().filter(p=>!p.archived),id), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
+const activePurchaseProjects=()=>db.chantiers().list().filter(p=>!p.archived);
+registerChantierPages(app, { render, redirect, autoZones, syncZones:()=>zoneSync?.kick(), invoiceDueDays:()=>invoiceSettings().getDueDays(), projectPurchases: (id) => [...vatRegister.projectPurchases(id),...peppolPurchases.projectPurchases(peppolConfig().company,id)], projectProposalCount:()=>peppolProjectCount(todayISO()), projectProposalCounts:()=>peppolPurchases.projectProposalCounts(peppolConfig().company,todayISO(),activePurchaseProjects()), projectProposals:id=>peppolPurchases.projectProposalDetails(peppolConfig().company,todayISO(),activePurchaseProjects(),id), projectDuplicates:id=>peppolPurchases.projectDuplicates(peppolConfig().company,id), projectInvoiceAlreadyAssigned:key=>peppolPurchases.projectInvoiceAlreadyAssigned(peppolConfig().company,key) });
 
 for (const extension of ['js', 'css']) {
   app.get('/cartes/leaflet-1.9.4.' + extension, (req, res) => {

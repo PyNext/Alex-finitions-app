@@ -1,0 +1,26 @@
+<% let selectedTotal=0; %>
+<% for(const line of availableLines) {
+  const checked=!line.used && (checkedLines ? checkedLines.has(String(line.id)) : preselect);
+  const inputName='qty_'+line.id;
+  const value=typeof qtyInput[inputName]==='string' ? qtyInput[inputName].slice(0,20) : display(line.remainingUnits);
+  const units=line.units ? toUnits(value) : null;
+  if(checked && (!line.units || (units && units<=line.remainingUnits))) selectedTotal+=partCents(line.amount,line.units,units,line.remainingUnits,line.remainingCents);
+%>
+<div class="record purchase-article" data-purchase-article data-cents="<%= line.amount %>" data-remaining-cents="<%= line.remainingCents %>" data-units="<%= line.units || 0 %>" data-remaining-units="<%= line.remainingUnits || 0 %>">
+  <label class="purchase-article-toggle">
+    <input type="checkbox" name="line" value="<%= line.id %>"<% if(checked) { %> checked<% } %><% if(line.used) { %> disabled<% } %>>
+    <span><strong><%= line.label %></strong>
+      <% if(line.description && line.description!==line.label) { %><small><%= line.description %></small><% } %>
+      <small><%= line.quantity ? 'Facturé : '+line.quantity+' · ' : '' %><%= formatMoney(line.amount) %> HTVA<%= line.used ? ' · Déjà attribué' : '' %></small>
+    </span>
+  </label>
+  <% if(line.units && !line.used) { %>
+    <div class="purchase-article-quantity">
+      <input type="text" name="<%= inputName %>" inputmode="decimal" maxlength="20" value="<%= value %>" aria-label="Quantité à rattacher : <%= line.label %>" data-purchase-quantity>
+      <small>/ <%= display(line.remainingUnits) %></small>
+    </div>
+  <% } %>
+</div>
+<% } %>
+<p class="hint" data-purchase-quantity-error role="status" hidden>Indique une quantité positive sans dépasser le nombre disponible.</p>
+<p><strong>Total sélectionné : <output aria-live="polite"><%= formatMoney(selectedTotal) %></output> HTVA</strong></p>

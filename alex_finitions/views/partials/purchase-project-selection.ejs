@@ -7,17 +7,8 @@
     <form class="stack" method="post" action="<%= actionUrl %>" data-project-purchase-lines>
       <input type="hidden" name="mode" value="lines">
       <input type="hidden" name="digest" value="<%= linePicker.digest %>">
-      <p class="hint">Appuie sur une ligne pour la cocher ou la décocher. Seuls les articles cochés seront ajoutés.</p>
-      <% for(const line of linePicker.lines) { %>
-        <label class="record purchase-article">
-          <input type="checkbox" name="line" value="<%= line.id %>" data-cents="<%= line.amount %>"<% if(!checkedLines || checkedLines.has(String(line.id))) { %> checked<% } %>>
-          <span><strong><%= line.label %></strong>
-            <% if(line.description && line.description!==line.label) { %><small><%= line.description %></small><% } %>
-            <small><%= line.quantity ? 'Qté : '+line.quantity+' · ' : '' %><%= formatMoney(line.amount) %> HTVA</small>
-          </span>
-        </label>
-      <% } %>
-      <p><strong>Total sélectionné : <output aria-live="polite"><%= formatMoney(linePicker.lines.filter(line=>!checkedLines || checkedLines.has(String(line.id))).reduce((sum,line)=>sum+line.amount,0)) %></output> HTVA</strong></p>
+      <p class="hint">Décoche les articles à exclure ou modifie leur quantité à droite.</p>
+      <%- include('purchase-project-lines',{preselect:true}) %>
       <button type="submit" class="btn" name="action" value="attach">Ajouter aux dépenses</button>
     </form>
   <% } else { %>
@@ -45,4 +36,4 @@
     </details><% } %>
   <% } %>
 </section>
-<% if(linePicker) { %><script src="<%= base %>/purchase-project-selection.js?v=1" defer></script><% } %>
+

@@ -1,3 +1,9 @@
+## 1.8.97
+
+- Permet de saisir une quantité par article et conserve le reste pour un autre chantier.
+
+- Affiche une pastille rouge à côté de la référence des chantiers qui ont des achats Peppol à rattacher.
+
 ## 1.8.96
 
 - Affiche les achats Peppol proposés directement dans le chantier correspondant.

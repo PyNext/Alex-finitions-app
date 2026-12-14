@@ -45,17 +45,18 @@ function registerWebhook(app) {
   );
 }
 
-function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectProposals=()=>[], projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false, autoZones=false, syncZones=()=>{} }) {
+function registerChantierPages(app, { render, redirect, invoiceDueDays=()=>15, projectPurchases = () => [], projectProposalCount=()=>0, projectProposalCounts=()=>new Map(), projectProposals=()=>[], projectDuplicates=()=>[], projectInvoiceAlreadyAssigned=()=>false, autoZones=false, syncZones=()=>{} }) {
   app.get('/chantiers', (req, res) => render(req, res, 'chantiers-list', {
     title: req.query.anciens === '1' ? 'Anciens chantiers' : 'Chantiers',
     archived: req.query.anciens === '1', projects: store().list().filter(p => Boolean(p.archived) === (req.query.anciens === '1')),
     fiche: null, proposalCount:req.query.anciens === '1' ? 0 : projectProposalCount(),
+    proposalCounts:req.query.anciens === '1' ? new Map() : projectProposalCounts(),
   }));
   app.get('/clients/:id/chantiers', (req, res) => {
     const client = db.getClient(numId(req.params.id));
     if (!client) return missing(res, 'Client');
     return render(req, res, 'chantiers-list', {
-      title: 'Chantiers de ' + client.name, projects: store().forClient(client.id), fiche: client, archived:false,
+      title: 'Chantiers de ' + client.name, projects: store().forClient(client.id), fiche: client, archived:false, proposalCounts:projectProposalCounts(),
     });
   });
   const createForm = (req, res, fields, errors = []) => {

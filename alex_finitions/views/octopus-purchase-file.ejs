@@ -42,6 +42,12 @@
     <% const actionUrl=base+'/achats-peppol/factures/'+invoice.id+'/chantier'; %>
     <% for(const allocation of allocations) { const assigned=candidates.find(p=>p.id===allocation.project_id); %>
       <a class="record" href="<%= base %>/chantiers/<%= allocation.project_id %>#depenses"><%= assigned?.name || 'Chantier '+allocation.project_id %> · <%= formatMoney(allocation.amount) %> HTVA<%= allocation.full ? ' · Facture entière' : '' %></a>
+      <% if(allocation.line_quantities && allocation.line_digest===linePicker?.digest) {
+        const quantities=JSON.parse(allocation.line_quantities);
+        if(quantities.length) { %>
+          <p class="hint"><%= quantities.map(([id,units])=>linePicker.lines[id].label+' × '+display(units)).join(' · ') %></p>
+        <% }
+      } %>
       <form method="post" action="<%= actionUrl %>">
         <input type="hidden" name="project" value="<%= allocation.project_id %>">
         <button class="btn secondary" type="submit" name="action" value="detach"><%= allocation.full ? 'Retirer du chantier' : 'Retirer cette part' %></button>
@@ -55,12 +61,12 @@
           refs.length ? 'Aucun chantier trouvé pour cette référence.' : 'Pas de référence chantier détectée sur cette facture.' %></p>
       <% } %>
       <% const hasAmount=allocations.some(l=>!l.line_ids); const hasLines=allocations.some(l=>l.line_ids);
-         const used=new Set(allocations.flatMap(l=>l.line_ids && l.line_digest===linePicker?.digest ? JSON.parse(l.line_ids):[]));
-         const modes=[...(!allocations.length?['full']:[]), ...(invoice.ht>0&&!hasLines?['amount']:[]), ...(linePicker&&!hasAmount?['lines']:[])]; %>
+         const canSelect=availableLines?.some(line=>!line.used) && candidates.some(p=>!allocations.some(l=>l.project_id===p.id));
+         const modes=[...(!allocations.length?['full']:[]), ...(invoice.ht>0&&!hasLines?['amount']:[]), ...(canSelect&&!hasAmount?['lines']:[])]; %>
       <% for(const mode of modes) { %>
-      <details<%- mode==='full'?' open':'' %>>
+      <details<%- mode==='lines' && checkedLines || mode==='full' && !checkedLines ? ' open':'' %>>
         <summary><%= {full:'Facture entière',amount:'Une partie · Saisir un montant HTVA',lines:'Une partie · Choisir les articles'}[mode] %></summary>
-        <form class="stack" method="post" action="<%= actionUrl %>">
+        <form class="stack" method="post" action="<%= actionUrl %>"<% if(mode==='lines') { %> data-project-purchase-lines<% } %>>
           <input type="hidden" name="mode" value="<%= mode %>">
           <label>Choisir le chantier
             <select name="project" required>
@@ -77,11 +83,7 @@
           <% } %>
           <% if(mode==='lines') { %>
             <input type="hidden" name="digest" value="<%= linePicker.digest %>">
-            <fieldset><legend>Coche uniquement les articles de ce chantier</legend>
-              <% for(const line of linePicker.lines) { %>
-              <label class="record"><span><input type="checkbox" name="line" value="<%= line.id %>" <%= used.has(line.id)?'disabled':'' %>> <%= line.label %><% if(line.quantity) { %> (Qté : <%= line.quantity %>)<% } %></span> <%= formatMoney(line.amount) %> HTVA<%= used.has(line.id)?' · Déjà attribué':'' %></label>
-              <% } %>
-            </fieldset>
+            <%- include('partials/purchase-project-lines',{preselect:false}) %>
             <% if(hasLines) { %><p>Pour modifier les articles d’un chantier déjà dans la liste, retire sa part avant de la refaire.</p><% } %>
           <% } %>
           <button class="btn" type="submit" name="action" value="attach"><%= mode==='full'?'Ajouter aux dépenses du chantier':'Enregistrer cette part' %></button>
@@ -126,5 +128,9 @@
 </form>
 <% } else if(typeof issue !== 'undefined') { %>
 <section class="card"><p><%= error || 'Ce fichier ne peut pas être ajouté manuellement à partir de cette fiche.' %></p></section>
+<% } %>
+<% if(typeof availableLines!=='undefined' && availableLines?.some(line=>!line.used)) { %>
+<script src="<%= base %>/purchase-quantity.js?v=1" defer></script>
+<script src="<%= base %>/purchase-project-selection.js?v=2" defer></script>
 <% } %>
 <%- include('partials/foot') %>

@@ -11,11 +11,14 @@
 </div>
 <% if (!projects.length) { %><p class="empty">Aucun chantier pour le moment.</p><% } %>
 <div class="stack">
-  <% for (const p of projects) { %>
+  <% for (const p of projects) { const pending=!p.archived && typeof proposalCounts!=='undefined' ? proposalCounts.get(p.id) || 0 : 0; %>
   <a class="card chantier-list-row" href="<%= base %>/chantiers/<%= p.id %>">
     <div class="chantier-list-head">
       <strong><%= p.name %></strong>
-      <% if (p.reference) { %><span class="chantier-list-reference"><%= p.reference %></span><% } %>
+      <% if (pending) { %><span class="chantier-list-meta">
+        <%- include('partials/proposal-badge',{count:pending,description:pending===1?'achat à rattacher':'achats à rattacher'}) %>
+        <% if (p.reference) { %><span class="chantier-list-reference"><%= p.reference %></span><% } %>
+      </span><% } else if (p.reference) { %><span class="chantier-list-reference"><%= p.reference %></span><% } %>
     </div>
     <span><%= p.client_name %> · <%= p.archived ? 'Archivé · ' : '' %><%= p.quote_number ? 'Devis ' + p.quote_number : 'Sans devis' %></span>
     <span><%= p.address %></span>
