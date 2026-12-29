@@ -11,7 +11,7 @@ const {creditStore}=require('../src/credit-notes');
 const {cashflowStore}=require('../src/cashflow');
 const {purchaseStore}=require('../src/octopus-purchases');
 const {installOctopusDeposit}=require('../src/octopus-deposit');
-const {installBankOctopus,amountWarnings}=require('../src/bank-octopus');
+const {installBankOctopus,amountWarnings,samePurchaseDocument}=require('../src/bank-octopus');
 const {installBankReceiptRoutes}=require('../src/bank-receipts');
 
 test('Banque : rapprochement Octopus confirmé, justificatifs manquants et dépôt du PDF déjà enregistré',async t=>{
@@ -103,3 +103,83 @@ test('l’alerte d’écart exige un achat du même fournisseur et une date proc
   assert.equal(amountWarnings({...row,cents:26620},[doc]).length,0);
   assert.equal(amountWarnings({...row,cents:-29000},[doc])[0].gap,-1170);
 });
+
+test('un achat Peppol et l’écriture Octopus correspondante restent un seul document',()=>{
+  const peppol={reference:'26061602',comment:'',supplier:'Lambert SA',day:'2026-12-09',gross:3739,credit:0};
+  const booking={reference:'Facture 26061602',comment:'',supplier:'Lambert',day:'2026-12-09',gross:3739,credit:0};
+  assert.equal(samePurchaseDocument(peppol,booking),true);
+  assert.equal(samePurchaseDocument(peppol,{...booking,gross:2200}),false);
+  assert.equal(samePurchaseDocument(peppol,{...booking,reference:'autre',day:'2026-12-10'}),false);
+});
+
+test('Banque : les écritures du journal d’achats Octopus deviennent des justificatifs confirmables',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'batibot-bank-books-')), file=path.join(dir,'app.db');
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  cashflowStore(file);
+  const credits=creditStore(file), store=purchaseStore(file), company='BE0123456789';
+  const config=()=>({company,credentials:{user:'essai',password:'non-reel',clientId:'logiciel-test'}});
+  store.bind(company,42);store.finish(company,'2026-12-01');
+  const db=new DatabaseSync(file);
+  t.after(()=>db.close());
+  db.exec(`INSERT INTO cashflow_quarters VALUES ('2026-10-01','hash');
+    INSERT INTO cashflow_movements(id,period,day,cents,signature,payee,label) VALUES
+    (1,'2026-10-01','2026-11-10',22412,'a','PPRO PAYMENT SERVICES','remboursement NC-23458'),
+    (2,'2026-10-01','2026-11-12',-8650,'b','SPF FINANCES','amende AMENDE-2026'),
+    (3,'2026-10-01','2026-11-05',-26620,'c','Cabinet Exemple','ordre permanent'),
+    (4,'2026-10-01','2026-11-20',-5465,'d','IKEA','achat magasin');
+    INSERT INTO peppol_purchase_invoices(id,buyer,identity,reference,supplier,day,ht,tax,gross,credit,direction) VALUES
+    (10,'BE0123456789','a','NC-23458','FOURNISSEUR X','2026-11-09',-20000,-2412,-22412,1,'purchase'),
+    (13,'BE0123456789','d','NOV-EXEMPLE','Cabinet Exemple SRL','2026-11-03',23000,4830,27830,0,'purchase');`);
+  const app=express(), reads=[];
+  app.use(express.urlencoded({extended:false}));
+  app.set('view engine','ejs');
+  app.set('views',path.join(__dirname,'../views'));
+  const opts={render:(_req,res,view,data)=>res.render(view,{base:'',showNav:false,bodyClass:'',logoVersion:'1',formatDate:s=>s,formatMoney:s=>String(s),formatSignedMoney:require('../src/format').formatSignedMoney,drivePicker:null,...data}),
+    redirect:(_req,res,to)=>res.redirect(to)};
+  const bankOctopus=installBankOctopus(app,{...opts,file,credits,store,config,now:()=>'2026-12-01',
+    salesConfig:()=>({clientId:'logiciel-test',user:'essai',password:'non-reel',expectedDossier:42}),
+    readBookings:async args=>{
+      reads.push(args);
+      assert.equal(args.expectedDossier,42);
+      assert.equal(args.from,'2026-07-03');
+      return {cursor:'2026-12-01 12:00:00.000',loadedBookyears:[5],bookings:[
+        {dossier:42,bookyear:5,journal:'A1',sequence:1,day:'2026-11-08',reference:'AMENDE-2026',comment:'',supplier:'SPF FINANCES',gross:8650,credit:0},
+        {dossier:42,bookyear:5,journal:'A1',sequence:2,day:'2026-11-09',reference:'NC-23458',comment:'',supplier:'FOURNISSEUR X',gross:-22412,credit:1},
+        {dossier:42,bookyear:5,journal:'A1',sequence:3,day:'2026-11-03',reference:'NOV-EXEMPLE',comment:'',supplier:'Cabinet Exemple SRL',gross:27830,credit:0},
+        {dossier:42,bookyear:5,journal:'A1',sequence:4,day:'2026-11-18',reference:'IKEA-7788',comment:'',supplier:'IKEA',gross:5465,credit:0},
+      ]};
+    }});
+  installBankReceiptRoutes(app,{...opts,credits,db:{listInvoices:()=>[]},bankOctopus});
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const origin='http://127.0.0.1:'+server.address().port;
+  const get=async p=>await(await fetch(origin+p)).text();
+  const post=(p,values)=>fetch(origin+p,{method:'POST',redirect:'manual',headers:{origin},body:new URLSearchParams(values)});
+  const list='/banque/justificatifs';
+  const fine=await get(list+'/2');
+  assert.match(fine,/SPF FINANCES/);
+  assert.match(fine,/AMENDE-2026/);
+  assert.match(fine,/Confirmer le rapprochement/);
+  assert.doesNotMatch(fine,/achats-peppol\/documents\/b/);
+  const peppolRefund=await get(list+'/1');
+  assert.match(peppolRefund,/NC-23458/);
+  assert.equal((peppolRefund.match(/Confirmer le rapprochement/g)||[]).length,1);
+  const gap=await get(list+'/3');
+  assert.match(gap,/NOV-EXEMPLE/);
+  assert.equal((gap.match(/NOV-EXEMPLE/g)||[]).length,1);
+  const ikea=await get(list+'/4');
+  const booking=ikea.match(/name="document" value="(b[1-9]\d*)"/)[1];
+  assert.equal((await post(list+'/4',{action:'lier',document:booking})).status,302);
+  assert.equal(typeof bankOctopus.link(4),'object');
+  assert.match(await get(list+'/4'),/Document lié : IKEA-7788/);
+  assert.equal((await post(list+'/4',{action:'annuler'})).status,302);
+  assert.match(await get(list+'/4'),/IKEA-7788/);
+  assert.equal((await post(list+'/2',{action:'sans_document'})).status,302);
+  assert.match(await get(list+'?etat=traite'),/Sans justificatif attendu/);
+  assert.equal((await post(list+'/2',{action:'annuler'})).status,302);
+  assert.ok(reads.length>=1);
+  assert.equal((await post(list+'/1',{action:'lier',document:10})).status,302);
+  assert.equal(bankOctopus.link(1),10);
+});
+

@@ -1,3 +1,7 @@
+## 1.8.100
+
+- Justificatifs bancaires : rapproche aussi les débits avec les achats et notes de crédit déjà encodés dans les journaux d’achats Octopus, y compris hors Peppol. Une facture Peppol et son écriture restent un seul document.
+
 ## 1.8.99
 
 - Simplifie la barre de l’agenda : retire Aujourd’hui et aligne les boutons Partager et Demandes avec Mois / Semaine.
