@@ -120,8 +120,11 @@ function creditStore(file) {
   const unexplained="os.bank_id IS NULL AND e.bank_id IS NULL AND (r.id IS NULL OR r.cents<m.cents)";
   const columns="m.id,m.day,m.cents,m.payee,m.label,m.invoice_ref_hash,r.invoice_id,r.cents AS allocated,e.category,e.note,e.mime,os.journal AS sale_journal,os.sequence AS sale_sequence,os.sale_day,os.sale_key,os.cents AS sale_total";
   function octopusPurchaseGuard(sql) {
-    return sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='bank_octopus_reviews'").get()
-      ? ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND br.invoice_id IS NOT NULL)' : '';
+    if(!sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='bank_octopus_reviews'").get()) return '';
+    const booking=sql.prepare("PRAGMA table_info(bank_octopus_reviews)").all().some(col=>col.name==='booking_id');
+    return booking
+      ? ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND (br.invoice_id IS NOT NULL OR br.booking_id IS NOT NULL))'
+      : ' AND NOT EXISTS (SELECT 1 FROM bank_octopus_reviews br WHERE br.bank_id=m.id AND br.invoice_id IS NOT NULL)';
   }
   function enter(sql,invoice,s,day,cents,bank=null) {
     const htva=s.net>0?Math.max(0,Math.round(cents*(s.base0+s.base6+s.base21)/s.net)):0;

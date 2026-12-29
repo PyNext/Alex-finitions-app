@@ -111,6 +111,13 @@ Ce relevé ne remplace ni les mouvements bancaires ni la déclaration de TVA
 et n’écrit rien dans Octopus. Désactiver `octopus_sync` et redémarrer pour
 arrêter les lectures sans supprimer les documents déjà repris.
 
+**Banque → Justificatifs bancaires** compare les mouvements aux factures
+Peppol déjà lues et aux écritures des journaux d’achats Octopus (type A),
+y compris les pièces encodées à la main ou issues d’un PDF déjà traité.
+Un PDF encore en attente dans la boîte d’import reste invisible. La lecture
+est en lecture seule et réutilise `octopus_sync`, `octopus_sync_user` et
+`octopus_sync_password`. Aucune option supplémentaire n’est à configurer.
+
 #### Mise à jour à l’arrivée d’un e-mail
 
 Ajouter l’intégration IMAP de Home Assistant (Settings → Devices & services).

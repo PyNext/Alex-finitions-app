@@ -110,7 +110,7 @@ function installAccountingCheck(app,{file,render,salesConfig,credits,read=listHi
       try{
         sql.exec('PRAGMA busy_timeout=5000');
         rows=sql.prepare(`SELECT m.id,m.day,m.cents,m.payee,m.label,m.signature,m.sales_ref_hash,e.category,os.journal AS linkedJournal,os.sequence AS linkedSequence,
-          (p.cents=m.cents OR os.bank_id IS NOT NULL OR r.invoice_id IS NOT NULL) AS done
+          (p.cents=m.cents OR os.bank_id IS NOT NULL OR r.invoice_id IS NOT NULL OR r.booking_id IS NOT NULL) AS done
           FROM cashflow_movements m
           LEFT JOIN bank_receipt_explanations e ON e.bank_id=m.id
           LEFT JOIN invoice_receipts p ON p.bank_id=m.id

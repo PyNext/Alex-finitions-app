@@ -81,7 +81,8 @@
 <section class="card stack">
   <h2>Justificatif Octopus</h2>
   <% if(octopusLink){ %>
-    <a href="<%= base %>/achats-peppol/documents/<%= octopusLink %>">Voir la note de crédit liée</a>
+    <% if(octopusLink.booking){ %><p>Note de crédit liée : <%= octopusLink.reference %></p>
+    <% } else { %><a href="<%= base %>/achats-peppol/documents/<%= octopusLink %>">Voir la note de crédit liée</a><% } %>
   <% } else { %>
     <a href="<%= base %>/banque/justificatifs/<%= row.id %>?periode=<%= row.day %>">Chercher une note de crédit déjà dans Octopus</a>
     <% if(depositState==='accepted'){ %><p role="status">PDF déposé dans la boîte d’import Octopus. Aucun envoi Peppol.</p>

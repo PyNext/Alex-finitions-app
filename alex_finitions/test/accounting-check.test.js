@@ -54,7 +54,7 @@ test('vérification depuis l’écran Batibot : rendu sans modification de l’e
   const sql=new DatabaseSync(file);t.after(()=>sql.close());
   const today=todayISO(),period=vatQuarter(today);
   sql.exec(`CREATE TABLE cashflow_movements(id INTEGER PRIMARY KEY,day TEXT,cents INTEGER,payee TEXT,label TEXT,sales_ref_hash TEXT,signature TEXT,invoice_ref_hash TEXT);
-    CREATE TABLE bank_octopus_reviews(bank_id INTEGER,invoice_id INTEGER);
+    CREATE TABLE bank_octopus_reviews(bank_id INTEGER,invoice_id INTEGER,booking_id INTEGER);
     CREATE TABLE invoices(id INTEGER PRIMARY KEY,number TEXT,date TEXT,status TEXT);
     CREATE TABLE invoice_lines(invoice_id INTEGER, line_type TEXT, quantity_milli INTEGER, unit_price_cents INTEGER, vat_rate INTEGER);`);
   const credits=creditStore(file);
